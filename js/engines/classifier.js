@@ -98,6 +98,15 @@ export const Classifier = (() => {
       subCategory = (isStockTicker(symbol) && qty > 0 && price === 0) ? 'SPLIT' : 'BONUS';
     }
 
+    /* הפחתת הון = reverse split (איחוד מניות). Added 19.12.2026 (data 14):
+       ETHA −833.33 on 6.10.2026, price ' - ', no cash → 1,250 → 416.67 (1:3).
+       Same SPLIT path; the engine applies the signed delta. With cash or a
+       non-ticker it is not a split → UNCLASSIFIED (don't guess). */
+    else if (type === 'הפחתת הון') {
+      [category, subCategory] = (isStockTicker(symbol) && qty < 0 && price === 0 && num(row.TotalFX) === 0)
+        ? ['CASH', 'SPLIT'] : ['UNCLASSIFIED', 'UNKNOWN'];
+    }
+
     /* ---- CASH ---- */
     else if (type === 'הפקדה דיבידנד מטח') {
       [category, subCategory] = ['CASH', 'CASH_DIVIDEND'];

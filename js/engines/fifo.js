@@ -113,8 +113,8 @@ export const PortfolioEngine = (() => {
          proportionally → total cost basis is preserved and lot dates are
          kept intact for FIFO. No hardcoded ratios. */
       if (row.subCategory === 'SPLIT') {
-        const delta = Math.abs(n(row.Qty));
-        if (item.qty > 0.001 && delta > 0) {
+        const delta = n(row.Qty);   // signed: negative = reverse split (הפחתת הון)
+        if (item.qty > 0.001 && delta !== 0 && item.qty + delta > 0.001) {
           const ratio = (item.qty + delta) / item.qty;
           item.qty += delta;
           item.lots.forEach(l => { l.qty *= ratio; l.costPerShare /= ratio; });
@@ -204,9 +204,9 @@ export const PortfolioEngine = (() => {
       const b = books[key];
 
       if (row.subCategory === 'SPLIT') {
-        const delta = Math.abs(n(row.Qty));
+        const delta = n(row.Qty);   // signed: negative = reverse split
         const held  = b.lots.reduce((s, l) => s + l.qty, 0);
-        if (held > 0.001 && delta > 0) {
+        if (held > 0.001 && delta !== 0 && held + delta > 0.001) {
           const ratio = (held + delta) / held;
           b.lots.forEach(l => { l.qty *= ratio; l.cps /= ratio; });
         }
@@ -311,11 +311,11 @@ export const PortfolioEngine = (() => {
       const key = `${(r.Portfolio || '').trim()}|${sym}`;
       const q = Math.abs(n(r.Qty));
       if (r.subCategory === 'SPLIT') {
-        const held = runQ[key] || 0;
-        if (held > 0.001 && q > 0) {
+        const held = runQ[key] || 0, d = n(r.Qty);   // signed: negative = reverse split
+        if (held > 0.001 && d !== 0 && held + d > 0.001) {
           const dk = `${sym}|${(r.Date || '').toString().slice(0, 10)}`;
-          if (!seen.has(dk)) { (splitEv[sym] = splitEv[sym] || []).push({ t: new Date(r.Date).getTime(), ratio: (held + q) / held }); seen.add(dk); }
-          runQ[key] = held + q;
+          if (!seen.has(dk)) { (splitEv[sym] = splitEv[sym] || []).push({ t: new Date(r.Date).getTime(), ratio: (held + d) / held }); seen.add(dk); }
+          runQ[key] = held + d;
         }
         return;
       }
@@ -379,7 +379,8 @@ export const PortfolioEngine = (() => {
         const q = Math.abs(n(r.Qty));
         if (r.subCategory === 'SPLIT') {
           const held = b.lots.reduce((s, l) => s + l.qty, 0);
-          if (held > 0.001 && q > 0) { const ratio = (held + q) / held; b.lots.forEach(l => { l.qty *= ratio; l.cps /= ratio; }); }
+          const d = n(r.Qty);   // signed: negative = reverse split
+          if (held > 0.001 && d !== 0 && held + d > 0.001) { const ratio = (held + d) / held; b.lots.forEach(l => { l.qty *= ratio; l.cps /= ratio; }); }
           continue;
         }
         const act = _action(r); if (!act || !q) continue;
@@ -481,9 +482,9 @@ export const PortfolioEngine = (() => {
       const b = books[key];
 
       if (row.subCategory === 'SPLIT') {
-        const delta = Math.abs(n(row.Qty));
+        const delta = n(row.Qty);   // signed: negative = reverse split
         const held  = b.lots.reduce((s, l) => s + l.qty, 0);
-        if (held > 0.001 && delta > 0) {
+        if (held > 0.001 && delta !== 0 && held + delta > 0.001) {
           const ratio = (held + delta) / held;
           b.lots.forEach(l => { l.qty *= ratio; l.cps /= ratio; });
         }

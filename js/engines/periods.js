@@ -78,7 +78,7 @@ export function dailyPnl(rows, history, { fx = null, to = null } = {}) {
     events.forEach(({ r, date }) => {
       const s = symOf(r); if (!isTicker(s)) return;
       const q = Math.abs(num(r.Qty));
-      if (r.subCategory === 'SPLIT') { if ((held[s] || 0) > 1e-9) (splits[s] = splits[s] || []).push({ date, ratio: (held[s] + q) / held[s] }); held[s] = (held[s] || 0) + q; }
+      if (r.subCategory === 'SPLIT') { const d = num(r.Qty); /* חתום: שלילי = איחוד (הפחתת הון) */ if ((held[s] || 0) > 1e-9 && held[s] + d > 1e-9) (splits[s] = splits[s] || []).push({ date, ratio: (held[s] + d) / held[s] }); held[s] = (held[s] || 0) + d; }
       else if (r.subCategory === 'BUY_STOCK') held[s] = (held[s] || 0) + q;
       else if (r.subCategory === 'SELL_STOCK') held[s] = (held[s] || 0) - q;
     });
@@ -100,7 +100,7 @@ export function dailyPnl(rows, history, { fx = null, to = null } = {}) {
     while (ei < events.length && events[ei].date === d) {
       const { r } = events[ei++]; had = true;
       const s = symOf(r);
-      if (r.subCategory === 'SPLIT') { if (isTicker(s)) qty[s] = (qty[s] || 0) + Math.abs(num(r.Qty)); continue; }
+      if (r.subCategory === 'SPLIT') { if (isTicker(s)) qty[s] = (qty[s] || 0) + num(r.Qty); continue; }   // חתום: איחוד מוריד
       if (r.category === 'STOCKS' && isTicker(s)) {
         const q = Math.abs(num(r.Qty));
         qty[s] = (qty[s] || 0) + (r.subCategory === 'BUY_STOCK' ? q : -q);
