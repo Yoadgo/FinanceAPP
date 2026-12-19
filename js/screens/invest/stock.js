@@ -144,7 +144,9 @@ function main(el, ctx, data) {
   const legendBox = h('div');
   const pickerS = hist.length > 20 ? comparePicker({ key: 'stock', symbols: compareSymbols(market.history, { exclude: [sym] }), onChange: () => drawTrade() }) : null;
   const chartPart = hist.length > 20
-    ? h('div', null, h('div', { class: 'cmp-bar' }, pickerS.el), chartBox, legendBox)
+    ? h('div', null, h('div', { class: 'cmp-bar' }, pickerS.el), chartBox, legendBox,
+        ...(market.splitsApplied || []).filter(x => x.symbol === sym).map(x => note(
+          `המחירים לפני ${day(x.date)} הוכפלו ב-${x.ratio < 1 ? `${Math.round(1 / x.ratio)} (איחוד מניות: כל ${Math.round(1 / x.ratio)} מניות הפכו לאחת)` : `1/${Math.round(x.ratio)} (פיצול מניות)`}, כדי שהגרף יהיה רציף. מחירי העסקאות ביומן נשארים כמו שבוצעו.`, { kind: 'info' })))
     : note(hasHistory(market) ? `אין היסטוריית מחירים ל-${sym} בגיליון המחירים, ולכן אין גרף. כדי להוסיף: להוסיף את הנייר לגיליון "FinanceAPP — מחירים".`
       : `אין עדיין היסטוריית מחירים${autoHistoryError ? ` (המשיכה האוטומטית נכשלה: ${autoHistoryError})` : ''}, ולכן אין גרף.`, { kind: 'info' });
   let tc = null;
