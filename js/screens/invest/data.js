@@ -8,14 +8,20 @@ import { toEngineRow } from '../../engines/model.js';
 import { Classifier } from '../../engines/classifier.js';
 import { PortfolioEngine } from '../../engines/fifo.js';
 import { historyFromDocs } from '../../engines/series.js';
+import { adjustHistory } from '../../engines/splits.js';
 import { makeFxSeries, seriesFromYearDocs } from '../../engines/fx.js';
 import { refreshHistory } from '../../core/market.js';
 import { BENCHMARK } from '../../config.js';
 
 let cache = null, marketCache = null;
 
-export async function loadInvest({ force = false } = {}) {
-  if (cache && !force) return cache;
+let pending = null;   // מסך שקורא loadInvest ו-loadMarket במקביל — קריאה אחת ל-Firestore
+export function loadInvest({ force = false } = {}) {
+  if (cache && !force) return Promise.resolve(cache);
+  if (!pending || force) pending = readInvest().finally(() => { pending = null; });
+  return pending;
+}
+async function readInvest() {
   const docs = await store.list('transactions');
   const rows = Classifier.enrichAll(docs.map(toEngineRow));
   const positions = PortfolioEngine.computePositions(rows);
@@ -47,10 +53,13 @@ export async function loadMarket({ force = false } = {}) {
     try { await refreshHistory(); docs = await store.list('market'); autoHistoryError = null; }
     catch (e) { autoHistoryError = e.message || String(e); }
   }
-  const history = historyFromDocs(docs.filter(d => /^px_/.test(d.id)));
+  /* פיצול/איחוד שקרה אחרי צילום ההיסטוריה — הסגירות שלפניו גולמיות. מתאימים
+     כאן, במקום אחד, לכל המסכים (engines/splits.js, מלכודת 22). */
+  const { rows } = await loadInvest();
+  const { history, applied: splitsApplied } = adjustHistory(historyFromDocs(docs.filter(d => /^px_/.test(d.id))), rows);
   const fx = makeFxSeries(seriesFromYearDocs(docs.filter(d => /^fx_\d{4}$/.test(d.id))));
   const latest = docs.find(d => d.id === 'latest') || null;
-  marketCache = { history, fx, latest };
+  marketCache = { history, fx, latest, splitsApplied };
   return marketCache;
 }
 
