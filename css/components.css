@@ -232,6 +232,9 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100
 .cmp-add { font: inherit; font-size: 12px; height: 26px; padding: 0 6px; border: 1px dashed var(--line-strong); border-radius: var(--r-chip); background: var(--card); color: var(--accent); cursor: pointer; }
 .cmp-add:disabled { color: var(--muted); cursor: not-allowed; }
 .cmp-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-bottom: 8px; }
+/* תצוגת רווח וירידה מהשיא — שורת הערכים של היום שהעכבר עליו */
+.pnl-readout { display: flex; gap: 14px; flex-wrap: wrap; min-height: 18px; margin: 6px 0 4px; color: var(--fg-2); }
+.panel-h .tools .seg + .seg { margin-inline-start: 6px; }
 /* פירוק "ממה מורכב השינוי" */
 .decomp { display: grid; gap: 4px; max-width: 560px; }
 .decomp .kv.total { border-top: 1px solid var(--line-strong); padding-top: 6px; margin-top: 2px; font-weight: 600; }
