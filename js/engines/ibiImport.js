@@ -109,6 +109,11 @@ function dateCell(v) {
 /* מספר "נקי": מספר, או מחרוזת שכולה ספרות/פסיקים/נקודה/מינוס. אחרת
    toNum היה הופך "abc" ל-0 בשקט — ושקט כזה הוא בדיוק מה שאסור. */
 const numOk = v => v === '' || v == null || typeof v === 'number' || /^\s*-?[\d,]*\.?\d+\s*$/.test(String(v));
+/* תא "ריק" בסגנון איביאי: בשורות מזומן (העברה, ריבית) ובהפחתת הון אין
+   שער ביצוע, והקובץ כותב ' - ' (מקף עם רווחים). נמצא ב-data 14, 19.12.2026 —
+   6 שורות כאלה דחו את כל הקובץ. מקף לבד (-, –, —) = ריק = 0. מקף ליד
+   ספרה ('-5') הוא מינוס ונשאר כמו שהוא. */
+const blankCell = v => typeof v === 'string' && /^\s*[-\u2013\u2014]?\s*$/.test(v) ? '' : v;
 
 /* ערכי גיליון → מסמכים (בלי תיק). */
 export function parseIbiSheet(values) {
@@ -119,6 +124,7 @@ export function parseIbiSheet(values) {
     const line = values[r] || [];
     const raw = {};
     for (const [field, i] of Object.entries(hdr.cols)) raw[field] = line[i];
+    for (const f of NUMERIC) raw[f] = blankCell(raw[f]);
     if (Object.values(raw).every(v => clean(dateCell(v)) === '')) continue;   // שורה ריקה
     const bad = NUMERIC.filter(f => !numOk(raw[f]));
     const { doc, problems: p } = fromSheetRow({ ...raw, Date: dateCell(raw.Date), Portfolio: '-' });
