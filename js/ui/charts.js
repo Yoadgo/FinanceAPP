@@ -69,6 +69,65 @@ export async function timeChart(el, { series, format = v => v.toFixed(0), height
   return chart;
 }
 
+/* גרף רווח נטו + ירידה מהשיא — שני חלונות (panes) באותו גרף, כך שציר הזמן,
+   הקו החוצה, הזום והגלילה משותפים בלי סנכרון ידני (Lightweight Charts 5).
+     למעלה (~70%): רווח נטו ($) + קו מדרגות מקווקו של השיא, ועליהם קווי השוואה
+                   באחוזים מתחילת הטווח על הציר השמאלי (אם נבחרו).
+     למטה  (~30%): ירידה מהשיא (%), הציר העליון נעול על 0%, מילוי אדום כלפי מטה.
+   pnl, hwm, dd: [{ time, value }] · overlays: [{ color, data, format }]
+   onHover(time | null) — לשורת הערכים מעל הגרף. */
+export async function pnlChart(el, { pnl, hwm, dd, markers = [], overlays = [], format, onHover }) {
+  const L = await loadCharts();
+  const grid = token('--grid'), muted = token('--muted'), fg = token('--fg-2');
+  const pctF = v => `${v.toFixed(Math.abs(v) < 10 ? 1 : 0)}%`;
+  const chart = L.createChart(el, {
+    autoSize: true,
+    layout: { background: { type: 'solid', color: 'transparent' }, textColor: muted, fontFamily: token('--mono') || 'monospace', fontSize: 11,
+      panes: { separatorColor: grid, separatorHoverColor: grid, enableResize: false } },
+    grid: { vertLines: { color: grid }, horzLines: { color: grid } },
+    rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.06 } },
+    leftPriceScale: { visible: overlays.length > 0, borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.06 } },
+    timeScale: { borderColor: grid, timeVisible: false, rightOffset: 2 },
+    crosshair: { mode: 0, vertLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') }, horzLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') } },
+    localization: { locale: 'en-US' },                // בלי priceFormatter גלובלי — ר' timeChart
+    handleScale: { axisPressedMouseMove: false },
+  });
+  const blue = token('--s-1'), down = token('--down');
+  const pnlSer = chart.addSeries(L.AreaSeries, { lineColor: blue, topColor: hexA(blue, 0.18), bottomColor: hexA(blue, 0), lineWidth: 2,
+    priceLineVisible: false, lastValueVisible: true, priceFormat: { type: 'custom', formatter: format } }, 0);
+  pnlSer.setData(pnl);
+  /* קו אפס — רווח מתחת לו = הפסד על כל הכסף שהושקע */
+  pnlSer.createPriceLine({ price: 0, color: muted, lineWidth: 1, lineStyle: 1, axisLabelVisible: false });
+  if (markers.length && L.createSeriesMarkers) L.createSeriesMarkers(pnlSer, snapMarkers(markers, pnl));
+  const hwmSer = chart.addSeries(L.LineSeries, { color: fg, lineWidth: 1, lineStyle: 2, lineType: 1, priceLineVisible: false, lastValueVisible: false,
+    crosshairMarkerVisible: false, priceFormat: { type: 'custom', formatter: format } }, 0);
+  hwmSer.setData(hwm);
+  overlays.forEach(o => {
+    const c = o.color.startsWith('--') ? token(o.color) : o.color;
+    chart.addSeries(L.LineSeries, { color: c, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, priceScaleId: 'left',
+      priceFormat: { type: 'custom', formatter: o.format || pctF } }, 0).setData(o.data);
+  });
+  /* Baseline על 0: הכול מתחת לקו הבסיס — מילוי אדום מ-0 ועד הקו */
+  const ddSer = chart.addSeries(L.BaselineSeries, {
+    baseValue: { type: 'price', price: 0 },
+    topLineColor: down, topFillColor1: hexA(down, 0), topFillColor2: hexA(down, 0),
+    bottomLineColor: down, bottomFillColor1: hexA(down, 0.08), bottomFillColor2: hexA(down, 0.32),
+    lineWidth: 1, priceLineVisible: false, lastValueVisible: true, priceFormat: { type: 'custom', formatter: pctF },
+    /* הציר העליון נעול על 0% — ירידה מהשיא אף פעם לא חיובית, ו-0 הוא "בשיא" */
+    autoscaleInfoProvider: original => { const r = original(); if (!r || !r.priceRange) return r; return { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, -1), maxValue: 0 } }; },
+  }, 1);
+  ddSer.setData(dd);
+  chart.priceScale('right', 1).applyOptions({ scaleMargins: { top: 0.04, bottom: 0.04 }, borderColor: grid });
+  const panes = chart.panes();
+  if (panes[0] && panes[0].setStretchFactor) { panes[0].setStretchFactor(0.7); panes[1].setStretchFactor(0.3); }
+  /* הזמן חוזר כמחרוזת, כ-{ year, month, day } או כחותמת שניות — לפי הגרסה וסוג הקלט */
+  const iso = t => (typeof t === 'string' ? t : typeof t === 'number' ? new Date(t * 1000).toISOString().slice(0, 10)
+    : t && t.year ? `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}` : null);
+  if (onHover) chart.subscribeCrosshairMove(p => onHover(p && p.time !== undefined ? iso(p.time) : null));
+  chart.timeScale().fitContent();
+  return chart;
+}
+
 /* גרף נייר: קו סגירות + נקודות כניסה (▲ ירוק, מתחת) ויציאה (▼ אדום,
    מעל) + קו מקווקו של העלות הממוצעת של מה שעדיין מוחזק.
    closes: [{ date, close }] · markers: [{ date, side, qty, price }]

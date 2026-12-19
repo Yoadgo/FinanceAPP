@@ -14,18 +14,27 @@
      · מתחת לגרף (לא בבית): "ממה מורכב השינוי" בטווח — משיכות/הפקדות,
        רווח מהשוק ותרומת כל נייר, ושארית שחייבת להיות קטנה (engines/compare.js).
 
+   שתי תצוגות (יועד, 19.12.2026 — "שיהיה אפשר לעבור בין תצוגות"):
+     · שווי מול הון — שלושת הקווים (ברירת המחדל).
+     · רווח וירידה  — רווח נטו ($) + השיא שלו, ומתחת ירידה מהשיא (%) ממדד
+                      תשואה נקי מתזרים (engines/drawdown.js). משיכה לא מזיזה
+                      אף אחד מהם, אז שחיקת רווח נראית כמו שהיא.
+     הבחירה נזכרת במכשיר (localStorage `invest-chart:view`). הטווח, ההשוואה
+     לטיקר (תמיד באחוזים מתחילת הטווח, על הציר השמאלי) והחצים — בשתיהן.
+
    בלי היסטוריית מחירים — אין קו שווי, ואומרים את זה. הקו של ההון שהושקע
    מצויר גם בלי מחירים: הוא נגזר מההפקדות ומהשערים בלבד.
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, note } from '../../ui/components.js';
-import { timeChart, legend } from '../../ui/charts.js';
+import { timeChart, pnlChart, legend } from '../../ui/charts.js';
 import { comparePicker } from '../../ui/comparePicker.js';
 import { usd, pct, day, dirClass, todayIso } from '../../core/format.js';
 import { stockHref } from '../../core/routes.js';
 import { investSeries, depositsUsd, benchmarkSeries } from '../../engines/series.js';
 import { dailyPnl } from '../../engines/periods.js';
 import { compareSymbols, rebasePct, rangeReturn, flowEvents, decompose } from '../../engines/compare.js';
+import { pnlDrawdown, drawdownSummary } from '../../engines/drawdown.js';
 import { BENCHMARK } from '../../config.js';
 import { autoFxError } from './data.js';
 
@@ -33,6 +42,10 @@ const RANGES = [['1M', 1], ['3M', 3], ['YTD', 'ytd'], ['1Y', 12], ['3Y', 36], ['
 const MODES = [['time', 'תזמון'], ['win', 'מי ניצח']];
 let mode = 'time';                                  // נשמר בין מסכים באותה טעינה
 const pnlCache = new WeakMap();                     // inv.rows → dailyPnl (חישוב יקר יחסית)
+const VIEWS = [['value', 'שווי מול הון'], ['pnl', 'רווח וירידה מהשיא']];
+const VIEW_KEY = 'invest-chart:view';
+const readView = () => { try { const v = localStorage.getItem(VIEW_KEY); return VIEWS.some(x => x[0] === v) ? v : 'value'; } catch { return 'value'; } };
+const saveView = v => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* מצב פרטי — לא נזכר, לא נורא */ } };
 
 function startOf(range, last) {
   if (!range) return '0000';
@@ -47,8 +60,9 @@ const pctFmt = v => `${v > 0 ? '+' : ''}${v.toFixed(Math.abs(v) < 10 ? 1 : 0)}%`
 export function investChartPanel({ inv, market, title = 'שווי התיק מול המדד', height = 300, initial = 'הכל', compact = false }) {
   const body = h('div', { class: 'panel-b' }, loading('card'));
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'טווח' });
+  const viewSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'תצוגה' });
   const panel = h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, title), h('div', { class: 'tools' }, seg)),
+    h('div', { class: 'panel-h' }, h('h2', null, title), h('div', { class: 'tools' }, viewSeg, seg)),
     body);
 
   let S, deposits;
@@ -66,7 +80,10 @@ export function investChartPanel({ inv, market, title = 'שווי התיק מו�
 
   const hasPrices = Object.values(market.history).some(a => a.length >= 200);
   const last = S.days[S.days.length - 1] || todayIso();
-  let chart = null, current = initial, custom = null;
+  let chart = null, current = initial, custom = null, view = hasPrices ? readView() : 'value', P = null;
+  /* בלי מחירים אין שווי, ולכן אין רווח — המתג לא מוצג */
+  if (hasPrices) VIEWS.forEach(([v, t]) => viewSeg.append(h('button', { type: 'button', 'aria-pressed': String(view === v),
+    onclick: () => { view = v; saveView(v); [...viewSeg.children].forEach((b, i) => b.setAttribute('aria-pressed', String(VIEWS[i][0] === view))); draw(); } }, t)));
   const sameMoney = new Map();                       // sym → סדרת "אותו כסף" (לא משתנה בין טווחים)
 
   const picker = comparePicker({ key: 'invest-value', symbols: hasPrices ? compareSymbols(market.history) : [], onChange: () => draw() });
@@ -98,6 +115,8 @@ export function investChartPanel({ inv, market, title = 'שווי התיק מו�
     const big = new Set(flows.length <= 12 ? flows : [...flows].sort((x, y) => Math.abs(y.usd) - Math.abs(x.usd)).slice(0, 6));
     const markers = flows.map(f => ({ time: f.date, position: f.usd > 0 ? 'belowBar' : 'aboveBar', color: f.usd > 0 ? '--up' : '--down',
       shape: f.usd > 0 ? 'arrowUp' : 'arrowDown', text: big.has(f) ? `${f.usd > 0 ? '+' : '−'}${kUsd(f.usd)}` : '' }));
+
+    if (view === 'pnl') return drawPnl({ from, to, firstDay, markers });
 
     const series = [];
     if (hasPrices) series.push({ name: 'שווי התיק', color: '--s-1', kind: 'area', data: v, markers });
@@ -144,6 +163,59 @@ export function investChartPanel({ inv, market, title = 'שווי התיק מו�
     if (chart) { chart.remove(); chart = null; }
     try { chart = await timeChart(box, { series, format: x => (Math.abs(x) >= 1000 ? `$${(x / 1000).toFixed(0)}K` : `$${x.toFixed(0)}`) }); }
     catch (e) { mount(box, errorState({ title: 'הגרף לא נטען', error: e })); }
+    if (decompBox) renderDecomp(decompBox, { inv, market, S, deposits, from, to, cmp });
+  };
+
+  /* ── תצוגת רווח נטו + ירידה מהשיא ── */
+  const drawPnl = async ({ from, to, firstDay, markers }) => {
+    if (!P) P = pnlDrawdown({ value: S.value, invested: S.invested, deposits });
+    const inR = P.filter(p => p.time >= from && p.time <= to);
+    const X = drawdownSummary(P, from, to);
+    const cmp = picker.selected();
+    const overlays = cmp.map(c => ({ name: `${c.sym} · % מתחילת הטווח`, color: c.color, data: rebasePct(market.history[c.sym] || [], firstDay, to), format: pctFmt }));
+    const byTime = new Map(inR.map(p => [p.time, p]));
+
+    /* שורת הערכים — של היום שהעכבר עליו, או של היום האחרון בטווח */
+    const readout = h('div', { class: 'pnl-readout small' });
+    const show = t => {
+      const p = (t && byTime.get(t)) || (X && X.last);
+      if (!p) { readout.replaceChildren(); return; }
+      readout.replaceChildren(
+        h('span', { class: 'muted' }, day(p.time)),
+        h('span', null, 'רווח נטו ', num(usd(p.pnl, { sign: true }), dirClass(p.pnl))),
+        h('span', null, 'שיא ', num(usd(p.hwm, { sign: true }), 'muted')),
+        h('span', null, 'מהשיא ', num(Math.abs(p.ddPct) < 0.05 ? 'בשיא' : pct(p.ddPct), p.ddPct < -0.05 ? 'down' : 'muted')));
+    };
+    show(null);
+
+    const summary = h('div', { class: 'legend', style: { justifyContent: 'space-between' } },
+      legend([{ label: 'רווח נטו (שווי − הון שהושקע)', color: '--s-1' }, { label: 'שיא הרווח', color: '--fg-2', dashed: true },
+        { label: 'ירידה מהשיא (%)', color: '--down' }, ...overlays.map(o => ({ label: o.name, color: o.color })),
+        ...(markers.length ? [{ label: '▲▼ הפקדה / משיכה', color: '--fg-2' }] : [])]),
+      X ? h('span', null, 'הכי עמוק בטווח: ', num(pct(X.worst.ddPct), X.worst.ddPct < -0.05 ? 'down' : 'muted'), h('span', { class: 'muted' }, ` (${day(X.worst.time)})`)) : null);
+    const bar = h('div', { class: 'cmp-bar' }, picker.el,
+      cmp.length ? h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
+        cmp.map(c => { const r = rangeReturn(market.history[c.sym] || [], firstDay, to); return h('span', { class: 'small' }, h('span', { class: 'sym' }, c.sym), ' ', num(r === null ? '—' : pct(r * 100), dirClass(r))); })) : null);
+    /* שני חלונות — קצת יותר גובה מהתצוגה הרגילה, כדי שהתחתון לא יימחץ */
+    const box = h('div', { class: 'chart', style: { height: `${Math.round(height * 1.25)}px` } });
+    const decompBox = compact ? null : h('div', { class: 'decomp-wrap', style: { borderTop: '1px solid var(--line)', marginTop: '12px', paddingTop: '12px' } });
+    mount(body,
+      compact ? null : h('div', { class: 'range-in', style: { marginBottom: '8px' } }, h('span', { class: 'small muted' }, 'טווח:'), fromIn, h('span', { class: 'small muted' }, '→'), toIn),
+      bar, summary, readout, box,
+      h('div', { class: 'chart-note' },
+        'רווח נטו = שווי התיק פחות ההון שהושקע (הפקדות פחות משיכות), כך שמשיכה לא נראית כהפסד. ',
+        'הירידה מהשיא מחושבת ממדד תשואה שמנטרל הפקדות ומשיכות (TWR), והשיא נמדד מכל ההיסטוריה — לא רק מתחילת הטווח. ',
+        'יש רק שווי של סוף יום, ולכן ההנחה היא שהפקדה או משיכה קרו בסוף היום, אחרי תנועת השוק.',
+        overlays.length ? ' קווי ההשוואה באחוזים מתחילת הטווח — הציר השמאלי.' : ''),
+      decompBox);
+    if (chart) { chart.remove(); chart = null; }
+    const fmt = x => { const a = Math.abs(x); const sg = x < 0 ? '−' : ''; return a >= 1000 ? `${sg}$${(a / 1000).toFixed(0)}K` : `${sg}$${a.toFixed(0)}`; };
+    try {
+      chart = await pnlChart(box, {
+        pnl: inR.map(p => ({ time: p.time, value: p.pnl })), hwm: inR.map(p => ({ time: p.time, value: p.hwm })),
+        dd: inR.map(p => ({ time: p.time, value: p.ddPct })), markers, overlays, format: fmt, onHover: show,
+      });
+    } catch (e) { mount(box, errorState({ title: 'הגרף לא נטען', error: e })); }
     if (decompBox) renderDecomp(decompBox, { inv, market, S, deposits, from, to, cmp });
   };
 
