@@ -20,7 +20,7 @@ import { usd, qty as fq, day } from '../../core/format.js';
 import { analyzeTransactions, analyzeFx } from '../../engines/migration.js';
 import { analyzeSpend } from '../../engines/migrateSpend.js';
 import { clearSpendCache } from '../spend/data.js';
-import { yearDocsFromSeries } from '../../engines/fx.js';
+import { yearDocsFromSeries, mergeFxDocs } from '../../engines/fx.js';
 import { seedRuleDocs } from '../../engines/merchants.js';
 import { parseCsv, toObjects } from '../../ingest/csv.js';
 import { docId } from '../../engines/hash.js';
@@ -263,7 +263,13 @@ async function write(btn, progress, redraw) {
 
     if (items.length) await store.putMany('transactions', items, { onProgress: (d, t) => { progress.textContent = `תנועות: ${d.toLocaleString('en-US')} / ${t.toLocaleString('en-US')}`; } });
     const years = S.fx ? yearDocsFromSeries(S.fx.series) : [];
-    if (years.length) await store.putMany('market', years.map(y => ({ id: `fx_${y.year}`, data: y })));
+    /* מיזוג: הקובץ מנצח בימים שלו, ושערים שנרשמו אחריו (יומי/השלמה) נשמרים */
+    if (years.length) {
+      const old = {};
+      (await store.list('market')).forEach(d => { if (/^fx_\d{4}$/.test(d.id)) old[d.id] = d; });
+      const fxItems = mergeFxDocs(old, S.fx.series, 'fresh');
+      if (fxItems.length) await store.putMany('market', fxItems);
+    }
     progress.textContent = 'כללי סיווג…';
     /* כללים — רק אם עוד אין במסד. הרצה חוזרת לא מחזירה לחיים כלל
        שהשבתת, ולא דורסת כלל שיצרת כאן. */

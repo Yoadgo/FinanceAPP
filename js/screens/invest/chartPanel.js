@@ -27,6 +27,7 @@ import { investSeries, depositsUsd, benchmarkSeries } from '../../engines/series
 import { dailyPnl } from '../../engines/periods.js';
 import { compareSymbols, rebasePct, rangeReturn, flowEvents, decompose } from '../../engines/compare.js';
 import { BENCHMARK } from '../../config.js';
+import { autoFxError } from './data.js';
 
 const RANGES = [['1M', 1], ['3M', 3], ['YTD', 'ytd'], ['1Y', 12], ['3Y', 36], ['הכל', 0]];
 const MODES = [['time', 'תזמון'], ['win', 'מי ניצח']];
@@ -57,7 +58,9 @@ export function investChartPanel({ inv, market, title = 'שווי התיק מו�
     S = investSeries(inv.rows, market.history, market.fx, BENCHMARK);
     deposits = depositsUsd(inv.rows, market.fx);
   } catch (e) {
-    mount(body, errorState({ title: 'הגרף לא חושב', error: e }));
+    /* שער חסר אחרי שההשלמה האוטומטית נכשלה — לומר למה, לא רק מה */
+    const err = e && e.code === 'fx-missing' && autoFxError ? new Error(`${e.message}. ההשלמה האוטומטית של השערים נכשלה: ${autoFxError}. רענון הדף ינסה שוב.`) : e;
+    mount(body, errorState({ title: 'הגרף לא חושב', error: err }));
     return panel;
   }
 
