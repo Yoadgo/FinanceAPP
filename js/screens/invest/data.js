@@ -10,7 +10,7 @@ import { PortfolioEngine } from '../../engines/fifo.js';
 import { historyFromDocs } from '../../engines/series.js';
 import { adjustHistory } from '../../engines/splits.js';
 import { makeFxSeries, seriesFromYearDocs } from '../../engines/fx.js';
-import { refreshHistory } from '../../core/market.js';
+import { refreshHistory, fillFxGaps } from '../../core/market.js';
 import { BENCHMARK } from '../../config.js';
 
 let cache = null, marketCache = null;
@@ -40,8 +40,8 @@ export const hasHistory = (market, sym = BENCHMARK) => ((market && market.histor
 /* משיכה אוטומטית — פעם אחת לכל טעינת אפליקציה, אם ההיסטוריה חסרה.
    (יועד, 2.10.2026: "אמור להיות מנגנון" — הוא צדק: לא סביר שגרף יחכה
    ללחיצה במסך מיגרציה.) מיזוג, לא דריסה — ר' market.refreshHistory. */
-let autoTried = false;
-export let autoHistoryError = null;
+let autoTried = false, fxTried = false;
+export let autoHistoryError = null, autoFxError = null;
 
 /* מחירים היסטוריים (market/px_SYM_YEAR) ושערים (market/fx_YEAR). */
 export async function loadMarket({ force = false } = {}) {
@@ -52,6 +52,16 @@ export async function loadMarket({ force = false } = {}) {
     autoTried = true;
     try { await refreshHistory(); docs = await store.list('market'); autoHistoryError = null; }
     catch (e) { autoHistoryError = e.message || String(e); }
+  }
+  /* חור בשערים (19.12.2026: השערים נעצרו ב-29.9, והפקדה מ-14.12 עצרה את
+     הגרף) — משלימים פעם אחת לכל טעינת אפליקציה. ר' market.fillFxGaps. */
+  if (!fxTried) {
+    fxTried = true;
+    try {
+      const r = await fillFxGaps(docs.filter(d => /^fx_\d{4}$/.test(d.id)));
+      if (r.written) docs = await store.list('market');
+      autoFxError = null;
+    } catch (e) { autoFxError = e.message || String(e); }
   }
   /* פיצול/איחוד שקרה אחרי צילום ההיסטוריה — הסגירות שלפניו גולמיות. מתאימים
      כאן, במקום אחד, לכל המסכים (engines/splits.js, מלכודת 22). */
