@@ -1,6 +1,6 @@
 /* הוסב מ-FinanceAPP v3 (js/modules/portfolioEngine.js, קומיט 1c764fd) ב-29.9.2026.
-   השינוי היחיד: המילה export בשורת ההגדרה. הלוגיקה זהה בית-לבית —
-   ר׳ tests/fifo.test.mjs שמשווה את שני הקבצים. */
+   שינויים מכוונים מאז: פיצול חתום (19.12.2026) · מס רווח הון נטו בעקומת ההון
+   (21.12.2026). כל השאר כמו במקור; tests/fifo.test.mjs שומר טביעה של הקובץ. */
 /* ================================================================
    PORTFOLIO ENGINE  —  FIFO position calculator (pure logic)
    ----------------------------------------------------------------
@@ -338,13 +338,27 @@ export const PortfolioEngine = (() => {
 
     // Invested capital (net deposits) and cash adjustments (income − costs),
     // both cumulative in USD — used for the "invested vs value" view.
-    const invDeltas = [], adjDeltas = [];
+    const invDeltas = [], adjDeltas = [], taxRows = [];
     txns.forEach(r => {
       const t = new Date(r.Date).getTime(); if (!isFinite(t)) return;
       const sub = r.subCategory, fxT = fxAt(t), usd = _usdAmt(r, fxT);
       if (sub === 'DEPOSIT') { const ils = n(r.TotalILS); const v = fxT ? ils / fxT : ils; if (Math.abs(v) > 0.0001) invDeltas.push({ t, d: v }); }
       else if (sub === 'CASH_DIVIDEND' || sub === 'CREDIT_INTEREST' || sub === 'TAX_REFUND') adjDeltas.push({ t, d: usd });
-      else if (sub === 'TRADE_COMMISSION' || sub === 'MGMT_FEE' || sub === 'DEBIT_INTEREST' || sub === 'CAPITAL_GAIN_TAX' || sub === 'DIVIDEND_TAX' || sub === 'TAX_PAYMENT') adjDeltas.push({ t, d: -usd });
+      else if (sub === 'TRADE_COMMISSION' || sub === 'MGMT_FEE' || sub === 'DEBIT_INTEREST' || sub === 'CAPITAL_GAIN_TAX' || sub === 'DIVIDEND_TAX') adjDeltas.push({ t, d: -usd });
+      /* "מס לשלם" / "מגן מס": the amount is in Qty (ILS); TotalILS is 0. */
+      else if (sub === 'TAX_PAYMENT' || sub === 'TAX_PROVISION') taxRows.push({ t, fx: fxT, key: `${(r.Portfolio || '').trim()}|${(r.Date || '').toString().slice(0, 4)}`, ils: Math.abs(n(r.Qty)) * (sub === 'TAX_PAYMENT' ? 1 : -1) });
+    });
+    /* Capital-gains tax is NET, per portfolio and calendar year, never below 0:
+       "מגן מס" is a credit against "מס לשלם", an unused credit is not income,
+       and it neither crosses portfolios nor carries into the next year. Same
+       rule as engines/friction.js. Each row contributes the change it makes to
+       the clamped net, at its own day's rate. (21.12.2026) */
+    const taxNet = {};
+    taxRows.sort((a, b) => a.t - b.t).forEach(x => {
+      const before = taxNet[x.key] || 0, after = before + x.ils;
+      taxNet[x.key] = after;
+      const d = Math.max(0, after) - Math.max(0, before);
+      if (Math.abs(d) > 0.0001) adjDeltas.push({ t: x.t, d: -(x.fx ? d / x.fx : d) });
     });
     invDeltas.sort((a, b) => a.t - b.t);
     adjDeltas.sort((a, b) => a.t - b.t);
