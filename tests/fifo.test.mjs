@@ -5,13 +5,14 @@ import { createHash } from 'node:crypto';
 import { section, ok, eq, info } from './lib.mjs';
 import { PortfolioEngine as E } from '../js/engines/fifo.js';
 import { Classifier as C } from '../js/engines/classifier.js';
+import { friction } from '../js/engines/friction.js';
 
 section('מנועים — זהות לגרסה המאומתת (v3, קומיט 1c764fd)');
 /* טביעת SHA-256 של הקבצים המקוריים. כל קובץ מוסב, אחרי הסרת כותרת ההסבה
    ושורת ה-export, חייב לחזור בדיוק לקובץ המקורי. שינוי של תו אחד במנוע
    המאומת — והבדיקה נכשלת. */
 const ORIGINAL = {
-  'fifo.js':         ['be2230a1338dae2a018afc4fc8f39ae6413e6f81e6f392109d26e9ed1642bcee', s => s.replace(/^\/\*[\s\S]*?\*\/\n/, '').replace('export const PortfolioEngine = ', 'const PortfolioEngine = ')],
+  'fifo.js':         ['cbeca619c16105c4c4821b93f7cbf13a4a647b30ded31bd846ee55e607260677', s => s.replace(/^\/\*[\s\S]*?\*\/\n/, '').replace('export const PortfolioEngine = ', 'const PortfolioEngine = ')],
   'classifier.js':   ['a91b97a750a33fe4313eb822b56d5a19406d5c1cdf92b8dcdf979f41c74d398f', s => s.replace(/^\/\*[^\n]*\*\/\n/, '').replace('export const Classifier = ', 'const Classifier = ')],
   'research.js':     ['e6c34472f5721257f681b384ada71c04bc17a791af3419185d491ab753ba780e', s => s.replace(/^\/\*[^\n]*\*\/\n/, '').replace('export const Research = ', 'const Research = ')],
   'creditParser.js': ['7a49a3b3a4f0941f42fec150f58b94f32b8c31cc1dc2e73c7cdfa63aea7542cb', s => s.replace(/^\/\*[\s\S]*?\*\/\n/, '').replace(/\nexport \{[\s\S]*$/, '') + "if (typeof module !== 'undefined') module.exports =\n  { parseCreditSheet_: parseCreditSheet_, parseNote_: parseNote_,\n    fingerprint_: fingerprint_, withOccurrence_: withOccurrence_,\n    diffAgainstExisting_: diffAgainstExisting_ };\n"],
@@ -94,4 +95,40 @@ section('FIFO — התנהגות');
   ]);
   const [p] = E.computePositions(t);
   eq(p.qty, 6, 'סדר תוך-יומי: קנייה לפני מכירה');
+}
+
+section('עקומת ההון — מס רווח הון נטו, לא ברוטו (מלכודת 13)');
+{
+  /* שער 4 עד סוף יוני 2026, 2 מאז — כדי לבדוק גם שכל תנועה בשער של היום שלה. */
+  const day = iso => Math.floor(Date.parse(iso) / 86400000);
+  const fxS = { d: [day('2025-01-01'), day('2026-07-01')], r: [4, 2] };
+  const tax = (Date, Type, Name, Qty, Portfolio = 'איביאי-יועד') =>
+    ({ Date, Type, Name, Symbol: Name === 'מס עתידי' ? '9992985' : '9993983', Qty, ExecutionRate: 100, Currency: '₪', TotalFX: 0, TotalILS: 0, Portfolio });
+  const buy = row('2025-01-02', 'קניה חול מטח', 'AAA', 1, 100);   // בלי נייר אין עקומה
+  const adj = (txs, at) => {
+    const pts = E.computeEquityCurve(C.enrichAll([buy, ...txs]), {}, 4, 'day', fxS);
+    return pts.filter(p => p.t <= Date.parse(`${at}T12:00:00Z`)).pop().cashAdj;
+  };
+  const pay = (d, q, p) => tax(d, 'משיכה', 'מס לשלם', q, p), credit = (d, q, p) => tax(d, 'הפקדה', 'מגן מס', q, p);
+
+  const base = [pay('2026-02-02', 400), credit('2026-03-02', 100)];
+  eq(adj(base, '2026-02-10'), -100, 'מס לשלם ₪400 בשער 4 = −$100 (הסכום ב-Qty; קודם נספר 0)');
+  eq(adj(base, '2026-04-01'), -75, 'אחרי זיכוי ₪100: נטו ₪300 = −$75, לא ברוטו −$100');
+  eq(adj([...base].reverse(), '2026-04-01'), -75, 'סדר השורות לא משנה');
+  eq(adj([...base, credit('2026-07-10', 100)], '2026-08-01'), -25, 'זיכוי בשער 2 מוחזר בשער של היום שלו: −75 + 50');
+
+  eq(adj([...base, credit('2026-05-04', 900)], '2026-06-01'), 0, 'זיכוי גדול מהמס → 0, לא רווח');
+  eq(adj([...base, credit('2026-05-04', 900), pay('2026-06-01', 700)], '2026-06-10'), -25, 'והעודף מקזז תשלום מאוחר באותה שנה: 1,100 − 1,000 = ₪100');
+  eq(adj([credit('2026-02-02', 100), pay('2026-03-02', 400)], '2026-04-01'), -75, 'זיכוי לפני התשלום — אותה תוצאה');
+
+  eq(adj([...base, credit('2026-05-04', 900, 'איביאי-דר')], '2026-06-01'), -75, 'זיכוי בתיק אחד לא מקזז מס בתיק אחר');
+  eq(adj([credit('2025-11-03', 900), pay('2026-02-02', 400)], '2026-03-01'), -100, 'זיכוי של שנה קודמת לא עובר לשנה הבאה');
+  eq(adj([...base, tax('2026-04-01', 'הפקדה', 'מס עתידי', 80), tax('2026-04-02', 'משיכה', 'מס עתידי', 80), tax('2026-04-03', 'משיכה', 'איפוס מגן מס', 60)], '2026-05-01'), -75,
+    '"מס עתידי" ו"איפוס מגן מס" לא נספרים');
+
+  /* אותו מס בדיוק כמו במסך "מס ועמלות" — שני מנועים, מספר אחד */
+  const all = C.enrichAll([buy, ...base, credit('2026-05-04', 900, 'איביאי-דר'), pay('2026-05-05', 60, 'איביאי-דר')]);
+  const F = friction(all, { fx: { rateOn: () => 4 } }).years.find(y => y.year === '2026');
+  const last = E.computeEquityCurve(all, {}, 4, 'day').pop();
+  eq(-last.cashAdj * 4, F.costs.cgTax.total, 'זהה למס הנטו של engines/friction.js');
 }
