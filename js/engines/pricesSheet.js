@@ -11,7 +11,8 @@
      שורה 5+: תאריך         | סגירה          ← היסטוריה יומית מ-2022
    אחד הזוגות הוא USDILS (שער דולר–שקל, אותו מבנה). אין לו changepct,
    ולכן בשורה 3 שלו יושב **זמן העסקה האחרונה** (22.12.2026):
-     tradetime      | =TEXT(GOOGLEFINANCE("IVV","tradetime"),"yyyy-mm-dd hh:mm:ss")
+     tradetime      | =GOOGLEFINANCE("IVV","tradetime")
+   (בלי TEXT מסביב: עם TEXT הפרסום מחזיר "מתבצעת טעינה..." — נבדק.)
    זו הדרך היחידה לדעת של איזה יום המחירים (ר' closes.js).
 
    מלכודת: פורמט התאריך תלוי בהגדרות האזור של הגיליון (יום/חודש או
@@ -47,10 +48,13 @@ export function detectDayFirst(samples) {
 
 const num = v => { const x = parseFloat(String(v ?? '').replace(/,/g, '')); return isFinite(x) ? x : null; };
 
-/* 'YYYY-MM-DD HH:MM:SS' בשעון ניו יורק → { date, minutes }, או null ("טוען...", חסר). */
+/* 'D/M/YYYY HH:MM:SS' בשעון ניו יורק → { date, minutes }, או null ("טוען...", חסר).
+   יום קודם לחודש — הגדרת האזור של הגיליון (ישראל). אם היא תשתנה, תאריך
+   שחודשו מעל 12 נדחה, ו-closeTarget דוחה תאריך עתידי. */
 export function parseTradeTime(s) {
-  const m = String(s || '').trim().match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})/);
-  return m ? { date: m[1], minutes: Number(m[2]) * 60 + Number(m[3]) } : null;
+  const m = String(s || '').trim().match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4}) (\d{1,2}):(\d{2})/);
+  if (!m || Number(m[2]) > 12 || Number(m[1]) > 31) return null;
+  return { date: `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`, minutes: Number(m[4]) * 60 + Number(m[5]) };
 }
 
 /* rows = parseCsv(text). מחזיר { latest, fx, history, tradeAt, problems }. */

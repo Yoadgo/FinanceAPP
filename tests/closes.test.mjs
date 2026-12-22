@@ -2,7 +2,7 @@
 import { section, ok, eq } from './lib.mjs';
 import { parsePricesSheet } from '../js/engines/pricesSheet.js';
 import { parseCsv } from '../js/ingest/csv.js';
-import { closeTarget, expectedTradeDate, isHalfDay, closesFrom, mergeCloses, mergeHistoryDocs, prevWeekday } from '../js/engines/closes.js';
+import { closeTarget, expectedTradeDate, isHalfDay, closesFrom, mergeCloses, mergeHistoryDocs, prevWeekday, addToFile, planFill } from '../js/engines/closes.js';
 
 section('סגירה יומית');
 {
@@ -52,8 +52,29 @@ section('סגירה יומית');
 section('גיליון המחירים: זמן העסקה האחרונה');
 {
   const sheet = t => parsePricesSheet(parseCsv(`IVV,IVV,USDILS,USDILS\nprice,731.4,price,3.33798\nchangepct,-0.39,tradetime,${t}\n`));
-  eq(JSON.stringify(sheet('2026-12-22 16:10:00').tradeAt), JSON.stringify({ date: '2026-12-22', minutes: 970 }), 'נקרא מהעמודה של USDILS');
+  eq(JSON.stringify(sheet('22/12/2026 16:10:00').tradeAt), JSON.stringify({ date: '2026-12-22', minutes: 970 }), 'נקרא מהעמודה של USDILS');
+  eq(sheet('12/22/2026 16:10:00').tradeAt, null, 'סדר חודש/יום → נדחה, לא מנחשים');
   eq(sheet('מתבצעת טעינה...').tradeAt, null, '"טוען" → אין זמן');
-  eq(sheet('2026-12-22 16:10:00').fx.USDILS.rate, 3.33798, 'השער עצמו לא נפגע');
+  eq(sheet('22/12/2026 16:10:00').fx.USDILS.rate, 3.33798, 'השער עצמו לא נפגע');
   eq(parsePricesSheet(parseCsv('IVV,IVV\nprice,731.4\nchangepct,1\n')).tradeAt, null, 'גיליון בלי השורה → null');
+}
+
+section('קובץ הסגירות הלילי');
+{
+  const file = { year: 2026, closes: { IVV: { '12-21': 734.26 } }, fx: {} };
+  eq(addToFile(file, [{ sym: 'IVV', date: '2026-12-21', close: 1 }, { sym: 'IVV', date: '2026-12-22', close: 731.4 }, { sym: 'INTC', date: '2026-12-22', close: 56.87 }, { sym: 'IVV', date: '2027-01-04', close: 9 }], [{ date: '2026-12-22', rate: 3.338 }]), 3, 'נוספו 3; יום קיים לא נדרס, שנה אחרת לא נכנסת');
+  eq(file.closes.IVV['12-21'], 734.26, 'סגירה קיימת נשארה');
+
+  const db = {
+    px_IVV_2026: { id: 'px_IVV_2026', closes: { '12-21': 734.12, '12-22': 706.65, '12-15': 5 } },
+    fx_2026: { id: 'fx_2026', rates: { '12-22': 3.309075 } },
+  };
+  const p = planFill(db, file);
+  eq(JSON.stringify(p.update.find(u => u.id === 'px_IVV_2026').fields), JSON.stringify({ 'closes.12-22': 731.4 }), 'הסגירה השגויה של 22.12 מתוקנת; הפרש של סנטים (734.12) נשאר; יום שאינו בקובץ לא נגוע');
+  eq(p.update.find(u => u.id === 'fx_2026').fields['rates.12-22'], 3.338, 'גם שער הדולר הישן מתוקן');
+  eq(p.create.length, 1, 'נייר חדש → מסמך חדש');
+  eq(p.create[0].id, 'px_INTC_2026', 'INTC');
+  eq(p.fixed.length, 2, 'שני תיקונים מדווחים');
+  const after = planFill({ px_IVV_2026: { closes: { '12-21': 734.12, '12-22': 731.4 } }, px_INTC_2026: { closes: { '12-22': 56.87 } }, fx_2026: { rates: { '12-22': 3.338 } } }, file);
+  eq(after.update.length + after.create.length, 0, 'הרצה שנייה → אין מה לכתוב');
 }
