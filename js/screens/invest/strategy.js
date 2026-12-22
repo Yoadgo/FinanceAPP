@@ -148,7 +148,7 @@ function draw(el, inv, market) {
 
   const notes = [];
   if (A.benchMissing) notes.push(note(`ב-${A.benchMissing} ימים חסרה סגירה של ${bench()}, ולכן "אותו כסף במדד" חסר בהם. היתרון בטווח הזה לא שלם.`, { kind: 'attn' }));
-  if (A.fallbackDays) notes.push(note(`ב-${A.fallbackDays} ימים היה נייר בלי מחיר סגירה, והוא הוערך לפי מחיר העסקה האחרונה בו.`, { kind: 'info' }));
+  if (A.fallbackDays) notes.push(note(`ב-${A.fallbackDays} ימים חסר מחיר סגירה לחלק מהניירות. הם מוערכים לפי המחיר האחרון הידוע, והשינוי נרשם ביום שבו הגיע מחיר חדש.`, { kind: 'info' }));
 
   mount(el, head(tools), rangeBar, verdict, strip, ...notes,
     h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, 'ארבעת החלקים'), h('span', { class: 'chart-note' }, 'לחיצה = הניירות של החלק')), h('div', { class: 'panel-b flush' }, tbl)),

@@ -59,6 +59,59 @@ section('רווח לפי תקופה (סינתטי)');
   ok(SD.days.every(x => Math.abs(x.pnlUsd) < 1e-9), 'פיצול 1:20 — אפס רווח בכל יום, לא קפיצה של פי 20');
 }
 
+section('רווח לפי תקופה — סגירות חסרות ואיחוד חלקי (22.12.2026)');
+{
+  const run = (list, history, o) => {
+    const D = dailyPnl(Classifier.enrichAll(list), history, o);
+    return { D, by: Object.fromEntries(D.days.map(d => [d.date, d])) };
+  };
+  const buy = o => R({ Type: 'קניה חול מטח', ...o, Name: `${o.Symbol} US` });
+  const near = (a, b, m) => ok(Math.abs(a - b) < 1e-6, `${m} (${a})`);
+
+  /* קנייה ישנה ב-$50, סגירה אחרונה 5.10 ב-$100, הבאה 12.11 ב-$110. ביד: 10×(110−100) = +100, הכול ב-12.11 */
+  const h1 = { QQ: [{ date: '2026-09-30', close: 98 }, { date: '2026-10-05', close: 100 }, { date: '2026-11-12', close: 110 }] };
+  const a = run([buy({ Date: '2026-06-01', Symbol: 'QQ', Qty: 10, ExecutionRate: 50, TotalFX: -500 })], h1);
+  near(a.by['2026-10-13'].pnlUsd, 0, '13.10, 8 ימים אחרי הסגירה האחרונה — אין הפסד מדומה (היה −500)');
+  near(a.by['2026-10-13'].mv, 1000, 'השווי נשאר לפי הסגירה האחרונה');
+  near(a.by['2026-11-12'].pnlUsd, 100, 'השינוי האמיתי נרשם כשמגיעה סגירה');
+  eq(a.by['2026-10-12'].missingPx.length, 0, '7 ימים — עוד לא "חסר מחיר"');
+  eq(a.by['2026-10-13'].missingPx.join(), 'QQ', '8 ימים — מסומן');
+  eq(a.by['2026-11-12'].missingPx.join(), 'QQ', 'גם יום ההשלמה מסומן: הרווח שלו שייך לכל הימים החסרים');
+  eq(aggregate(a.D.days, { res: 'month', from: '2026-10-01', to: '2026-10-31' }).periods[0].missingPx.join(), 'QQ', 'הסימון עובר לתקופה');
+
+  /* עסקה חדשה מהסגירה: היא המחיר האחרון הידוע. קנייה 9.10 ב-$104: 10×(104−100) = +40, ולא חוזרים ל-100 */
+  const b = run([buy({ Date: '2026-06-01', Symbol: 'QQ', Qty: 10, ExecutionRate: 50, TotalFX: -500 }), buy({ Date: '2026-10-09', Symbol: 'QQ', Qty: 5, ExecutionRate: 104, TotalFX: -520 })], h1);
+  near(b.by['2026-10-09'].pnlUsd, 40, 'עסקה מאוחרת מהסגירה קובעת את המחיר');
+  near(b.by['2026-10-13'].pnlUsd, 0, 'ואין קפיצה כשהסגירה עוברת 7 ימים');
+  near(b.by['2026-11-12'].pnlUsd, 90, '15×(110−104)');
+
+  /* נייר בלי שום סגירה (INTC, SNDK): מחיר העסקה, מסומן */
+  const c = run([buy({ Date: '2026-10-01', Symbol: 'NN', Qty: 1, ExecutionRate: 40, TotalFX: -40 })], {}, { to: '2026-10-20' });
+  near(c.by['2026-10-20'].mv, 40, 'בלי סגירות — מחיר העסקה');
+  eq(c.by['2026-10-20'].missingPx.join(), 'NN', 'ומסומן "חסר מחיר"');
+
+  /* איחוד 1:3 ב-6.10: Y 1,200 → 400, D 600. מחיר מותאם $60 → $61. לפני: (1200+600)/3 × 60 = 36,000 */
+  const hE = { EE: [{ date: '2026-10-05', close: 60 }, { date: '2026-10-06', close: 61 }, { date: '2026-10-07', close: 61 }] };
+  const base = [buy({ Date: '2026-10-05', Symbol: 'EE', Qty: 1200, ExecutionRate: 20, TotalFX: -24000 }), buy({ Date: '2026-10-05', Symbol: 'EE', Qty: 600, ExecutionRate: 20, TotalFX: -12000, Portfolio: 'D' })];
+  const cut = (q, p) => R({ Date: '2026-10-06', Type: 'הפחתת הון', Symbol: 'EE', Name: 'EE US', Qty: q, Portfolio: p });
+  const full = run([...base, cut(-800, 'Y'), cut(-400, 'D')], hE);
+  near(full.by['2026-10-05'].mv, 36000, 'איחוד בשני התיקים: שווי לפני');
+  near(full.by['2026-10-06'].pnlUsd, 600, 'רווח ביום האיחוד = 600 מניות × $1');
+  eq(full.by['2026-10-06'].splitGap.length, 0, 'רישום מלא — בלי סימון');
+  const part = run([...base, cut(-800, 'Y')], hE, { fx });
+  near(part.by['2026-10-05'].mv, 36000, 'איחוד רק בתיק אחד: היחס 1/3 ולא יחס מעורבב');
+  near(part.by['2026-10-06'].pnlUsd, 1000, 'הקפיצה של התיק החסר (400×$60) לא רווח; נשאר 1,000 מניות × $1');
+  near(part.by['2026-10-06'].contrib.EE, 1000, 'וגם לא בתרומה של הנייר');
+  near(part.by['2026-10-06'].pnlIls, 3500, 'וגם לא בשקלים (שער 3.5)');
+  eq(part.by['2026-10-06'].splitGap.join(), 'EE', 'מסומן שהאיחוד חסר בתיק');
+  /* אותו איחוד, D רשם אותו יום אחרי Y: אירוע אחד, לא 1/9 */
+  const late = run([...base, cut(-800, 'Y'), R({ Date: '2026-10-07', Type: 'הפחתת הון', Symbol: 'EE', Name: 'EE US', Qty: -400, Portfolio: 'D' })], hE);
+  near(late.by['2026-10-05'].mv, 36000, 'רישום בימים שונים: היחס לא נספר פעמיים');
+  near(late.by['2026-10-07'].pnlUsd, 0, 'ואין הפסד מדומה ביום הרישום המאוחר');
+  near(late.by['2026-10-07'].mv, 36600, 'השווי מתיישר: 600 × $61');
+  eq(late.D.days.flatMap(x => x.splitGap).length, 0, 'הכול נרשם בסוף — בלי אזהרה');
+}
+
 const csv = new URL('./private/stocksdata/Transactions.csv', import.meta.url);
 const h = privateJson('googl-ivv-history.json');
 if (!existsSync(csv) || !h) info('נתוני הגיליון חסרים — מדלג');

@@ -21,25 +21,31 @@ const day = v => String(v || '').slice(0, 10);
 const sym = r => String(r.Symbol || '').trim().toUpperCase();
 
 /* אירועי פיצול מהתנועות: { SYM: [{ date, ratio }] }. היחס = (מוחזק + delta) / מוחזק,
-   delta חתום (איחוד < 1). אותו נייר באותו יום בכמה תיקים = אירוע אחד. */
+   delta חתום (איחוד < 1). אותו נייר באותו יום בכמה תיקים = אירוע אחד — וגם
+   כשהברוקרים רשמו אותו בהפרש של עד 7 ימים, אם התיק אחר והיחס כמעט זהה.
+   אחרת היחס היה נספר פעמיים. התאריך הקובע = הרישום הראשון. */
+const sameEvent = (e, p, d, ratio) => e.date === d
+  || (!e.ports.has(p) && Date.parse(d) - Date.parse(e.date) <= 7 * 86400000 && Math.abs(Math.log(ratio / e.ratio)) < 0.02);
+
 export function splitEvents(rows) {
   const sorted = (rows || []).filter(r => r.subCategory === 'SPLIT' || r.category === 'STOCKS')
     .map((r, i) => ({ r, i, d: day(r.Date) }))
     .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i));
-  const held = {}, out = {}, seen = new Set();
+  const held = {}, ev = {};
   sorted.forEach(({ r, d }) => {
     const s = sym(r); if (!s) return;
-    const k = `${(r.Portfolio || '').trim()}|${s}`;
+    const p = (r.Portfolio || '').trim(), k = `${p}|${s}`;
     const q = num(r.Qty), h = held[k] || 0;
     if (r.subCategory === 'SPLIT') {
       if (h > 1e-9 && q !== 0 && h + q > 1e-9) {
-        if (!seen.has(`${s}|${d}`)) { (out[s] = out[s] || []).push({ date: d, ratio: (h + q) / h }); seen.add(`${s}|${d}`); }
+        const ratio = (h + q) / h, list = (ev[s] = ev[s] || []), same = list.find(e => sameEvent(e, p, d, ratio));
+        if (same) same.ports.add(p); else list.push({ date: d, ratio, ports: new Set([p]) });
         held[k] = h + q;
       }
     } else if (r.subCategory === 'BUY_STOCK') held[k] = h + Math.abs(q);
     else if (r.subCategory === 'SELL_STOCK') held[k] = h - Math.abs(q);
   });
-  return out;
+  return Object.fromEntries(Object.entries(ev).map(([s, list]) => [s, list.map(({ date, ratio }) => ({ date, ratio }))]));
 }
 
 /* מחיר "אחרי" לבדיקה: הסגירה הראשונה מיום האירוע והלאה, ואם אין — מחיר
