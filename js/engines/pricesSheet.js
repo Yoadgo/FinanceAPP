@@ -91,5 +91,5 @@ export function parsePricesSheet(rows) {
     }
     if (h.length) history[sym] = h;
   });
-  return { latest, fx, history, dayFirst, tradeAt, problems };
+  return { latest, fx, history, dayFirst, tradeAt, symbols: pairs.filter(p => p.sym !== 'USDILS').length, problems };
 }

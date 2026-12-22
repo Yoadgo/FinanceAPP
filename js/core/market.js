@@ -17,6 +17,7 @@ import { parsePricesSheet } from '../engines/pricesSheet.js';
 import { docsFromHistory } from '../engines/series.js';
 import { mergeFxDocs, fxFromLatest, fxHoleStart, parseFrankfurter } from '../engines/fx.js';
 import { todayIso } from './format.js';
+import { usSession } from '../engines/marketHours.js';
 import { closeTarget, expectedTradeDate, closesFrom, mergeCloses, mergeHistoryDocs, planFill } from '../engines/closes.js';
 
 /* כמה זמן תמונת המחירים נחשבת עדכנית. בשעות המסחר live.js מבקש 5
@@ -63,8 +64,12 @@ export async function latest({ maxAgeMin = FRESH_MIN_DEFAULT } = {}) {
     const expected = expectedTradeDate();
     const p = await fetchLatest(expected);
     if (!Object.keys(p.latest).length) throw new Error(p.problems[0] || 'גיליון המחירים ריק');
-    /* בלי זמן עסקה: מציגים את המחירים בלי תאריך ועם הערה, ולא שומרים כלום */
+    /* גוגל מחזירה לפעמים "מתבצעת טעינה..." בתא זמן העסקה (שרתים שונים, נמדד
+       22.12). אם התמונה השמורה עדיין של היום הנכון — נשארים איתה. אחרת מציגים
+       את המחירים בלי תאריך ועם הערה. בשני המקרים לא שומרים כלום. */
     if (!p.tradeAt) {
+      const good = cached && cached.tradeAt && cached.tradeAt.date >= expected && (usSession() !== 'open' || age < 30);
+      if (good) return { data: cached, refreshError: null, problems: p.problems };
       const prices = {};
       Object.entries(p.latest).forEach(([s, v]) => { prices[s] = { ...v, asOf: '' }; });
       return { data: { ...(cached || {}), asOf: '', prices, fetchedAt: new Date().toISOString() }, refreshError: 'הגיליון לא אמר של מתי המחירים', problems: p.problems };
@@ -73,6 +78,8 @@ export async function latest({ maxAgeMin = FRESH_MIN_DEFAULT } = {}) {
     /* asOf = יום המסחר שהמחיר ממנו, לא יום המשיכה */
     const asOf = p.tradeAt.date, behind = asOf < expected;
     const prices = {};
+    /* נייר שעדיין "נטען" בתמונה הזו שומר את המחיר הקודם שלו, עם התאריך הקודם */
+    if (cached && cached.tradeAt) Object.entries(cached.prices || {}).forEach(([s, v]) => { prices[s] = v; });
     Object.entries(p.latest).forEach(([s, v]) => { prices[s] = { ...v, asOf }; });
     const data = { asOf, tradeAt: p.tradeAt, behind, prices, fx: p.fx.USDILS ? { USDILS: { rate: p.fx.USDILS.rate, asOf: behind ? asOf : todayIso() } } : {}, fetchedAt: new Date().toISOString(),
       closesFor: (cached && cached.closesFor) || '', fxFor: (cached && cached.fxFor) || '' };
@@ -92,7 +99,8 @@ export async function recordDailyCloses(data, now = new Date()) {
   if (!target) return { written: 0, skipped: true };
   const key = `${target.date}|${target.mode}`;
   if (data.closesFor === key) return { written: 0, skipped: true };
-  const closes = closesFrom(data.prices, target);
+  /* מחיר שנשאר מתמונה קודמת הוא לא הסגירה של היום הזה */
+  const closes = closesFrom(Object.fromEntries(Object.entries(data.prices).filter(([, v]) => v.asOf === data.asOf)), target);
   const ids = [...new Set(closes.map(c => `px_${c.sym}_${c.date.slice(0, 4)}`))];
   const docs = await Promise.all(ids.map(id => store.get('market', id)));
   const existing = {};
