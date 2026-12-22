@@ -9,7 +9,10 @@
      שורה 3: changepct      | =GOOGLEFINANCE(SYM,"changepct")
      שורה 4: Date           | Close          ← כותרת ההיסטוריה
      שורה 5+: תאריך         | סגירה          ← היסטוריה יומית מ-2022
-   הזוג האחרון הוא USDILS (שער דולר–שקל, אותו מבנה).
+   אחד הזוגות הוא USDILS (שער דולר–שקל, אותו מבנה). אין לו changepct,
+   ולכן בשורה 3 שלו יושב **זמן העסקה האחרונה** (22.12.2026):
+     tradetime      | =TEXT(GOOGLEFINANCE("IVV","tradetime"),"yyyy-mm-dd hh:mm:ss")
+   זו הדרך היחידה לדעת של איזה יום המחירים (ר' closes.js).
 
    מלכודת: פורמט התאריך תלוי בהגדרות האזור של הגיליון (יום/חודש או
    חודש/יום). לא מנחשים — מזהים מהנתונים: ב-1,185 ימים תמיד יש יום
@@ -44,7 +47,13 @@ export function detectDayFirst(samples) {
 
 const num = v => { const x = parseFloat(String(v ?? '').replace(/,/g, '')); return isFinite(x) ? x : null; };
 
-/* rows = parseCsv(text). מחזיר { latest, fx, history, problems }. */
+/* 'YYYY-MM-DD HH:MM:SS' בשעון ניו יורק → { date, minutes }, או null ("טוען...", חסר). */
+export function parseTradeTime(s) {
+  const m = String(s || '').trim().match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})/);
+  return m ? { date: m[1], minutes: Number(m[2]) * 60 + Number(m[3]) } : null;
+}
+
+/* rows = parseCsv(text). מחזיר { latest, fx, history, tradeAt, problems }. */
 export function parsePricesSheet(rows) {
   const problems = [];
   const head = rows[0] || [];
@@ -61,9 +70,11 @@ export function parsePricesSheet(rows) {
   if (dateSamples.length && dayFirst === null) problems.push('לא ניתן לזהות את סדר התאריכים (יום/חודש) — ההיסטוריה לא נקראה');
 
   const latest = {}, fx = {}, history = {};
+  let tradeAt = null;
   pairs.forEach(({ sym, c }) => {
     const price = num(rows[1] && rows[1][c + 1]);
     const change = num(rows[2] && rows[2][c + 1]);
+    if (rows[2] && String(rows[2][c] || '').trim() === 'tradetime') tradeAt = parseTradeTime(rows[2][c + 1]);
     if (sym === 'USDILS') { if (price) fx.USDILS = { rate: price }; }
     else if (price && price > 0) latest[sym] = { price, changePct: change };
     else problems.push(`אין מחיר ל-${sym} (GOOGLEFINANCE החזיר שגיאה)`);
@@ -76,5 +87,5 @@ export function parsePricesSheet(rows) {
     }
     if (h.length) history[sym] = h;
   });
-  return { latest, fx, history, dayFirst, problems };
+  return { latest, fx, history, dayFirst, tradeAt, problems };
 }

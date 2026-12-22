@@ -6,14 +6,14 @@
    מכאן והלאה, בכל פעם שהאפליקציה מושכת את שורות המחיר (שכן עובדות),
    היא רושמת סגירה אחת לכל נייר — פעם ביום לכל היותר.
 
-   איזו סגירה אפשר לדעת, לפי השעה בניו יורק:
-     אחרי 16:00 (post, או לילה אחרי 20:00) → הסגירה של היום = המחיר
-     לפני הפתיחה (pre, או לילה לפני 4:00) → הסגירה של יום המסחר הקודם = המחיר
-     בזמן המסחר (open) → הסגירה של יום המסחר הקודם = מחיר ÷ (1 + שינוי%)
-     סוף שבוע → הסגירה של יום שישי = המחיר
-   הגבלות שנאמרות בקול: חגים אמריקאיים לא מוכרים (בחג תירשם סגירה זהה
-   לקודמת — קו שטוח, לא טעות בכיוון). יום שבו אף אחד לא פתח את
-   האפליקציה נשאר חור, והסדרה משתמשת בסגירה הקודמת לו.
+   לאיזה יום שייך המחיר — לפי **זמן העסקה האחרונה שבגיליון** (tradeAt),
+   לא לפי השעון. הבאג (22.12.2026): גוגל הגישה עותק ישן של הגיליון
+   המפורסם, ומחירי 10.12 נרשמו כסגירה של 22.12 בכל 34 הניירות. מחיר בלי
+   זמן עסקה לא נרשם בכלל.
+     העסקה האחרונה ב-16:00 ומעלה → זו הסגירה של אותו יום = המחיר
+     המסחר פתוח והעסקה מהיום → הסגירה הקודמת = מחיר ÷ (1 + שינוי%)
+     אחרת (מחיר מאמצע יום שכבר נגמר) → לא יודעים, לא רושמים
+   בחג אין עסקה חדשה, ולכן לא נרשמת סגירה מדומה.
    סגירה שכבר קיימת לא נדרסת לעולם — ההיסטוריה המקורית מנצחת.
    ================================================================ */
 import { nyParts, usSession } from './marketHours.js';
@@ -31,14 +31,28 @@ const shift = (iso, n) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * DAY).toI
 export function prevWeekday(iso) { let d = shift(iso, -1); while (dow(d) === 0 || dow(d) === 6) d = shift(d, -1); return d; }
 export function lastWeekdayOnOrBefore(iso) { let d = iso; while (dow(d) === 0 || dow(d) === 6) d = shift(d, -1); return d; }
 
-/* לאיזה יום שייכת הסגירה שאפשר לדעת עכשיו, ואיך מחשבים אותה. */
-export function closeTarget(now = new Date()) {
-  const s = usSession(now), today = nyDate(now), { dow: d, minutes } = nyParts(now);
-  if (s === 'post') return { date: today, mode: 'price' };
-  if (s === 'open') return { date: prevWeekday(today), mode: 'derive' };
-  if (s === 'pre') return { date: prevWeekday(today), mode: 'price' };
-  if (d === 0 || d === 6) return { date: lastWeekdayOnOrBefore(today), mode: 'price' };
-  return minutes < 240 ? { date: prevWeekday(today), mode: 'price' } : { date: today, mode: 'price' };
+/* ימי מסחר מקוצרים (סגירה ב-13:00): 3.7, 24.12, ויום שישי שאחרי חג ההודיה. */
+export function isHalfDay(iso) {
+  const mmdd = iso.slice(5, 10);
+  return mmdd === '07-03' || mmdd === '12-24' || (dow(iso) === 5 && mmdd >= '11-23' && mmdd <= '11-29');
+}
+
+/* יום המסחר האחרון שמחיר עדכני אמור להיות ממנו. חגים לא מוכרים — בחג
+   המחיר ייראה "מאחור", וזה רק גורם לניסיון נוסף. */
+export function expectedTradeDate(now = new Date()) {
+  const today = nyDate(now), { dow: d, minutes } = nyParts(now);
+  if (d === 0 || d === 6) return lastWeekdayOnOrBefore(today);
+  return minutes < 600 ? prevWeekday(today) : today;      // עד 10:00: גוגל מעכבת ~20 דק' אחרי הפתיחה
+}
+
+/* איזו סגירה אפשר לדעת ממחיר שהעסקה האחרונה בו היא tradeAt, או null. */
+export function closeTarget(tradeAt, now = new Date()) {
+  if (!tradeAt) return null;
+  const today = nyDate(now);
+  if (tradeAt.date > today) return null;
+  if (usSession(now) === 'open' && tradeAt.date === today) return { date: prevWeekday(today), mode: 'derive' };
+  const end = isHalfDay(tradeAt.date) ? 780 : 960;
+  return tradeAt.minutes >= end ? { date: tradeAt.date, mode: 'price' } : null;
 }
 
 const r4 = x => Math.round(x * 10000) / 10000;

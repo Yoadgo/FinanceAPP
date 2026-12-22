@@ -1,17 +1,32 @@
 /* סגירה יומית — מתי ואיזו. */
 import { section, ok, eq } from './lib.mjs';
-import { closeTarget, closesFrom, mergeCloses, mergeHistoryDocs, prevWeekday } from '../js/engines/closes.js';
+import { parsePricesSheet } from '../js/engines/pricesSheet.js';
+import { parseCsv } from '../js/ingest/csv.js';
+import { closeTarget, expectedTradeDate, isHalfDay, closesFrom, mergeCloses, mergeHistoryDocs, prevWeekday } from '../js/engines/closes.js';
 
 section('סגירה יומית');
 {
   const at = s => new Date(s);               // UTC
+  const T = (date, hhmm) => ({ date, minutes: Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3)) });
+  const J = x => JSON.stringify(x);
   /* 30.9.2026 היה יום רביעי. ניו יורק = UTC−4 בקיץ. */
-  eq(JSON.stringify(closeTarget(at('2026-09-30T21:00:00Z'))), JSON.stringify({ date: '2026-09-30', mode: 'price' }), 'אחרי הסגירה (17:00 NY) → היום, לפי המחיר');
-  eq(JSON.stringify(closeTarget(at('2026-09-30T15:00:00Z'))), JSON.stringify({ date: '2026-09-29', mode: 'derive' }), 'באמצע המסחר → אתמול, מחושב מהשינוי');
-  eq(JSON.stringify(closeTarget(at('2026-09-30T11:00:00Z'))), JSON.stringify({ date: '2026-09-29', mode: 'price' }), 'לפני הפתיחה → אתמול, לפי המחיר');
-  eq(closeTarget(at('2026-10-03T15:00:00Z')).date, '2026-10-02', 'שבת → שישי');
-  eq(closeTarget(at('2026-10-05T11:00:00Z')).date, '2026-10-02', 'שני לפני פתיחה → שישי');
-  eq(closeTarget(at('2026-10-01T02:00:00Z')).date, '2026-09-30', 'לילה אחרי 20:00 NY (רביעי) → רביעי');
+  eq(J(closeTarget(T('2026-09-30', '16:10'), at('2026-09-30T21:00:00Z'))), J({ date: '2026-09-30', mode: 'price' }), 'אחרי הסגירה → היום, לפי המחיר');
+  eq(J(closeTarget(T('2026-09-30', '10:40'), at('2026-09-30T15:00:00Z'))), J({ date: '2026-09-29', mode: 'derive' }), 'באמצע המסחר → אתמול, מחושב מהשינוי');
+  eq(J(closeTarget(T('2026-09-29', '16:00'), at('2026-09-30T11:00:00Z'))), J({ date: '2026-09-29', mode: 'price' }), 'לפני הפתיחה → אתמול, לפי המחיר');
+  eq(closeTarget(T('2026-10-02', '16:00'), at('2026-10-03T15:00:00Z')).date, '2026-10-02', 'שבת → שישי');
+  eq(closeTarget(T('2026-09-30', '15:50'), at('2026-09-30T20:05:00Z')), null, 'עיכוב של גוגל: 16:05 והמחיר מ-15:50 → עוד לא סגירה');
+
+  /* הבאג של 22.12.2026: עותק ישן של הגיליון, מחירי 10.12, נרשם כסגירה של 22.12 */
+  const bug = at('2026-12-22T21:35:52Z');
+  eq(closeTarget(T('2026-12-10', '16:00'), bug).date, '2026-12-10', 'עותק ישן → משויך ליום האמיתי שלו, לא ל-22.12');
+  eq(closeTarget(T('2026-12-10', '14:20'), bug), null, 'עותק ישן מאמצע יום → לא נרשם');
+  eq(closeTarget(null, bug), null, 'אין זמן עסקה → לא נרשם');
+  eq(expectedTradeDate(bug), '2026-12-22', 'ב-22.12 אחרי הסגירה מצפים למחיר מ-22.12');
+  eq(expectedTradeDate(at('2026-12-22T14:40:00Z')), '2026-12-21', '9:40 בניו יורק — מחיר של אתמול עוד תקין');
+  eq(expectedTradeDate(at('2026-12-20T15:00:00Z')), '2026-12-18', 'יום ראשון → שישי');
+  eq(closeTarget(T('2026-11-25', '16:00'), at('2026-11-26T22:00:00Z')).date, '2026-11-25', 'חג ההודיה → הסגירה של אתמול, בלי סגירה מדומה לחג');
+  ok(isHalfDay('2026-11-27') && isHalfDay('2026-12-24') && !isHalfDay('2026-12-23') && !isHalfDay('2026-11-20'), 'ימי מסחר מקוצרים');
+  eq(closeTarget(T('2026-12-24', '13:05'), at('2026-12-24T21:30:00Z')).date, '2026-12-24', '24.12: סגירה ב-13:00 נספרת');
   eq(prevWeekday('2026-10-05'), '2026-10-02', 'יום עסקים קודם לשני = שישי');
 
   const prices = { IVV: { price: 770, changePct: 1 }, BAD: { price: 0, changePct: 0 }, X: { price: 10, changePct: null } };
@@ -32,4 +47,13 @@ section('סגירה יומית');
 
   const h = mergeHistoryDocs({ px_IVV_2026: { closes: { '09-30': 771, '09-29': 1 } } }, [{ id: 'px_IVV_2026', data: { symbol: 'IVV', year: 2026, closes: { '09-29': 767.52 } } }]);
   ok(h[0].data.closes['09-30'] === 771 && h[0].data.closes['09-29'] === 767.52, 'משיכת היסטוריה: הגיליון מנצח בתאריכים שלו, סגירות מאוחרות נשמרות');
+}
+
+section('גיליון המחירים: זמן העסקה האחרונה');
+{
+  const sheet = t => parsePricesSheet(parseCsv(`IVV,IVV,USDILS,USDILS\nprice,731.4,price,3.33798\nchangepct,-0.39,tradetime,${t}\n`));
+  eq(JSON.stringify(sheet('2026-12-22 16:10:00').tradeAt), JSON.stringify({ date: '2026-12-22', minutes: 970 }), 'נקרא מהעמודה של USDILS');
+  eq(sheet('מתבצעת טעינה...').tradeAt, null, '"טוען" → אין זמן');
+  eq(sheet('2026-12-22 16:10:00').fx.USDILS.rate, 3.33798, 'השער עצמו לא נפגע');
+  eq(parsePricesSheet(parseCsv('IVV,IVV\nprice,731.4\nchangepct,1\n')).tradeAt, null, 'גיליון בלי השורה → null');
 }
