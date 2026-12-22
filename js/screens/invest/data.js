@@ -10,7 +10,7 @@ import { PortfolioEngine } from '../../engines/fifo.js';
 import { historyFromDocs } from '../../engines/series.js';
 import { adjustHistory } from '../../engines/splits.js';
 import { makeFxSeries, seriesFromYearDocs } from '../../engines/fx.js';
-import { refreshHistory, fillFxGaps } from '../../core/market.js';
+import { refreshHistory, fillFxGaps, fillPriceGaps } from '../../core/market.js';
 import { BENCHMARK } from '../../config.js';
 
 let cache = null, marketCache = null;
@@ -40,8 +40,8 @@ export const hasHistory = (market, sym = BENCHMARK) => ((market && market.histor
 /* משיכה אוטומטית — פעם אחת לכל טעינת אפליקציה, אם ההיסטוריה חסרה.
    (יועד, 2.10.2026: "אמור להיות מנגנון" — הוא צדק: לא סביר שגרף יחכה
    ללחיצה במסך מיגרציה.) מיזוג, לא דריסה — ר' market.refreshHistory. */
-let autoTried = false, fxTried = false;
-export let autoHistoryError = null, autoFxError = null;
+let autoTried = false, fxTried = false, pxTried = false;
+export let autoHistoryError = null, autoFxError = null, autoPxError = null;
 
 /* מחירים היסטוריים (market/px_SYM_YEAR) ושערים (market/fx_YEAR). */
 export async function loadMarket({ force = false } = {}) {
@@ -52,6 +52,16 @@ export async function loadMarket({ force = false } = {}) {
     autoTried = true;
     try { await refreshHistory(); docs = await store.list('market'); autoHistoryError = null; }
     catch (e) { autoHistoryError = e.message || String(e); }
+  }
+  /* ימים שאף אחד לא פתח בהם את האפליקציה — מושלמים מקובץ הלילה, פעם אחת
+     לכל טעינה. ר' market.fillPriceGaps. */
+  if (!pxTried) {
+    pxTried = true;
+    try {
+      const r = await fillPriceGaps(docs);
+      if (r.written) docs = await store.list('market');
+      autoPxError = null;
+    } catch (e) { autoPxError = e.message || String(e); }
   }
   /* חור בשערים (19.12.2026: השערים נעצרו ב-29.9, והפקדה מ-14.12 עצרה את
      הגרף) — משלימים פעם אחת לכל טעינת אפליקציה. ר' market.fillFxGaps. */

@@ -10,14 +10,14 @@
    כך המשתמש השני לא מושך שוב, ויש מחיר (עם התאריך שלו) גם כשהגיליון
    לא זמין. כל מחיר נושא את התאריך שלו (חוק UX 3).
    ================================================================ */
-import { PRICES_URL, HISTORY_URL } from '../config.js';
+import { PRICES_URL, HISTORY_URL, CLOSES_URL } from '../config.js';
 import * as store from './store.js';
 import { parseCsv } from '../ingest/csv.js';
 import { parsePricesSheet } from '../engines/pricesSheet.js';
 import { docsFromHistory } from '../engines/series.js';
 import { mergeFxDocs, fxFromLatest, fxHoleStart, parseFrankfurter } from '../engines/fx.js';
 import { todayIso } from './format.js';
-import { closeTarget, expectedTradeDate, closesFrom, mergeCloses, mergeHistoryDocs } from '../engines/closes.js';
+import { closeTarget, expectedTradeDate, closesFrom, mergeCloses, mergeHistoryDocs, planFill } from '../engines/closes.js';
 
 /* כמה זמן תמונת המחירים נחשבת עדכנית. בשעות המסחר live.js מבקש 5
    דקות; מחוצה להן 6 שעות (אין מה לרענן). */
@@ -63,7 +63,12 @@ export async function latest({ maxAgeMin = FRESH_MIN_DEFAULT } = {}) {
     const expected = expectedTradeDate();
     const p = await fetchLatest(expected);
     if (!Object.keys(p.latest).length) throw new Error(p.problems[0] || 'גיליון המחירים ריק');
-    if (!p.tradeAt) throw new Error('הגיליון לא אמר של מתי המחירים');
+    /* בלי זמן עסקה: מציגים את המחירים בלי תאריך ועם הערה, ולא שומרים כלום */
+    if (!p.tradeAt) {
+      const prices = {};
+      Object.entries(p.latest).forEach(([s, v]) => { prices[s] = { ...v, asOf: '' }; });
+      return { data: { ...(cached || {}), asOf: '', prices, fetchedAt: new Date().toISOString() }, refreshError: 'הגיליון לא אמר של מתי המחירים', problems: p.problems };
+    }
     if (cached && cached.tradeAt && p.tradeAt.date < cached.tradeAt.date) throw new Error('גוגל החזירה עותק ישן של הגיליון');
     /* asOf = יום המסחר שהמחיר ממנו, לא יום המשיכה */
     const asOf = p.tradeAt.date, behind = asOf < expected;
@@ -132,6 +137,25 @@ export async function fillFxGaps(fxDocs, today = todayIso()) {
   const changed = mergeFxDocs(existing, rows, 'existing');
   if (changed.length) await store.putMany('market', changed);
   return { written: changed.length, from, rates: rows.length };
+}
+
+/* השלמת סגירות מקובץ הלילה. docs = כל אוסף market. בינואר בודקים גם את
+   השנה הקודמת. קובץ שעוד לא קיים (404) = אין מה להשלים. */
+export async function fillPriceGaps(docs, today = todayIso()) {
+  const existing = {};
+  (docs || []).forEach(d => { existing[d.id] = d; });
+  const year = Number(today.slice(0, 4)), years = today.slice(5, 7) === '01' ? [year - 1, year] : [year];
+  let added = 0, fixed = 0;
+  for (const y of years) {
+    const res = await fetch(CLOSES_URL(y));
+    if (res.status === 404) continue;
+    if (!res.ok) throw new Error(`קובץ הסגירות החזיר ${res.status}`);
+    const plan = planFill(existing, await res.json());
+    if (plan.create.length) await store.putMany('market', plan.create);
+    if (plan.update.length) await store.patchMany('market', plan.update);
+    added += plan.added; fixed += plan.fixed.length;
+  }
+  return { written: added + fixed, added, fixed };
 }
 
 /* משיכת כל ההיסטוריה (כ-1.5MB) וכתיבתה למסד. פעם אחת במיגרציה, ואחר

@@ -94,3 +94,51 @@ export function mergeHistoryDocs(existing, fresh) {
     return { id, data: old ? { ...data, closes: { ...(old.closes || {}), ...data.closes } } : data };
   });
 }
+
+/* ================================================================
+   קובץ הסגירות הלילי (22.12.2026) — data/closes-{YEAR}.json בריפו.
+   GitHub Actions רושם אליו כל לילה (tools/record-closes.mjs), בלי קשר
+   לפתיחת האפליקציה. מחירי שוק ציבוריים בלבד, אין בו שום נתון אישי.
+     { year, closes: { SYM: { 'MM-DD': close } }, fx: { 'MM-DD': rate } }
+   המחיר הוא כפי שנסחר באותו יום (גולמי). התאמה לפיצולים — splits.js.
+   ================================================================ */
+
+/* הוספת סגירות של יום אחד. מחזיר כמה נוספו; קיים לא נדרס. */
+export function addToFile(file, closes, fxRows = []) {
+  let added = 0;
+  closes.forEach(({ sym, date, close }) => {
+    if (Number(date.slice(0, 4)) !== file.year) return;
+    const c = (file.closes[sym] = file.closes[sym] || {}), k = date.slice(5, 10);
+    if (c[k] === undefined) { c[k] = close; added++; }
+  });
+  fxRows.forEach(({ date, rate }) => {
+    const k = date.slice(5, 10);
+    if (Number(date.slice(0, 4)) === file.year && file.fx[k] === undefined) { file.fx[k] = rate; added++; }
+  });
+  return added;
+}
+
+/* מה חסר או שגוי במסד לעומת הקובץ. סגירה שונה ביותר מ-FIX_PCT מתוקנת:
+   הקובץ נרשם רק אחרי בדיקת זמן העסקה, והמסד נרשם פעם בלעדיה (מלכודת 25).
+   מחזיר { create: [{id, data}], update: [{id, fields}], added, fixed }.
+   update נוגע רק בימים עצמם ('closes.12-22'), כדי לא לדרוס סגירה שנרשמת
+   באותו רגע בלשונית אחרת. */
+export const FIX_PCT = 0.5;
+export function planFill(existing, file) {
+  const create = [], update = [], fixed = [];
+  let added = 0;
+  const one = (id, field, fresh, base) => {
+    const old = existing[id];
+    if (!old) { if (Object.keys(fresh).length) { create.push({ id, data: { ...base, [field]: { ...fresh } } }); added += Object.keys(fresh).length; } return; }
+    const cur = old[field] || {}, fields = {};
+    Object.entries(fresh).forEach(([k, v]) => {
+      if (!(v > 0)) return;
+      if (cur[k] === undefined) { fields[`${field}.${k}`] = v; added++; }
+      else if (Math.abs(cur[k] / v - 1) * 100 > FIX_PCT) { fields[`${field}.${k}`] = v; fixed.push({ id, day: k, from: cur[k], to: v }); }
+    });
+    if (Object.keys(fields).length) update.push({ id, fields });
+  };
+  Object.entries((file && file.closes) || {}).forEach(([sym, c]) => one(`px_${sym}_${file.year}`, 'closes', c, { symbol: sym, year: file.year }));
+  if (file && file.fx) one(`fx_${file.year}`, 'rates', file.fx, { year: file.year });
+  return { create, update, added, fixed };
+}
