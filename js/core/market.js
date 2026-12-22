@@ -17,7 +17,7 @@ import { parsePricesSheet } from '../engines/pricesSheet.js';
 import { docsFromHistory } from '../engines/series.js';
 import { mergeFxDocs, fxFromLatest, fxHoleStart, parseFrankfurter } from '../engines/fx.js';
 import { todayIso } from './format.js';
-import { closeTarget, closesFrom, mergeCloses, mergeHistoryDocs } from '../engines/closes.js';
+import { closeTarget, expectedTradeDate, closesFrom, mergeCloses, mergeHistoryDocs } from '../engines/closes.js';
 
 /* כמה זמן תמונת המחירים נחשבת עדכנית. בשעות המסחר live.js מבקש 5
    דקות; מחוצה להן 6 שעות (אין מה לרענן). */
@@ -26,10 +26,28 @@ const FRESH_MIN_DEFAULT = 360;
 async function fetchSheet(latestOnly) {
   if (!PRICES_URL) throw new Error('כתובת גיליון המחירים עוד לא הוגדרה');
   /* המחיר העדכני — מהטאב החי (נוסחאות). ההיסטוריה — מהטאב הקבוע (ר' config). */
-  const url = latestOnly ? `${PRICES_URL}${PRICES_URL.includes('?') ? '&' : '?'}range=A1:BZ3` : (HISTORY_URL || PRICES_URL);
-  const res = await fetch(url, { redirect: 'follow' });
+  const url = latestOnly ? `${PRICES_URL}${PRICES_URL.includes('?') ? '&' : '?'}range=A1:BZ3&cb=${Date.now()}` : (HISTORY_URL || PRICES_URL);
+  const res = await fetch(url, { redirect: 'follow', cache: 'no-store' });
   if (!res.ok) throw new Error(`גיליון המחירים החזיר ${res.status}`);
   return parsePricesSheet(parseCsv(await res.text()));
+}
+
+/* גוגל שומרת עותק של ה-CSV המפורסם לכל כתובת בנפרד, ויכולה להגיש עותק
+   בן שבועיים (22.12.2026: מחירי 10.12 הוצגו כמחירי היום). שלוש הגנות:
+   cb= משתנה בכל בקשה; בדיקת זמן העסקה שבגיליון; ועד שני ניסיונות נוספים,
+   כי הבקשה הראשונה מעירה את הגיליון והבאה אחריה כבר עדכנית. */
+const RETRY_MS = 3000;
+async function fetchLatest(expected) {
+  let best = null;
+  for (let i = 0; i < 3; i++) {
+    if (i) await new Promise(r => setTimeout(r, RETRY_MS));
+    const p = await fetchSheet(true);
+    if (!Object.keys(p.latest).length) { best = best || p; continue; }
+    if (p.tradeAt && (!best || !best.tradeAt || p.tradeAt.date >= best.tradeAt.date)) best = p;
+    else best = best || p;
+    if (p.tradeAt && p.tradeAt.date >= expected) break;
+  }
+  return best;
 }
 
 /* המחירים האחרונים. מרענן אם ישן, ולא נכשל בגלל זה: אם הגיליון לא
@@ -37,14 +55,21 @@ async function fetchSheet(latestOnly) {
 export async function latest({ maxAgeMin = FRESH_MIN_DEFAULT } = {}) {
   const cached = await store.get('market', 'latest');
   const age = cached && cached.fetchedAt ? (Date.now() - Date.parse(cached.fetchedAt)) / 60000 : Infinity;
-  if (!PRICES_URL || age < maxAgeMin) return { data: cached, refreshError: PRICES_URL ? null : 'גיליון המחירים עוד לא מחובר' };
+  /* תמונה בלי זמן עסקה (מלפני 22.12.2026) — אי אפשר לדעת של מתי היא. תמונה
+     שמפגרת אחרי יום המסחר — מנסים שוב אחרי 5 דקות, לא אחרי 6 שעות. */
+  const limit = !cached || !cached.tradeAt ? 0 : cached.behind ? Math.min(5, maxAgeMin) : maxAgeMin;
+  if (!PRICES_URL || age < limit) return { data: cached, refreshError: PRICES_URL ? null : 'גיליון המחירים עוד לא מחובר' };
   try {
-    const p = await fetchSheet(true);
+    const expected = expectedTradeDate();
+    const p = await fetchLatest(expected);
     if (!Object.keys(p.latest).length) throw new Error(p.problems[0] || 'גיליון המחירים ריק');
-    const asOf = todayIso();
+    if (!p.tradeAt) throw new Error('הגיליון לא אמר של מתי המחירים');
+    if (cached && cached.tradeAt && p.tradeAt.date < cached.tradeAt.date) throw new Error('גוגל החזירה עותק ישן של הגיליון');
+    /* asOf = יום המסחר שהמחיר ממנו, לא יום המשיכה */
+    const asOf = p.tradeAt.date, behind = asOf < expected;
     const prices = {};
     Object.entries(p.latest).forEach(([s, v]) => { prices[s] = { ...v, asOf }; });
-    const data = { asOf, prices, fx: p.fx.USDILS ? { USDILS: { rate: p.fx.USDILS.rate, asOf } } : {}, fetchedAt: new Date().toISOString(),
+    const data = { asOf, tradeAt: p.tradeAt, behind, prices, fx: p.fx.USDILS ? { USDILS: { rate: p.fx.USDILS.rate, asOf: behind ? asOf : todayIso() } } : {}, fetchedAt: new Date().toISOString(),
       closesFor: (cached && cached.closesFor) || '', fxFor: (cached && cached.fxFor) || '' };
     await store.put('market', 'latest', data, { isNew: !cached });
     try { await recordDailyCloses(data); } catch (e) { /* לא קריטי: ננסה ברענון הבא */ }
@@ -58,7 +83,8 @@ export async function latest({ maxAgeMin = FRESH_MIN_DEFAULT } = {}) {
 /* סגירה יומית — פעם ביום לכל היותר (הסימן closesFor ב-market/latest).
    כ-35 קריאות וכתיבות ביום, מתוך 50,000/20,000. */
 export async function recordDailyCloses(data, now = new Date()) {
-  const target = closeTarget(now);
+  const target = closeTarget(data.tradeAt, now);
+  if (!target) return { written: 0, skipped: true };
   const key = `${target.date}|${target.mode}`;
   if (data.closesFor === key) return { written: 0, skipped: true };
   const closes = closesFrom(data.prices, target);
@@ -78,7 +104,7 @@ export async function recordDailyCloses(data, now = new Date()) {
    של 29.9 — הפקדה מ-14.12 עצרה את הגרף. שער קיים לא נדרס. */
 export async function recordDailyFx(data) {
   const rows = fxFromLatest(data, data.asOf);
-  if (!rows.length || data.fxFor === rows[0].date) return { written: 0, skipped: true };
+  if (data.behind || !rows.length || data.fxFor === rows[0].date) return { written: 0, skipped: true };
   const id = `fx_${rows[0].date.slice(0, 4)}`;
   const old = await store.get('market', id);
   const changed = mergeFxDocs(old ? { [id]: old } : {}, rows, 'existing');
