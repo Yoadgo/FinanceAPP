@@ -10,7 +10,7 @@
    החישוב: engines/periods.js.
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
-import { emptyState, errorState, loading, kpi, table, note } from '../../ui/components.js';
+import { emptyState, errorState, loading, kpi, table, note, chip } from '../../ui/components.js';
 import { usd, ils, pct, day, todayIso, dirClass } from '../../core/format.js';
 import { hrefOf, stockHref } from '../../core/routes.js';
 import { loadInvest, loadMarket, hasHistory, autoHistoryError } from './data.js';
@@ -126,14 +126,16 @@ function draw(el, inv, market) {
 
   const notes = [];
   const fb = A.periods.filter(p => p.fallback).length;
-  if (fb) notes.push(note(`ב-${fb} תקופות היה נייר בלי מחיר סגירה, והוא הוערך לפי מחיר העסקה האחרונה בו. הרווח בתקופות האלה פחות מדויק.`, { kind: 'info' }));
+  if (fb) notes.push(note(`ב-${fb} תקופות חסר מחיר סגירה לחלק מהניירות (מסומן בטבלה). נייר כזה מוערך לפי המחיר האחרון הידוע שלו, וכל השינוי נרשם ביום שבו הגיע מחיר חדש.`, { kind: 'info' }));
+  const gaps = [...new Set(A.periods.flatMap(p => p.splitGap))];
+  if (gaps.length) notes.push(note(`פיצול או איחוד של ${gaps.join(', ')} לא רשום בכל התיקים. הקפיצה בכמות לא נספרה כרווח, אבל שווי האחזקות לא מדויק עד שייקלט הקובץ החסר.`, { kind: 'attn' }));
   if (st.cur === 'ils' && A.total === null) notes.push(note('חסרים שערי דולר–שקל לחלק מהימים, ולכן אין סכום בשקלים. אפשר לעבור לדולר.', { kind: 'info' }));
   if (st.cur === 'ils') notes.push(h('p', { class: 'small muted' }, 'בשקלים: השווי מומר בשער של כל יום, ולכן יום שבו הדולר ירד נראה כהפסד גם אם המניות לא זזו. זה הרווח בכסף שלך.'));
 
   /* ── טבלה ── */
   const tbl = table({
     columns: [
-      { key: 'p', label: { day: 'יום', week: 'שבוע', month: 'חודש' }[st.res], render: p => label(p, st.res) },
+      { key: 'p', label: { day: 'יום', week: 'שבוע', month: 'חודש' }[st.res], render: p => (p.fallback ? h('span', null, label(p, st.res), ' ', chip('חסר מחיר', 'attn')) : label(p, st.res)) },
       { key: 'pnl', label: 'רווח', num: true, render: p => num(p.pnl === null ? '—' : money(p.pnl, { sign: true }), dirClass(p.pnl)) },
       { key: 'pct', label: '%', num: true, render: p => num(p.pct === null ? '—' : pct(p.pct * 100), dirClass(p.pct)) },
       { key: 'mv', label: 'שווי האחזקות בסוף', num: true, render: p => num(st.cur === 'ils' ? (p.mvEndIls === null ? '—' : ils(p.mvEndIls)) : usd(p.mvEnd)) },
@@ -167,6 +169,7 @@ function breakdown(p) {
   const top = parts.slice(0, 12), rest = parts.slice(12).reduce((s, [, v]) => s + v, 0);
   return h('div', { style: { display: 'grid', gap: '6px', maxWidth: '520px' } },
     h('div', { class: 'eyebrow' }, 'ממה הרווח מורכב (דולר)'),
+    p.missingPx.length ? h('div', { class: 'small muted' }, `חסר מחיר סגירה: ${p.missingPx.join(', ')}`) : null,
     top.map(([s, v]) => h('div', { class: 'kv' }, h('a', { href: stockHref(s), class: 'sym' }, s), num(usd(v, { sign: true }), dirClass(v)))),
     rest ? h('div', { class: 'kv' }, h('span', { class: 'muted' }, `עוד ${parts.length - 12} ניירות`), num(usd(rest, { sign: true }), dirClass(rest))) : null,
     Math.abs(p.otherUsd) >= 0.5 ? h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'הכנסות והוצאות (דיבידנד, מס, ריבית, דמי טיפול)'), num(usd(p.otherUsd, { sign: true }), dirClass(p.otherUsd))) : null);

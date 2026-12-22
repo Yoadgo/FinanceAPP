@@ -19,14 +19,23 @@
    פיצולים: ההיסטוריה של גוגל מותאמת לפיצולים לאחור (GOOGL ב-2022 מופיע
    כ-$112, לא $2,243), אבל הכמויות בתנועות לפני הפיצול הן הכמויות דאז.
    לכן כל כמות מוכפלת ביחס של הפיצולים שאחרי היום הנמדד — אחרת יום
-   הפיצול נראה כמו רווח של פי 20.
+   הפיצול נראה כמו רווח של פי 20. היחס נמדד בתיק אחד (splitEvents), לא
+   על כל התיקים יחד: איחוד שנרשם רק באחד מהם היה נותן יחס שגוי. ואם
+   בתיק אחר האיחוד לא נרשם, הכמות שלו "קופצת" ביום האירוע — זה חור
+   ברישום ולא רווח, ולכן הקפיצה מנוטרלת מהרווח ומסומנת (splitGap).
 
-   מחיר חסר: נייר בלי סגירה ביום מסוים מקבל את הסגירה הקודמת (עד 7
-   ימים), ואם אין — את מחיר העסקה האחרונה בו. כל יום כזה נספר ומוצג.
+   מחיר חסר: נייר בלי סגירה ביום מסוים מוערך לפי המחיר האחרון הידוע —
+   הסגירה האחרונה או מחיר העסקה האחרונה, המאוחר מביניהם. אף פעם לא
+   חוזרים ממחיר חדש למחיר ישן יותר: עד 22.12.2026 סגירה בת יותר מ-7
+   ימים הוחלפה במחיר עסקה ישן, ונוצרו ימי הפסד שלא היו. נייר בלי סגירה
+   מ-7 הימים האחרונים מסומן "חסר מחיר" (missingPx), וגם היום שבו הגיע
+   המחיר החדש — כי הרווח שלו שייך לכל הימים החסרים.
 
    מס רווח הון: תשלום ("מס לשלם") הוא עלות ביום שלו, וזיכוי ("מגן מס")
    הוא החזר ביום שלו — לאורך תקופה הם מתקזזים לנטו (ר' engines/friction.js).
    ================================================================ */
+import { splitEvents } from './splits.js';
+
 const num = v => parseFloat(String(v ?? '').replace(/[^\d.-]/g, '')) || 0;
 const DAY = 86400000;
 const iso = t => new Date(t).toISOString().slice(0, 10);
@@ -53,58 +62,47 @@ function flowOf(r) {
    fx — { rateOn(date) } (חובה לשקלים). to — יום אחרון (ברירת מחדל: הסגירה
    האחרונה הידועה). מחזיר ימי מסחר עם רווח, ושווי בסוף כל יום. */
 export function dailyPnl(rows, history, { fx = null, to = null } = {}) {
-  const trades = rows.filter(r => r.category === 'STOCKS' || r.subCategory === 'SPLIT');
   const events = rows.map(r => ({ r, date: String(r.Date).slice(0, 10) })).filter(e => /^\d{4}-\d{2}-\d{2}$/.test(e.date)).sort((a, b) => a.date.localeCompare(b.date));
   if (!events.length) return { days: [], fallbackDays: 0, missingFx: [] };
   const lastClose = Object.values(history || {}).reduce((m, a) => (a.length && a[a.length - 1].date > m ? a[a.length - 1].date : m), '');
   const end = to || lastClose || events[events.length - 1].date;
   const start = events[0].date;
 
-  /* סגירה ביום או לפניו (עד 7 ימים) — מצביע עולה לכל נייר */
+  /* הסגירה האחרונה ביום או לפניו: { date, close } — מצביע עולה לכל נייר */
   const ptr = {};
   const closeOn = (sym, d) => {
     const a = history[sym]; if (!a || !a.length) return null;
     let i = ptr[sym] ?? -1;
     while (i + 1 < a.length && a[i + 1].date <= d) i++;
     ptr[sym] = i;
-    if (i < 0) return null;
-    return dnum(d) - dnum(a[i].date) <= 7 ? a[i].close : null;
+    return i < 0 ? null : a[i];
   };
 
-  /* יחסי הפיצול, לפי סדר הזמן: SPLIT מוסיף delta על מה שמוחזק → יחס (held+delta)/held */
-  const splits = {};
-  {
-    const held = {};
-    events.forEach(({ r, date }) => {
-      const s = symOf(r); if (!isTicker(s)) return;
-      const q = Math.abs(num(r.Qty));
-      if (r.subCategory === 'SPLIT') { const d = num(r.Qty); /* חתום: שלילי = איחוד (הפחתת הון) */ if ((held[s] || 0) > 1e-9 && held[s] + d > 1e-9) (splits[s] = splits[s] || []).push({ date, ratio: (held[s] + d) / held[s] }); held[s] = (held[s] || 0) + d; }
-      else if (r.subCategory === 'BUY_STOCK') held[s] = (held[s] || 0) + q;
-      else if (r.subCategory === 'SELL_STOCK') held[s] = (held[s] || 0) - q;
-    });
-  }
+  const splits = splitEvents(rows);                                    // { SYM: [{ date, ratio }] }, יחס לפי תיק
   /* כמה פיצולים עוד יקרו אחרי היום d — מכפיל לכמות (ומחלק למחיר עסקה) */
   const factor = (s, d) => (splits[s] || []).reduce((f, x) => (x.date > d ? f * x.ratio : f), 1);
 
-  const qty = {}, lastTradePx = {};
+  const qty = {}, lastTrade = {};                                     // lastTrade: { date, px } מותאם פיצול
   const missing = new Set();
+  const openGap = {};                                                  // כמה מניות מותאמות עוד לא מוסברות ברישום
   const rate = d => { if (!fx) return null; try { return fx.rateOn(d); } catch (e) { missing.add(d); return null; } };
   const days = [];
-  let ei = 0, prevMv = 0, prevMvIls = 0, prevByS = {}, fallbackDays = 0;
+  let ei = 0, prevMv = 0, prevMvIls = 0, prevByS = {}, prevPx = {}, prevRate = null, prevDate = null, prevStale = new Set(), fallbackDays = 0;
   for (let t = dnum(start); t <= dnum(end); t++) {
     const d = iso(t * DAY);
     const dow = new Date(t * DAY).getUTCDay();
     let flowUsd = 0, flowIls = 0, buysUsd = 0;
     const bySymFlow = {}, other = { usd: 0, ils: 0 };
+    const startQty = { ...qty }, splitDelta = {};
     let had = false;
     while (ei < events.length && events[ei].date === d) {
       const { r } = events[ei++]; had = true;
       const s = symOf(r);
-      if (r.subCategory === 'SPLIT') { if (isTicker(s)) qty[s] = (qty[s] || 0) + num(r.Qty); continue; }   // חתום: איחוד מוריד
+      if (r.subCategory === 'SPLIT') { if (isTicker(s)) { qty[s] = (qty[s] || 0) + num(r.Qty); splitDelta[s] = (splitDelta[s] || 0) + num(r.Qty); } continue; }   // חתום: איחוד מוריד
       if (r.category === 'STOCKS' && isTicker(s)) {
         const q = Math.abs(num(r.Qty));
         qty[s] = (qty[s] || 0) + (r.subCategory === 'BUY_STOCK' ? q : -q);
-        if (num(r.ExecutionRate) > 0) lastTradePx[s] = num(r.ExecutionRate) / factor(s, d);   // מותאם פיצול, כמו ההיסטוריה
+        if (num(r.ExecutionRate) > 0) lastTrade[s] = { date: d, px: num(r.ExecutionRate) / factor(s, d) };   // מותאם פיצול, כמו ההיסטוריה
       }
       const f = flowOf(r); if (!f) continue;
       flowUsd += f.usd; flowIls += f.ils;
@@ -114,30 +112,49 @@ export function dailyPnl(rows, history, { fx = null, to = null } = {}) {
     }
     if ((dow === 0 || dow === 6) && !had) continue;                // סוף שבוע בלי תנועות
 
-    let mv = 0, fell = false;
-    const byS = {};
+    let mv = 0;
+    const byS = {}, pxS = {}, stale = new Set();
     Object.entries(qty).forEach(([s, q]) => {
       if (Math.abs(q) < 1e-9) return;
       const f = factor(s, d);
-      let px = closeOn(s, d);
-      if (px === null) { px = lastTradePx[s] ?? 0; fell = true; }
-      byS[s] = q * f * px; mv += q * f * px;
+      const c = closeOn(s, d), tr = lastTrade[s];
+      const px = c && (!tr || c.date >= tr.date) ? c.close : tr ? tr.px : 0;
+      if (!c || dnum(d) - dnum(c.date) > 7) stale.add(s);
+      pxS[s] = px; byS[s] = q * f * px; mv += q * f * px;
     });
-    if (fell) fallbackDays++;
+    const missingPx = [...new Set([...stale, ...[...prevStale].filter(s => Math.abs(startQty[s] || 0) > 1e-9)])].sort();
+    if (missingPx.length) fallbackDays++;
+
+    /* קפיצה בכמות סביב פיצול שלא נרשם בכל התיקים: הכמות המותאמת של אתמול,
+       לפי הרישום של היום, פחות מה שהיא הייתה אתמול. רישום מלא → 0. */
+    const gap = {}, splitGap = [];
+    let gapUsd = 0;
+    Object.keys(splits).forEach(s => {
+      const q0 = startQty[s] || 0;
+      if (Math.abs(q0) < 1e-9 || !(prevPx[s] > 0)) return;
+      const was = q0 * factor(s, prevDate), now = (q0 + (splitDelta[s] || 0)) * factor(s, d);
+      const g = (now - was) * prevPx[s];
+      if (Math.abs(g) < 1e-9) return;
+      gap[s] = g; gapUsd += g;
+      if (Math.abs(now - was) > 0.005 * Math.abs(was)) { splitGap.push(s); openGap[s] = (openGap[s] || 0) + now - was; }
+    });
+
     const rt = rate(d);
-    const pnlUsd = mv - prevMv + flowUsd + (rt ? flowIls / rt : 0);
+    const pnlUsd = mv - prevMv - gapUsd + flowUsd + (rt ? flowIls / rt : 0);
     const mvIls = rt ? mv * rt : null;
-    const pnlIls = rt && prevMvIls !== null ? mvIls - prevMvIls + flowUsd * rt + flowIls : null;
+    const pnlIls = rt && prevMvIls !== null ? mvIls - prevMvIls - (gapUsd ? gapUsd * prevRate : 0) + flowUsd * rt + flowIls : null;
     /* תרומה לכל נייר: שינוי בשווי שלו + התזרים שלו */
     const contrib = {};
     new Set([...Object.keys(byS), ...Object.keys(prevByS), ...Object.keys(bySymFlow)]).forEach(s => {
-      const c = (byS[s] || 0) - (prevByS[s] || 0) + ((bySymFlow[s] && bySymFlow[s].usd) || 0) + (rt && bySymFlow[s] ? bySymFlow[s].ils / rt : 0);
+      const c = (byS[s] || 0) - (prevByS[s] || 0) - (gap[s] || 0) + ((bySymFlow[s] && bySymFlow[s].usd) || 0) + (rt && bySymFlow[s] ? bySymFlow[s].ils / rt : 0);
       if (Math.abs(c) > 1e-9) contrib[s] = c;
     });
     const otherUsd = other.usd + (rt ? other.ils / rt : 0);
-    days.push({ date: d, mv, mvIls, pnlUsd, pnlIls, buysUsd, buysIls: rt ? buysUsd * rt : null, prevMv, prevMvIls, contrib, bySym: byS, otherUsd, fallback: fell });
-    prevMv = mv; prevMvIls = mvIls; prevByS = byS;
+    days.push({ date: d, mv, mvIls, pnlUsd, pnlIls, buysUsd, buysIls: rt ? buysUsd * rt : null, prevMv, prevMvIls, contrib, bySym: byS, otherUsd, fallback: missingPx.length > 0, missingPx, splitGap });
+    prevMv = mv; prevMvIls = mvIls; prevByS = byS; prevPx = pxS; prevRate = rt; prevDate = d; prevStale = stale;
   }
+  /* נרשם בסוף בכל התיקים, רק בימים שונים — הקפיצות התקזזו ואין מה לסמן */
+  days.forEach(x => { x.splitGap = x.splitGap.filter(s => Math.abs(openGap[s]) > 0.01); });
   return { days, fallbackDays, missingFx: [...missing].sort() };
 }
 
@@ -155,11 +172,12 @@ export function aggregate(days, { res = 'day', from = '0000', to = '9999', cur =
   const B = new Map();
   days.filter(d => d.date >= from && d.date <= to).forEach(d => {
     const k = periodKey(d.date, res);
-    const b = B.get(k) || { key: k, from: d.date, to: d.date, pnl: 0, complete: true, startMv: d.prevMv, startMvIls: d.prevMvIls, buys: 0, buysIls: 0, mvEnd: 0, mvEndIls: null, days: 0, contrib: {}, otherUsd: 0, fallback: false };
+    const b = B.get(k) || { key: k, from: d.date, to: d.date, pnl: 0, complete: true, startMv: d.prevMv, startMvIls: d.prevMvIls, buys: 0, buysIls: 0, mvEnd: 0, mvEndIls: null, days: 0, contrib: {}, otherUsd: 0, fallback: false, missingPx: [], splitGap: [] };
     const v = pick(d);
     if (v === null) b.complete = false; else b.pnl += v;
     b.to = d.date; b.days++; b.buys += d.buysUsd; b.buysIls = b.buysIls === null || d.buysIls === null ? null : b.buysIls + d.buysIls; b.mvEnd = d.mv; b.mvEndIls = d.mvIls;
     b.otherUsd += d.otherUsd; b.fallback = b.fallback || d.fallback;
+    ['missingPx', 'splitGap'].forEach(k2 => (d[k2] || []).forEach(s => { if (!b[k2].includes(s)) b[k2].push(s); }));
     Object.entries(d.contrib).forEach(([s, c]) => { b.contrib[s] = (b.contrib[s] || 0) + c; });
     B.set(k, b);
   });

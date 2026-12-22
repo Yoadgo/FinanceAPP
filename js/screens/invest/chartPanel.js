@@ -273,6 +273,6 @@ function renderDecomp(box, { inv, market, S, deposits, from, to, cmp }) {
       kv(L('הפרשי שער על מזומן ושונות'), usd(X.residual, { sign: true }), X.reconciled ? 'muted' : 'attn'),
       kv(h('span', null, `שווי ב-${day(X.to)}`), usd(X.endValue), '', 'total')),
     X.reconciled ? null : note(`הפירוק לא מתיישב: נשאר פער של ${usd(X.residual)} שלא מוסבר בהפקדות, במשיכות או ברווח (סבולת ${usd(X.tolerance)}). כנראה חסרות תנועות או מחירים בטווח הזה — לא לסמוך על הפירוק עד שזה נבדק.`, { kind: 'attn' }),
-    X.fallbackDays ? h('p', { class: 'small muted' }, `ב-${X.fallbackDays} ימים היה נייר בלי מחיר סגירה, והוא הוערך לפי מחיר העסקה האחרונה בו.`) : null,
+    X.fallbackDays ? h('p', { class: 'small muted' }, `ב-${X.fallbackDays} ימים חסר מחיר סגירה לחלק מהניירות. הם מוערכים לפי המחיר האחרון הידוע, והשינוי נרשם ביום שבו הגיע מחיר חדש.`) : null,
     h('p', { class: 'small muted' }, 'רווח מהשוק = אותו חישוב כמו "רווח לפי תקופה": השינוי בשווי האחזקות ועוד מה שהן החזירו, פחות מה שהושקע בהן. הפקדות ומשיכות לא נספרות כרווח. "הפרשי שער" = תנועת הדולר על מזומן שקלי שיושב בתיק, והפרש בין שער ההמרה בפועל לשער היומי — אמורים להיות קטנים.'));
 }
