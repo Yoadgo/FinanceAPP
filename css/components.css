@@ -100,12 +100,6 @@ table.dense tr.total td { font-weight: 600; background: var(--sunken); border-to
 .spark { display: block; width: 88px; height: 22px; }
 
 /* פס חלוקה (הקצאה בתיק, קטגוריות) */
-.allocbar { display: flex; height: 12px; border-radius: 3px; overflow: hidden; background: var(--sunken); }
-.allocbar span { display: block; height: 100%; }
-.allocbar span + span { box-shadow: inset 1px 0 0 var(--card); }
-.alloclist { display: grid; gap: 2px; font-size: 12.5px; }
-.alloclist div { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--grid); }
-.alloclist i { width: 10px; height: 10px; border-radius: 2px; }
 
 /* מדד התקדמות (חיסכון מול יעד) */
 .meter { position: relative; height: 10px; border-radius: 5px; background: var(--sunken); overflow: visible; }
@@ -243,3 +237,46 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100
 .decomp-say { font-size: 13.5px; margin: 0 0 8px; }
 .range-in { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .range-in input[type=date] { font: inherit; font-size: 12px; height: 26px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r-chip); background: var(--card); color: var(--fg); }
+
+/* ── מסך האחזקות (22.12.2026) ── */
+.strip.lead { grid-template-columns: 1.5fr 1.3fr 1fr; }
+.strip.lead > .kpi:first-child .value { font-size: 34px; }
+.holdings table.dense td { height: 38px; }
+.holdings table.dense { font-size: 13.5px; }
+.holdings table.dense td + td, .holdings table.dense th + th { border-inline-start: 0; }
+.holdings table.dense tr.clickable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* משקל — עמודה צרה בקצה, מידע משני */
+.holdings th:last-child, .holdings tr:not(.detail) > td:last-child { width: 104px; }
+.wt { display: inline-flex; align-items: center; gap: 6px; direction: ltr; font-size: 12px; color: var(--muted); }
+.holdings th, .holdings small { font-family: var(--sans); }
+.wt .num { min-width: 40px; text-align: right; }
+.wt i { width: 34px; height: 4px; border-radius: 2px; background: var(--grid); overflow: hidden; display: block; }
+.wt u { display: block; height: 100%; background: var(--accent); }
+.two { display: inline-flex; gap: 10px; direction: ltr; align-items: baseline; flex-direction: row-reverse; }
+.two .sub-n { font-size: 12px; min-width: 52px; }
+.hold-detail { display: flex; justify-content: space-between; align-items: center; gap: var(--s4); flex-wrap: wrap; }
+.hold-port { display: flex; gap: var(--s6); padding: 4px 0; }
+.hold-port > span { display: grid; min-width: 78px; }
+.hold-port small { color: var(--muted); font-size: 11.5px; }
+.fold > summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 6px 0; }
+.fold > div + div { margin-top: var(--s3); }
+@media (max-width: 560px) {
+  .strip.lead { grid-template-columns: 1fr 1fr; }
+  .strip.lead > .kpi:first-child { grid-column: 1 / -1; border-top: 0; }
+  .strip.lead > .kpi:nth-child(2) { border-top: 1px solid var(--grid); border-inline-start: 0; }
+  .strip.lead > .kpi:nth-child(3) { border-inline-start: 1px solid var(--grid); }
+  .holdings table.dense td, .holdings table.dense th { padding: 0 6px; }
+  .holdings table.dense tr:not(.detail) td { height: 46px; }
+  .holdings th:last-child, .holdings tr:not(.detail) > td:last-child { width: auto; }
+  .wt i { display: none; }
+  .two { flex-direction: column; gap: 0; align-items: flex-end; }
+  .two .sub-n { min-width: 0; }
+  .hold-port { gap: var(--s4); } .hold-port > span { min-width: 0; }
+}
+
+.donut { display: grid; justify-items: center; gap: var(--s4); }
+.donut svg { width: 150px; height: 150px; }
+.donut ul { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 6px var(--s5); font-size: 12.5px; }
+.donut li { display: flex; align-items: center; gap: 7px; }
+.donut li .num { margin-inline-start: auto; }
+.donut li i { width: 10px; height: 10px; border-radius: 2px; flex: none; }

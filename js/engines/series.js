@@ -102,7 +102,7 @@ export function usdCashDeltas(rows) {
       const type = String(r.Type || '').trim(), q = Math.abs(num(r.Qty));
       usd = type === 'קניה שח' ? q : type === 'מכירה שח' ? -q : 0;
     }
-    if (Math.abs(usd) > 0.0001) out.push({ t, usd });
+    if (Math.abs(usd) > 0.0001) out.push({ t, usd, port: String(r.Portfolio || '').trim() });
   });
   return out.sort((a, b) => a.t - b.t);
 }
@@ -162,11 +162,11 @@ export function investSeries(rows, historyMap, fx, bench = 'IVV') {
      כשהזמן שלה ≤ זמן הנקודה), כדי שהאחזקות והמזומן יזוזו באותו יום. */
   const deltas = usdCashDeltas(rows);
   /* היתרה השקלית — שלנו (ilsCashByDay), לא p.cash של המנוע: ר' ההסבר שם. */
-  const ilsDays = ilsCashByDay(rows), ilsByPort = {};
+  const ilsDays = ilsCashByDay(rows), ilsByPort = {}, usdByPort = {};
   let di = 0, usdCash = 0, ci = 0;
   const byDay = new Map();
   pts.forEach(p => {
-    while (di < deltas.length && deltas[di].t <= p.t) usdCash += deltas[di++].usd;
+    while (di < deltas.length && deltas[di].t <= p.t) { const d = deltas[di++]; usdCash += d.usd; usdByPort[d.port] = (usdByPort[d.port] || 0) + d.usd; }
     while (ci < ilsDays.length && ilsDays[ci].t <= p.t) { ilsByPort[ilsDays[ci].port] = ilsDays[ci].ils; ci++; }
     const ils = Object.values(ilsByPort).reduce((a, v) => a + v, 0);
     const rate = fxAtTime(fx.engineSeries, p.t, fxNow);
@@ -176,19 +176,29 @@ export function investSeries(rows, historyMap, fx, bench = 'IVV') {
        (באג 2.10.2026: היה isoDay(p.t + 12h). בישראל רשת המנוע היא חצות
        מקומית = 21:00 UTC של אתמול, אז נקודה בשם X הכילה את המחירים של X−1:
        כל קו השווי איחר ביום אחד מול קו המדד, ומול כל טיקר להשוואה.) */
-    byDay.set(isoDay(p.t), { p, usdCash, ilsCash: rate ? ils / rate : ils });
+    /* חוב לברוקר = יתרה כוללת שלילית (שקל + דולר) של תיק. לפי תיק, כי מזומן
+       בחשבון אחד לא מכסה חוב בחשבון אחר. */
+    let debt = 0;
+    new Set([...Object.keys(ilsByPort), ...Object.keys(usdByPort)]).forEach(k => {
+      const net = (rate ? (ilsByPort[k] || 0) / rate : (ilsByPort[k] || 0)) + (usdByPort[k] || 0);
+      if (net < 0) debt -= net;
+    });
+    byDay.set(isoDay(p.t), { p, usdCash, debt, ilsCash: rate ? ils / rate : ils });
   });
   const days = [...byDay.keys()].sort();
-  const value = [], invested = [], cashUsd = [];
+  const value = [], invested = [], cashUsd = [], holdings = [], assets = [], debts = [];
   days.forEach(d => {
-    const { p, usdCash: u, ilsCash } = byDay.get(d);
+    const { p, usdCash: u, ilsCash, debt } = byDay.get(d);
     value.push({ time: d, value: p.marketValue + ilsCash + u });
     invested.push({ time: d, value: p.invested });
     cashUsd.push({ time: d, value: u });
+    holdings.push({ time: d, value: p.marketValue });
+    assets.push({ time: d, value: p.marketValue + ilsCash + u + debt });      // לפני החוב
+    debts.push({ time: d, value: debt });
   });
   const benchRows = historyMap[bench] || [];
   const benchmark = benchRows.length ? benchmarkSeries(depositsUsd(rows, fx), benchRows, days) : [];
-  return { value, invested, benchmark, cashUsd, days };
+  return { value, invested, benchmark, cashUsd, holdings, assets, debt: debts, days };
 }
 
 /* 90 הסגירות האחרונות — לספארקליין. */
