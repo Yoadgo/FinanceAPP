@@ -1,0 +1,30 @@
+# סגירה יומית לכל נייר, גם כשאף אחד לא פותח את האפליקציה.
+# פעמיים בלילה: אחרי הסגירה בניו יורק, ושוב כגיבוי לפני הפתיחה למחרת.
+# יום שכבר נרשם לא נרשם שוב.
+name: סגירות יומיות
+on:
+  schedule:
+    - cron: '43 22 * * 1-5'
+    - cron: '23 5 * * 2-6'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: closes
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - run: node tools/record-closes.mjs
+      - name: שמירה
+        run: |
+          git add data
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "סגירות יומיות"
+          git pull --rebase origin main
+          git push
