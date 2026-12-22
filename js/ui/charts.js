@@ -38,7 +38,8 @@ export const token = name => getComputedStyle(document.documentElement).getPrope
               scale: 'left' (ציר שמאלי משלו — קו השוואה באחוזים), format (לסדרה הזו),
               markers: [{ time, position, color, shape, text }] (חצי הפקדה/משיכה) }]
    format: v => טקסט לציר ולתווית                                       */
-export async function timeChart(el, { series, format = v => v.toFixed(0), height }) {
+/* wheel: false — גלגלת העכבר גוללת את הדף ולא מגדילה את הגרף. */
+export async function timeChart(el, { series, format = v => v.toFixed(0), height, wheel = true }) {
   const L = await loadCharts();
   if (height) el.style.height = `${height}px`;
   const grid = token('--grid'), muted = token('--muted'), fg = token('--fg-2');
@@ -53,7 +54,8 @@ export async function timeChart(el, { series, format = v => v.toFixed(0), height
     /* בלי priceFormatter גלובלי: הוא דורס את הפורמט של כל ציר, וקו השוואה באחוזים
        על הציר השמאלי היה מקבל "$-11". כל סדרה נושאת priceFormat משלה. */
     localization: { locale: 'en-US' },
-    handleScale: { axisPressedMouseMove: false },
+    handleScale: { axisPressedMouseMove: false, mouseWheel: wheel },
+    handleScroll: { mouseWheel: wheel },
   });
   series.forEach(s => {
     const color = s.color.startsWith('--') ? token(s.color) : s.color;
@@ -207,52 +209,37 @@ export function legend(items) {
     h('span', null, h('i', { style: { background: i.color.startsWith('--') ? `var(${i.color})` : i.color, ...(i.dashed ? { backgroundImage: 'none', height: '0', borderTop: `2px dashed var(${i.color})` } : {}) } }), i.label)));
 }
 
-/* ספארקליין SVG. values = מערך מספרים. הצבע לפי הכיוון מתחילה לסוף. */
-export function sparkline(values, { width = 88, height = 22 } = {}) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
-  svg.setAttribute('class', 'spark');
-  svg.setAttribute('aria-hidden', 'true');
-  const v = (values || []).filter(x => isFinite(x));
-  if (v.length < 2) return svg;
-  const min = Math.min(...v), max = Math.max(...v), span = max - min || 1;
-  const pts = v.map((y, i) => `${(i / (v.length - 1)) * (width - 2) + 1},${height - 2 - ((y - min) / span) * (height - 4)}`);
-  const up = v[v.length - 1] >= v[0];
-  const path = document.createElementNS(ns, 'polyline');
-  path.setAttribute('points', pts.join(' '));
-  path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', up ? 'var(--up)' : 'var(--down)');
-  path.setAttribute('stroke-width', '1.5');
-  path.setAttribute('stroke-linejoin', 'round');
-  svg.append(path);
-  const dot = document.createElementNS(ns, 'circle');
-  const [lx, ly] = pts[pts.length - 1].split(',');
-  dot.setAttribute('cx', lx); dot.setAttribute('cy', ly); dot.setAttribute('r', '2');
-  dot.setAttribute('fill', up ? 'var(--up)' : 'var(--down)');
-  svg.append(dot);
-  return svg;
-}
-
-/* פלטת קטגוריות — לפס החלוקה. סדר קבוע, כדי שאותו נייר יקבל אותו צבע. */
+/* פלטת קטגוריות — לעוגת החלוקה. הצבע לפי המקום בדירוג. */
 export const PALETTE = ['#2563eb', '#7c3aed', '#0891b2', '#f59e0b', '#db2777', '#16a34a', '#64748b', '#ea580c', '#0d9488', '#9333ea'];
 
-/* פס חלוקה + רשימה. parts: [{ label, value, text }] */
-export function allocation(parts, { max = 8 } = {}) {
+/* עוגת חלוקה: עד max פרוסות גדולות + "אחרים". SVG, בלי ספרייה.
+   parts = [{ label, value }] */
+export function donut(parts, { max = 5, label = 'חלוקה' } = {}) {
   const sorted = parts.filter(p => p.value > 0).sort((a, b) => b.value - a.value);
-  const top = sorted.slice(0, max);
-  const rest = sorted.slice(max).reduce((s, p) => s + p.value, 0);
-  if (rest > 0) top.push({ label: `אחרים (${sorted.length - max})`, value: rest, other: true });
+  /* נייר בודד שנשאר מוצג בשמו, לא כ"אחרים (1)" */
+  const n = sorted.length === max + 1 ? max + 1 : max;
+  const top = sorted.slice(0, n);
+  const rest = sorted.slice(n).reduce((s, p) => s + p.value, 0);
+  if (rest > 0) top.push({ label: `אחרים (${sorted.length - n})`, value: rest, other: true });
   const total = top.reduce((s, p) => s + p.value, 0) || 1;
+  const share = p => (p.value / total) * 100;
   const color = (p, i) => (p.other ? '#94a3b8' : PALETTE[i % PALETTE.length]);
-  return h('div', { style: { display: 'grid', gap: '10px' } },
-    h('div', { class: 'allocbar', role: 'img', 'aria-label': top.map(p => `${p.label} ${((p.value / total) * 100).toFixed(1)}%`).join(', ') },
-      top.map((p, i) => h('span', { style: { width: `${(p.value / total) * 100}%`, background: color(p, i) }, title: p.label }))),
-    h('div', { class: 'alloclist' }, top.map((p, i) => h('div', null,
-      h('i', { style: { background: color(p, i) } }),
-      h('span', null, p.label),
-      h('span', { class: 'num muted' }, p.text || ''),
-      h('span', { class: 'num' }, `${((p.value / total) * 100).toFixed(1)}%`)))));
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 42 42');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `${label}: ${top.map(p => `${p.label} ${share(p).toFixed(1)}%`).join(', ')}`);
+  let at = 0;
+  top.forEach((p, i) => {
+    const c = document.createElementNS(NS, 'circle'), w = share(p), gap = top.length > 1 ? Math.min(0.6, w / 3) : 0;
+    Object.entries({ cx: 21, cy: 21, r: 15.9155, fill: 'none', stroke: color(p, i), 'stroke-width': 7, pathLength: 100,
+      'stroke-dasharray': `${w - gap} ${100 - w + gap}`, 'stroke-dashoffset': -at, transform: 'rotate(-90 21 21)' }).forEach(([k, v]) => c.setAttribute(k, v));
+    svg.append(c);
+    at += w;
+  });
+  return h('div', { class: 'donut' }, svg,
+    h('ul', null, top.map((p, i) => h('li', null, h('i', { style: { background: color(p, i) } }), h('span', null, p.label),
+      h('span', { class: 'num', dir: 'ltr' }, `${share(p).toFixed(1)}%`)))));
 }
 
 /* סמן חייב לשבת על זמן שקיים בסדרה — נצמד לנקודה האחרונה שלפניו (או הראשונה). */

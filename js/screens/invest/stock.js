@@ -29,6 +29,7 @@ import { tradeChart, legend } from '../../ui/charts.js';
 import { comparePicker } from '../../ui/comparePicker.js';
 import { compareSymbols, rebasePct, closeBefore } from '../../engines/compare.js';
 import { BENCHMARK } from '../../config.js';
+import { lotsPanel } from './lots.js';
 
 let selected = null;
 let kind = 'thesis';
@@ -221,10 +222,16 @@ function main(el, ctx, data) {
     kv('תיקים', S.portfolios.join(', ') || '—'),
     h('p', { class: 'small muted', style: { margin: 0 } }, 'מחירים ממוצעים מותאמים לפיצולים (מפרוסות ה-FIFO).'));
 
+  /* הקניות שעדיין מוחזקות — סגור כברירת מחדל (עבר ממסך האחזקות) */
+  const open = inv.positions.filter(p => p.symbol === sym);
+  const lots = open.length ? h('details', { class: 'fold' },
+    h('summary', null, `הקניות שעדיין מוחזקות · ${open.reduce((a, p) => a + p.lots.length, 0)}`),
+    open.map(p => lotsPanel(p, inv, px ? px.price : null))) : null;
+
   return h('section', { class: 'panel' }, header,
     h('div', { class: 'panel-b', style: { display: 'grid', gap: '14px' } },
       chartPart, strip,
-      h('div', { class: 'grid cols-2' }, sellCard, statsCard),
+      h('div', { class: 'grid cols-2' }, sellCard, statsCard), lots,
       verdict,
       h('div', { class: 'eyebrow' }, 'תזה ויומן'),
       thesisCard, form(sym, px, el, ctx),
