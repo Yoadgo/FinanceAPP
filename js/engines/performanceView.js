@@ -9,12 +9,12 @@
    ================================================================ */
 import { closeAt } from './series.js';
 
-/* תחילת הטווח שבוחרים במסך: '3M' · 'YTD' · 'ALL'. last = היום האחרון בנתונים. */
+/* תחילת הטווח שבוחרים במסך: '1M' · '3M' · 'YTD' · 'ALL'. last = היום האחרון בנתונים. */
 export function rangeStart(range, last) {
   if (range === 'ALL') return '0000';
   if (range === 'YTD') return `${last.slice(0, 4)}-01-01`;
   const d = new Date(`${last}T00:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() - 3);
+  d.setUTCMonth(d.getUTCMonth() - (range === '1M' ? 1 : 3));
   return d.toISOString().slice(0, 10);
 }
 

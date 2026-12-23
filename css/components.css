@@ -306,6 +306,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100
 .pb .up { fill: var(--up); }
 .pb .down { fill: var(--down); }
 .pb .slot { cursor: pointer; }
+.pb.still .slot { cursor: default; }
 .pb .slot .hit { fill: transparent; }
 .pb .slot:hover .hit { fill: var(--sunken); }
 .pb.picked .slot:not(.on) { opacity: .35; }
@@ -314,3 +315,28 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100
 .pick-note { font-size: 12.5px; color: var(--fg-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pb-miss { display: inline-flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
 @media (max-width: 560px) { .pb-miss { flex-direction: column; align-items: flex-start; } }
+
+/* ── אסטרטגיה (24.12.2026) ── */
+.parts { display: grid; }
+.part { font: inherit; color: inherit; background: none; border: 0; border-top: 1px solid var(--grid); text-align: start; cursor: pointer; padding: 9px 10px;
+  display: grid; grid-template-columns: 170px minmax(0, 1fr) repeat(3, 84px); gap: var(--s3); align-items: center; font-size: 13.5px; }
+.part:first-child { border-top: 0; }
+.part:hover { background: var(--sunken); }
+.part[aria-pressed=true] { background: var(--accent-soft); border-radius: var(--r-chip); }
+.part small { display: block; color: var(--muted); font-size: 11.5px; }
+.part-n .num { display: block; text-align: right; }
+.part-bars { position: relative; height: 22px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat; }
+.part-bars i { position: absolute; top: 0; height: 15px; border-radius: 2px; }
+.part-bars .up { background: var(--up); }
+.part-bars .down { background: var(--down); }
+.part-bars .bench { top: 17px; height: 5px; background: var(--s-2); }
+@media (max-width: 560px) {   /* בנייד: בלי המדד והעמלות, כדי ששיוך הנייר לא ייחתך */
+  .part-syms :is(th, td):is(:nth-child(3), :nth-child(5)) { display: none; }
+  .part-syms select { max-width: 104px; }
+}
+label.vs-sel { display: inline-flex; align-items: center; gap: 6px; }
+.fold { min-width: 0; }
+@media (max-width: 700px) {
+  .part { grid-template-columns: repeat(3, 1fr); gap: 6px var(--s2); }
+  .part-t, .part-bars { grid-column: 1 / -1; }
+}
