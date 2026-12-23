@@ -294,3 +294,23 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100
 .gap-row a.sym, .decomp a.sym { color: inherit; text-decoration: none; }
 .gap-row a.sym:hover, .decomp a.sym:hover { color: var(--accent); }
 @media (max-width: 560px) { .panel-h:has(> .tools) { flex-wrap: wrap; } }
+
+/* ── רווח לפי תקופה (23.12.2026) ── */
+.pb { position: relative; contain: inline-size; }   /* גרף רחב נגלל בתוכו, לא מרחיב את העמוד */
+.pb-scroll { overflow-x: auto; direction: ltr; margin-left: 46px; }
+.pb svg { display: block; max-width: none; }
+.pb .axis { position: absolute; left: 0; top: 0; }
+.pb text { font: 11px var(--sans); fill: var(--muted); font-variant-numeric: tabular-nums; }
+.pb .grid { stroke: var(--grid); }
+.pb .zero { stroke: var(--line-strong); }
+.pb .up { fill: var(--up); }
+.pb .down { fill: var(--down); }
+.pb .slot { cursor: pointer; }
+.pb .slot .hit { fill: transparent; }
+.pb .slot:hover .hit { fill: var(--sunken); }
+.pb.picked .slot:not(.on) { opacity: .35; }
+.pb-read { min-height: 22px; margin-top: 8px; font-size: 12.5px; color: var(--fg-2); display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.pb-read i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-inline-end: 5px; }
+.pick-note { font-size: 12.5px; color: var(--fg-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pb-miss { display: inline-flex; flex-wrap: wrap; gap: 2px 6px; align-items: center; }
+@media (max-width: 560px) { .pb-miss { flex-direction: column; align-items: flex-start; } }

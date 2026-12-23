@@ -17,6 +17,7 @@ import { emptyState, errorState, loading, kpi, table, chip, note } from '../../u
 import { usd, pct, dirClass } from '../../core/format.js';
 import { hrefOf, stockHref } from '../../core/routes.js';
 import { loadInvest, loadMarket, hasHistory, autoFxError } from './data.js';
+import { edgeBars } from '../../ui/edgeBars.js';
 import { performanceChart } from './performanceChart.js';
 import { valueBreakdown } from './valueBreakdown.js';
 import { efficiency, verdictText } from '../../engines/efficiency.js';
@@ -91,13 +92,6 @@ function strip(t) {
 /* ── 3. מאיפה בא הפער ── */
 function gapPanel(e) {
   const T = topEdges(e.bySymbol);
-  const bar = (label, edge) => {
-    const w = T.max ? (Math.abs(edge) / T.max) * 50 : 0;
-    return h('div', { class: 'gap-row' }, label,
-      h('div', { class: 'gap-track', 'aria-hidden': 'true' }, h('i', { class: edge > 0 ? 'up' : 'down', style: { width: `${w}%`, [edge > 0 ? 'left' : 'right']: '50%' } })),
-      num(usd(edge, { sign: true, digits: 0 }), dirClass(Math.round(edge))));
-  };
-  const line = s => bar(h('a', { class: 'sym', href: stockHref(s.symbol) }, s.symbol), s.edge);
   const skipped = e.skipped.noPrice.length + e.skipped.noBench.length + e.skipped.badData.length;
 
   /* הטבלה המלאה נבנית רק כשפותחים אותה */
@@ -110,8 +104,7 @@ function gapPanel(e) {
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'מאיפה בא הפער'), h('span', { class: 'chart-note' }, `כל נייר מול ${BENCHMARK}, באותם ימים`)),
     h('div', { class: 'panel-b' },
-      h('div', { class: 'gap-bars' }, T.up.map(line), T.up.length && T.down.length ? h('div', { class: 'gap-sep' }) : null, T.down.map(line),
-        T.rest ? bar(h('span', null, T.rest.count === 1 ? 'עוד נייר אחד' : `עוד ${T.rest.count} ניירות`), T.rest.edge) : null),
+      edgeBars(T),
       all));
 }
 

@@ -91,7 +91,7 @@ export function dailyPnl(rows, history, { fx = null, to = null } = {}) {
   for (let t = dnum(start); t <= dnum(end); t++) {
     const d = iso(t * DAY);
     const dow = new Date(t * DAY).getUTCDay();
-    let flowUsd = 0, flowIls = 0, buysUsd = 0;
+    let flowUsd = 0, flowIls = 0;
     const bySymFlow = {}, other = { usd: 0, ils: 0 };
     const startQty = { ...qty }, splitDelta = {};
     let had = false;
@@ -106,7 +106,6 @@ export function dailyPnl(rows, history, { fx = null, to = null } = {}) {
       }
       const f = flowOf(r); if (!f) continue;
       flowUsd += f.usd; flowIls += f.ils;
-      if (r.subCategory === 'BUY_STOCK') buysUsd += -f.usd;
       if (r.category === 'STOCKS' && isTicker(s)) { const x = (bySymFlow[s] = bySymFlow[s] || { usd: 0, ils: 0 }); x.usd += f.usd; x.ils += f.ils; }
       else { other.usd += f.usd; other.ils += f.ils; }
     }
@@ -150,7 +149,7 @@ export function dailyPnl(rows, history, { fx = null, to = null } = {}) {
       if (Math.abs(c) > 1e-9) contrib[s] = c;
     });
     const otherUsd = other.usd + (rt ? other.ils / rt : 0);
-    days.push({ date: d, mv, mvIls, pnlUsd, pnlIls, buysUsd, buysIls: rt ? buysUsd * rt : null, prevMv, prevMvIls, contrib, bySym: byS, otherUsd, fallback: missingPx.length > 0, missingPx, splitGap });
+    days.push({ date: d, mv, mvIls, pnlUsd, pnlIls, prevMv, contrib, bySym: byS, otherUsd, fallback: missingPx.length > 0, missingPx, splitGap });
     prevMv = mv; prevMvIls = mvIls; prevByS = byS; prevPx = pxS; prevRate = rt; prevDate = d; prevStale = stale;
   }
   /* נרשם בסוף בכל התיקים, רק בימים שונים — הקפיצות התקזזו ואין מה לסמן */
@@ -172,22 +171,18 @@ export function aggregate(days, { res = 'day', from = '0000', to = '9999', cur =
   const B = new Map();
   days.filter(d => d.date >= from && d.date <= to).forEach(d => {
     const k = periodKey(d.date, res);
-    const b = B.get(k) || { key: k, from: d.date, to: d.date, pnl: 0, complete: true, startMv: d.prevMv, startMvIls: d.prevMvIls, buys: 0, buysIls: 0, mvEnd: 0, mvEndIls: null, days: 0, contrib: {}, otherUsd: 0, fallback: false, missingPx: [], splitGap: [] };
+    const b = B.get(k) || { key: k, from: d.date, to: d.date, pnl: 0, complete: true, days: 0, contrib: {}, otherUsd: 0, fallback: false, missingPx: [], splitGap: [] };
     const v = pick(d);
     if (v === null) b.complete = false; else b.pnl += v;
-    b.to = d.date; b.days++; b.buys += d.buysUsd; b.buysIls = b.buysIls === null || d.buysIls === null ? null : b.buysIls + d.buysIls; b.mvEnd = d.mv; b.mvEndIls = d.mvIls;
+    b.to = d.date; b.days++;
     b.otherUsd += d.otherUsd; b.fallback = b.fallback || d.fallback;
     ['missingPx', 'splitGap'].forEach(k2 => (d[k2] || []).forEach(s => { if (!b[k2].includes(s)) b[k2].push(s); }));
     Object.entries(d.contrib).forEach(([s, c]) => { b.contrib[s] = (b.contrib[s] || 0) + c; });
     B.set(k, b);
   });
-  const list = [...B.values()].map(b => {
-    /* תשואה: רווח ÷ (שווי בתחילת התקופה + מחצית הקניות) — שיטת דיץ הפשוטה.
-       כל מטבע מול הבסיס שלו: בשקלים הרווח והבסיס שניהם בשקלים, ולכן האחוז
-       כולל את תנועת הדולר (כמו הסכום). חסר שער → אין אחוז. */
-    const base = cur === 'ils' ? (b.startMvIls === null || b.buysIls === null ? null : b.startMvIls + 0.5 * b.buysIls) : b.startMv + 0.5 * b.buys;
-    return { ...b, pnl: b.complete ? b.pnl : null, pct: b.complete && base !== null && base > 1 ? b.pnl / base : null };
-  });
+  /* התשואה באחוזים לא כאן: periodsView.js, מאותו מדד TWR כמו "ביצועים מול מדד".
+     (עד 23.12.2026 היה כאן רווח ÷ (שווי + מחצית הקניות): מסחר רב הקטין את האחוז.) */
+  const list = [...B.values()].map(b => ({ ...b, pnl: b.complete ? b.pnl : null }));
   const vals = list.filter(b => b.pnl !== null);
   const total = vals.length === list.length ? vals.reduce((s, b) => s + b.pnl, 0) : null;
   const best = vals.reduce((m, b) => (!m || b.pnl > m.pnl ? b : m), null);
