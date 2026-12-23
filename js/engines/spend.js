@@ -346,6 +346,25 @@ export function summarize(rows, opts = {}) {
   };
 }
 
+/* כל שורה שנספרת כצריכה, עם מה שהניתוח צריך: חודש, סכום אחרי קיזוז,
+   קטגוריה אפקטיבית, תג וסוג. אותו סינון כמו summarize — הסכום זהה
+   (נעול בבדיקה). זיכוי מקושר יורש תג וחד-פעמי מההוצאה שלו. */
+export function consumeRows(rows, opts = {}) {
+  const byId = indexById(rows);
+  const f = filterFn(opts, byId);
+  const out = [];
+  rows.forEach(r => {
+    if (!f.keep(r)) return;
+    const { cat, sub } = f.cat(r);
+    if (creditBucket(cat) !== BUCKET.consume) return;
+    const target = (r.offsetOf && byId[r.offsetOf]) || {};
+    const tag = r.tag || target.tag || '';
+    out.push({ r, month: monthOf(r, f.basis), v: net(r), cat: cat || PENDING, sub: sub || '', tag,
+      kind: r.oneOff || target.oneOff ? 'oneoff' : tag ? 'trip' : 'regular' });
+  });
+  return out;
+}
+
 /* אותו סינון, שורות במקום סכום. cat = שם קטגוריה או PENDING. */
 export function rowsIn(rows, opts = {}) {
   const byId = indexById(rows);

@@ -55,10 +55,11 @@ export function yearsPanel(loans, asOf) {
     mount(say, h('b', null, y.year), h('span', null, 'קרן ', num(ils0(y.principal))), h('span', null, 'ריבית ', num(ils0(y.interest))), h('span', null, 'ביחד ', num(ils0(y.principal + y.interest))));
   };
   show(null);
-  return h('section', { class: 'panel' },
+  return h('section', { class: 'panel ln-years' },
     h('div', { class: 'panel-h' }, h('h2', null, 'קרן מול ריבית, לפי שנה'), legend([{ label: 'קרן', color: '--s-1' }, { label: 'ריבית', color: '--s-3' }])),
     h('div', { class: 'panel-b' }, say,
-      stackBars({ items: Y.map(y => ({ key: y.year, label: y.year, parts: [y.principal, y.interest] })), colors: ['--s-1', '--s-3'], format: short, label: 'קרן וריבית לפי שנה', onHover: show }),
+      stackBars({ items: Y.map(y => ({ key: y.year, label: y.year, name: y.year, total: y.principal + y.interest, parts: y })), order: ['principal', 'interest'],
+        color: k => (k === 'principal' ? 'var(--s-1)' : 'var(--s-3)'), format: v => short(Math.round(v / 100) * 100), onPick: show, onHover: show, label: 'קרן וריבית לפי שנה', from: 'start' }),
       h('p', { class: 'small muted' }, 'קרן מקטינה את החוב. ריבית היא העלות. מה שעוד לא שולם מחושב לפי הריבית של היום.')));
 }
 

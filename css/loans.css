@@ -33,15 +33,10 @@
 .ln-sched > summary { cursor: pointer; list-style: none; }
 .ln-sched > summary::-webkit-details-marker { display: none; }
 
-/* עמודות מחולקות (ui/stackBars.js) */
-.stack { display: flex; direction: ltr; }
-.stack-plot { flex: 1; min-width: 0; }
-.stack svg { display: block; }
-.stack text { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
-.stack line { stroke: var(--grid); }
-.stack line.zero { stroke: var(--line-strong); }
-.stack .hit { fill: transparent; }
-.stack .slot:hover .hit { fill: var(--sunken); }
+/* קרן מול ריבית: בלי עמודת הממוצע, ו-10 שנים ויותר נכנסות בלי גלילה */
+.ln-years .sb { grid-template-columns: 46px minmax(0, 1fr); --sb-h: 200px; }
+.ln-years .sb-col { flex-basis: 34px; }
+.ln-years .sb-total { font-size: 10px; padding: 0 1px; }
 
 @media (max-width: 900px) {
   .ln-two { grid-template-columns: 1fr; }
