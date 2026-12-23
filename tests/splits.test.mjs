@@ -84,6 +84,20 @@ section('פיצולים שלא רשומים בתנועות');
   const same = applyMarketSplits(Classifier.enrichAll([B({ Date: '2026-10-06', Symbol: 'ETHA', Qty: 10, ExecutionRate: 60, TotalFX: -600 }), B({ Date: '2026-03-02', Symbol: 'ETHA', Qty: 30, ExecutionRate: 15, TotalFX: -450 })]), mE);
   near(PortfolioEngine.computePositions(same.rows)[0].qty, 20, '30÷3 + 10 שנקנו ביום האיחוד');
 
+  /* הברוקר של A רשם את הפיצול באיחור, ו-B לא רשם בכלל. 10 מניות ב-$800 בכל תיק, 8:1 */
+  [['2026-11-19'], ['2026-11-20'], ['2026-11-23'], ['2026-12-01']].forEach(([rec]) => {
+    const R = Classifier.enrichAll([
+      B({ Date: '2026-11-12', Symbol: 'SNDK', Qty: 10, ExecutionRate: 800, TotalFX: -8000, Portfolio: 'A' }),
+      B({ Date: '2026-11-12', Symbol: 'SNDK', Qty: 10, ExecutionRate: 800, TotalFX: -8000, Portfolio: 'B' }),
+      T({ Date: rec, Type: 'הטבה', Symbol: 'SNDK', Qty: 70, Portfolio: 'A' }),
+    ]);
+    const ms = [{ symbol: 'SNDK', date: '2026-11-19', ratio: 8 }];
+    const hr = { SNDK: ['12', '13', '16', '17', '18'].map(d => ({ date: `2026-11-${d}`, close: 800 })).concat(['11-19', '11-20', '11-23', '11-24', '12-01', '12-02'].map(d => ({ date: `2026-${d}`, close: 100 }))) };
+    const x = applyMarketSplits(R, ms), hh = adjustHistory(hr, x.rows, ms).history, days = dailyPnl(x.rows, hh).days;
+    ok(days.every(d => Math.abs(d.mv - 16000) < 1e-6), `רישום ב-${rec}: השווי $16,000 בכל יום, לפני ואחרי`);
+    ok(PortfolioEngine.computeEquityCurve(x.rows, hh, 3.3, 'day').filter(p => p.marketValue > 0).every(p => Math.abs(p.marketValue - 16000) < 1e-6), `רישום ב-${rec}: גם גרף השווי`);
+  });
+
   /* ג. תיק אחד רשם, תיק אחר מכר לפני: לא מסבים (המנוע כבר מכפיל לפי הנייר) */
   const mix = [...rows, ...Classifier.enrichAll([B({ Date: '2026-06-10', Symbol: 'ETHA', Qty: 9, ExecutionRate: 20, TotalFX: -180, Portfolio: 'Z' }), S({ Date: '2026-06-12', Symbol: 'ETHA', Qty: -9, ExecutionRate: 21, TotalFX: 189, Portfolio: 'Z' })])];
   eq(applyMarketSplits(mix, mE).rows.find(r => r.Portfolio === 'Z').Qty, 9, 'נשאר כמו שהוא');

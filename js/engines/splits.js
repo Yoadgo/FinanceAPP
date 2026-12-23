@@ -85,9 +85,10 @@ export function applyMarketSplits(rows, market) {
     if (!(ratio > 0) || ratio === 1) return;
     const mine = out.filter(r => sym(r) === symbol && (r.category === 'STOCKS' || r.subCategory === 'SPLIT'));
     if (!mine.some(r => day(r.Date) < date)) return;
-    const recorded = new Set(mine.filter(r => r.subCategory === 'SPLIT' && near(day(r.Date), date)).map(r => (r.Portfolio || '').trim()));
+    const isRec = r => sym(r) === symbol && r.subCategory === 'SPLIT' && near(day(r.Date), date);
+    const recorded = new Set(mine.filter(isRec).map(r => (r.Portfolio || '').trim()));
     const held = {};
-    mine.filter(r => day(r.Date) < date).forEach(r => {
+    mine.filter(r => day(r.Date) < date && !isRec(r)).forEach(r => {
       const p = (r.Portfolio || '').trim(), q = num(r.Qty);
       held[p] = (held[p] || 0) + (r.subCategory === 'SPLIT' ? q : r.subCategory === 'BUY_STOCK' ? Math.abs(q) : -Math.abs(q));
     });
@@ -97,12 +98,14 @@ export function applyMarketSplits(rows, market) {
         ? { ...r, Qty: num(r.Qty) * ratio, ExecutionRate: num(r.ExecutionRate) / ratio } : r));
       return;
     }
-    /* בראש הרשימה: המנועים ממיינים לפי תאריך ואז לפי הסדר, והפיצול קודם לעסקאות של אותו יום */
+    /* כל הרישומים של אותו פיצול עוברים ליום הפיצול בשוק: ברוקר רושם גם ימים אחרי, ואז
+       אותו פיצול היה נספר כשני אירועים, והמחירים שסביב הרישום נראים "כבר מותאמים".
+       בראש הרשימה: המנועים ממיינים לפי תאריך ואז לפי הסדר, והפיצול קודם לעסקאות של אותו יום. */
     out = [...missing.map(p => {
       fills.push({ symbol, date, ratio, portfolio: p, before: held[p], after: held[p] * ratio });
       return { Date: date, Type: 'פיצול', Name: symbol, Symbol: symbol, Portfolio: p, Qty: held[p] * (ratio - 1), ExecutionRate: 0, Currency: '$',
         Commission: 0, Fees: 0, TotalFX: 0, TotalILS: 0, CashBalanceILS: 0, EstimatedTax: 0, category: 'CASH', subCategory: 'SPLIT', label: 'פיצול מניות', computed: true };
-    }), ...out];
+    }), ...out.filter(isRec).map(r => ({ ...r, Date: date })), ...out.filter(r => !isRec(r))];
   });
   return { rows: out, fills };
 }
