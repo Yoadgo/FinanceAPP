@@ -280,3 +280,17 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100
 .donut li { display: flex; align-items: center; gap: 7px; }
 .donut li .num { margin-inline-start: auto; }
 .donut li i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+
+/* ── ביצועים מול מדד (23.12.2026) ── */
+.gap-bars { display: grid; gap: 4px; margin-bottom: var(--s3); }
+.gap-row { display: grid; grid-template-columns: 110px minmax(0, 1fr) 84px; align-items: center; gap: var(--s3); min-height: 26px; font-size: 13px; }
+.gap-row > .num { text-align: left; }
+.gap-track { position: relative; height: 14px; background: linear-gradient(var(--line-strong), var(--line-strong)) center / 1px 100% no-repeat; }
+.gap-track i { position: absolute; top: 0; height: 100%; border-radius: 2px; }
+.gap-track i.up { background: var(--up); }
+.gap-track i.down { background: var(--down); }
+.gap-sep { height: 6px; }
+@media (max-width: 560px) { .gap-row { grid-template-columns: 82px minmax(0, 1fr) 70px; gap: var(--s2); } }
+.gap-row a.sym, .decomp a.sym { color: inherit; text-decoration: none; }
+.gap-row a.sym:hover, .decomp a.sym:hover { color: var(--accent); }
+@media (max-width: 560px) { .panel-h:has(> .tools) { flex-wrap: wrap; } }
