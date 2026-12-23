@@ -62,6 +62,8 @@ section('הוצאות — מנוע (סינתטי)');
     ok(!S.decisions(marked).singles.some(x => x.ids.includes('i')), 'חד-פעמי לא מופיע ב"לסיווג"');
     eq(marked.find(r => r.id === 'i').memo, 'אירוע', 'ההערה מגיעה לשורה');
   }
+  /* כל הצעה לפי מילה מובילה לקטגוריה שקיימת — אחרת אישור היה מחזיר כפילות */
+  S.KEYWORDS.forEach(([re, c, x]) => ok(S.CATS_FALLBACK[c] && (!x || S.CATS_FALLBACK[c].includes(x)), `הצעה "${re.slice(0, 18)}" → ${c}·${x || '—'} קיימת`));
   /* תת-קטגוריה: הרשימה = הסכום, גם כשזיכוי יורש את התת של ההוצאה */
   const sm2 = S.summarize(rows, { washPairs: w });
   sm2.bySub.forEach(x => eq(sum(S.rowsIn(rows, { washPairs: w, cat: x.cat, sub: x.sub })), x.sum, `rowsIn(sub) = bySub · ${x.cat}·${x.sub || '—'}`));
