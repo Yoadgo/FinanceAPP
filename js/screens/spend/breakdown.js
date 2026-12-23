@@ -13,7 +13,7 @@ import { ils, pct } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
 import * as store from '../../core/store.js';
 import * as S from '../../engines/spend.js';
-import { loadSpend, applyLocal } from './data.js';
+import { loadSpend, applyLocal, markOneOff } from './data.js';
 import { head, seg, catPicker, ensureCategory, catColor, monthName, monthShort, dm, bar } from './common.js';
 
 const ui = { basis: 'billing', month: 'all', openCat: null, sub: false };
@@ -61,6 +61,7 @@ function draw(el, ctx, data) {
   const strip = h('div', { class: 'strip' },
     kpi({ label: ui.month === 'all' ? 'צריכה בתקופה' : 'צריכה בחודש', value: ils(sm.spend, { digits: 0 }), trace: spendTrace, ctx: periodTxt }),
     kpi({ label: 'מזה עוד בלי קטגוריה', value: ils(sm.pending, { digits: 0 }), size: 'sm', cls: sm.pending > 1 ? 'attn' : '', ctx: sm.spend ? `${pct((sm.pending / sm.spend) * 100, { sign: false, digits: 0 })} מהצריכה` : null }),
+    sm.oneOff ? kpi({ label: 'מזה חד-פעמי', value: ils(sm.oneOff, { digits: 0 }), size: 'sm', ctx: `בלעדיהן: ${ils(sm.regular, { digits: 0 })}` }) : null,
     kpi({ label: 'העברות', value: ils(sm.transfer, { digits: 0 }), size: 'sm', ctx: 'כסף שזז, לא צריכה' }),
     kpi({ label: 'תשלומים פתוחים', value: ils(owed, { digits: 0 }), size: 'sm', ctx: `${inst.length} עסקאות שעוד משלמים` }),
     kpi({ label: 'זיכויים שלא שויכו', value: ils(-floatSum, { digits: 0 }), size: 'sm', cls: floating.length ? 'attn' : '', ctx: floating.length ? `${floating.length} שורות — למטה` : 'הכול משויך' }));
@@ -104,7 +105,7 @@ function catRows(c, data, opt, redraw) {
     table({
       columns: [
         { key: 'date', label: 'תאריך', render: r => num(dm(r.date), 'muted') },
-        { key: 'norm', label: 'סוחר', render: r => h('span', { class: 'sp-clip', title: r.merchant }, r.norm, r.tag ? chip(r.tag, 'accent') : null, r.status === 'auto' ? chip('אוטומטי', '') : null) },
+        { key: 'norm', label: 'סוחר', render: r => h('div', null, h('span', { class: 'sp-clip', title: r.merchant }, r.norm, r.tag ? chip(r.tag, 'accent') : null, r.oneOff ? chip(S.ONEOFF, 'attn') : null, r.status === 'auto' ? chip('אוטומטי', '') : null), r.memo ? h('div', { class: 'small muted sp-memo' }, r.memo) : null) },
         { key: 'card', label: 'כרטיס', render: r => num(r.card, 'muted') },
         { key: 'charge', label: 'חיוב', num: true, render: r => num(ils(r.charge), r.charge < 0 ? 'up' : '') },
         { key: 'fix', label: 'קטגוריה', render: r => fixCell(r, data, redraw) },
@@ -134,7 +135,32 @@ function fixCell(r, data, redraw) {
       redraw();
     } catch (e) { save.disabled = false; toast(`השמירה נכשלה: ${e.message || e}`); }
   });
-  return h('span', { class: 'sp-fix' }, picker.el, save);
+  return h('span', { class: 'sp-fix' }, picker.el, save, oneOffControl(r, data, redraw));
+}
+
+/* "חד-פעמי": כפתור שנפתח להערה. שורה מסומנת — עריכת ההערה או הסרה. */
+function oneOffControl(r, data, redraw) {
+  const wrap = h('span', { class: 'sp-fix' });
+  const write = async (note, msg) => {
+    try {
+      const before = await markOneOff(data, [{ id: r.id, note }]);
+      toast(msg, { onUndo: async () => { try { await markOneOff(data, before); redraw(); } catch (e) { toast(`הביטול נכשל: ${e.message || e}`); } } });
+      redraw();
+    } catch (e) { toast(`השמירה נכשלה: ${e.message || e}`); closed(); }
+  };
+  const closed = () => wrap.replaceChildren(h('button', { type: 'button', class: 'btn sm ghost', onclick: opened }, r.oneOff ? 'ערוך הערה' : 'חד-פעמי…'));
+  const opened = () => {
+    const inp = h('input', { class: 'btn sm sp-new', placeholder: 'הערה — על מה זה היה', value: r.memo, 'aria-label': 'הערה להוצאה חד-פעמית' });
+    const ok = h('button', { type: 'button', class: 'btn sm primary' }, r.oneOff ? 'שמור הערה' : 'סמן');
+    const go = () => { ok.disabled = true; write(inp.value.trim(), `${r.norm} — חד-פעמי`); };
+    ok.addEventListener('click', go);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !ok.disabled) go(); });
+    wrap.replaceChildren(...[inp, ok, r.oneOff ? h('button', { type: 'button', class: 'btn sm', onclick: () => write(null, `${r.norm} — הסימון הוסר`) }, 'הסר סימון') : null,
+      h('button', { type: 'button', class: 'btn sm ghost', title: 'ביטול', onclick: closed }, '✕')].filter(Boolean));
+    inp.focus();
+  };
+  closed();
+  return wrap;
 }
 
 /* ── חודש אחרי חודש: עמודות SVG ── */
