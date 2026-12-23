@@ -47,6 +47,9 @@ export const CLOSES_URL = year => `https://raw.githubusercontent.com/yoadgo/fina
 /* ההיסטוריה המלאה של נייר שנוסף לגיליון אחרי הצילום: name = 'index' או סימול */
 export const SYMBOL_HISTORY_URL = name => `https://raw.githubusercontent.com/yoadgo/financeapp/main/data/history/${name}.json`;
 
+/* פיצולים ואיחודים בשוק. הסקריפט הלילי מזהה ומוסיף לבד. העותק באתר הוא גיבוי. */
+export const SPLITS_URLS = ['https://raw.githubusercontent.com/yoadgo/financeapp/main/data/splits.json', 'data/splits.json'];
+
 /* מדד ברירת המחדל לאלפא — הוחלט 29.9.2026. */
 export const BENCHMARK = 'IVV';
 

@@ -8,9 +8,9 @@ import { toEngineRow } from '../../engines/model.js';
 import { Classifier } from '../../engines/classifier.js';
 import { PortfolioEngine } from '../../engines/fifo.js';
 import { historyFromDocs } from '../../engines/series.js';
-import { adjustHistory } from '../../engines/splits.js';
+import { adjustHistory, applyMarketSplits } from '../../engines/splits.js';
 import { makeFxSeries, seriesFromYearDocs } from '../../engines/fx.js';
-import { refreshHistory, fillFxGaps, fillPriceGaps } from '../../core/market.js';
+import { refreshHistory, fillFxGaps, fillPriceGaps, marketSplits } from '../../core/market.js';
 import { BENCHMARK } from '../../config.js';
 
 let cache = null, marketCache = null;
@@ -22,12 +22,14 @@ export function loadInvest({ force = false } = {}) {
   return pending;
 }
 async function readInvest() {
-  const docs = await store.list('transactions');
-  const rows = Classifier.enrichAll(docs.map(toEngineRow));
+  const [docs, splits] = await Promise.all([store.list('transactions'), marketSplits()]);
+  /* rawRows — כפי שהברוקר רשם, לתצוגת התנועות. rows — אחרי התאמה לפיצולים, לכל חישוב. */
+  const rawRows = Classifier.enrichAll(docs.map(toEngineRow));
+  const { rows, fills: splitFills } = applyMarketSplits(rawRows, splits);
   const positions = PortfolioEngine.computePositions(rows);
   const portfolios = [...new Set(rows.map(r => r.Portfolio).filter(Boolean))].sort();
-  const lastDate = rows.reduce((m, r) => (r.Date > m ? r.Date : m), '');
-  cache = { docs, rows, positions, portfolios, lastDate };
+  const lastDate = rawRows.reduce((m, r) => (r.Date > m ? r.Date : m), '');
+  cache = { docs, rows, rawRows, splits, splitFills, positions, portfolios, lastDate };
   return cache;
 }
 
@@ -75,8 +77,8 @@ export async function loadMarket({ force = false } = {}) {
   }
   /* פיצול/איחוד שקרה אחרי צילום ההיסטוריה — הסגירות שלפניו גולמיות. מתאימים
      כאן, במקום אחד, לכל המסכים (engines/splits.js, מלכודת 22). */
-  const { rows } = await loadInvest();
-  const { history, applied: splitsApplied } = adjustHistory(historyFromDocs(docs.filter(d => /^px_/.test(d.id))), rows);
+  const { rows, splits } = await loadInvest();
+  const { history, applied: splitsApplied } = adjustHistory(historyFromDocs(docs.filter(d => /^px_/.test(d.id))), rows, splits);
   const fx = makeFxSeries(seriesFromYearDocs(docs.filter(d => /^fx_\d{4}$/.test(d.id))));
   const latest = docs.find(d => d.id === 'latest') || null;
   marketCache = { history, fx, latest, splitsApplied };

@@ -1,6 +1,8 @@
 /* התאמת היסטוריית מחירים לפיצול/איחוד שקרה אחרי צילום ההיסטוריה (19.12.2026, ETHA). */
 import { section, ok, eq } from './lib.mjs';
-import { splitEvents, adjustHistory } from '../js/engines/splits.js';
+import { splitEvents, adjustHistory, applyMarketSplits, detectSplits } from '../js/engines/splits.js';
+import { PortfolioEngine } from '../js/engines/fifo.js';
+import { dailyPnl } from '../js/engines/periods.js';
 import { Classifier } from '../js/engines/classifier.js';
 
 const T = o => ({ Portfolio: 'Y', Currency: '$', Commission: 0, Fees: 0, TotalFX: 0, TotalILS: 0, CashBalanceILS: 0, EstimatedTax: 0, ExecutionRate: 0, Qty: 0, Name: '', ...o });
@@ -41,4 +43,66 @@ section('פיצולים: התאמת היסטוריה');
   // היסטוריה שכבר מותאמת לאיחוד — לא נוגעים
   const r3 = adjustHistory({ ETHA: [{ date: '2026-10-05', close: 61 }, { date: '2026-10-06', close: 59 }] }, rows);
   eq(r3.applied.length, 0, 'היסטוריה שכבר מותאמת לאיחוד — לא נוגעים');
+}
+
+section('פיצולים שלא רשומים בתנועות');
+{
+  const B = (o) => T({ Type: 'קניה חול מטח', ...o }), S = (o) => T({ Type: 'מכירה חול מטח', ...o });
+  const near = (a, b, m) => ok(Math.abs(a - b) < 1e-6, `${m} — קיבלתי ${a}, ציפיתי ${b}`);
+  const last = (R, h) => { const x = dailyPnl(R, h).days; return Object.fromEntries(x.map(d => [d.date, d])); };
+
+  /* א. נקנה ונמכר לפני הפיצול. בפועל: 6 × $200 = $1,200, נמכר ב-$250 → רווח $300 */
+  const nv = Classifier.enrichAll([
+    B({ Date: '2022-04-19', Symbol: 'NVDA', Qty: 6, ExecutionRate: 200, TotalFX: -1200 }),
+    S({ Date: '2022-04-22', Symbol: 'NVDA', Qty: -6, ExecutionRate: 250, TotalFX: 1500 }),
+    B({ Date: '2025-01-06', Symbol: 'NVDA', Qty: 3, ExecutionRate: 140, TotalFX: -420 }),
+  ]);
+  const hNv = { NVDA: [{ date: '2022-04-19', close: 20 }, { date: '2022-04-20', close: 22 }, { date: '2022-04-21', close: 24 }, { date: '2022-04-22', close: 25 }, { date: '2025-01-06', close: 140 }] };
+  const mk = [{ symbol: 'NVDA', date: '2024-06-10', ratio: 10 }];
+  near(last(nv, hNv)['2022-04-20'].mv, 132, 'הבאג: בלי הסבה השווי נמוך פי 10');
+  const a = applyMarketSplits(nv, mk);
+  near(last(a.rows, hNv)['2022-04-20'].mv, 1320, 'אחרי הסבה: 6 מניות × $220');
+  near(last(a.rows, hNv)['2022-04-20'].pnlUsd, 120, 'רווח יומי: 6 × ($220 − $200)');
+  near(PortfolioEngine.computeClosedTrades(a.rows)[0].pnl, 300, 'הרווח הממומש לא השתנה');
+  near(PortfolioEngine.computePositions(a.rows)[0].qty, 3, 'קנייה אחרי הפיצול לא מוסבת');
+  eq(nv[0].Qty, 6, 'שורות המקור לא השתנו');
+  eq(a.fills.length, 0, 'אין השלמת כמות');
+
+  /* ב. מוחזק ביום האיחוד, והקובץ עוד לא נקלט: 105 → 35 */
+  const mE = [{ symbol: 'ETHA', date: '2026-10-06', ratio: 1 / 3 }];
+  const withP = [...rows, ...Classifier.enrichAll([B({ Date: '2026-03-02', Symbol: 'ETHA', Qty: 105, ExecutionRate: 15, TotalFX: -1575, Portfolio: 'P' })])];
+  const b = applyMarketSplits(withP, mE), pos = PortfolioEngine.computePositions(b.rows);
+  const q = p => pos.find(x => x.symbol === 'ETHA' && x.portfolio === p);
+  near(q('P').qty, 35, 'תיק שלא רשם: 105 ÷ 3');
+  near(q('P').totalCost, 1575, 'העלות לא השתנתה');
+  near(q('D').qty, 100 - 66.67, 'תיק שרשם — לפי הברוקר, לא פעמיים');
+  eq(b.fills.map(x => x.portfolio).join(), 'P', 'רק P הושלם');
+  eq(splitEvents(b.rows).ETHA.length, 1, 'עדיין אירוע אחד');
+  const real = applyMarketSplits([...withP, ...Classifier.enrichAll([T({ Date: '2026-10-08', Type: 'הפחתת הון', Symbol: 'ETHA', Qty: -70, Portfolio: 'P' })])], mE);
+  eq(real.fills.length, 0, 'הקובץ האמיתי נקלט (גם באיחור) → אין השלמה');
+  /* קנייה באותו יום שבו הפיצול הושלם: כבר במחיר החדש, לא מוכפלת */
+  const same = applyMarketSplits(Classifier.enrichAll([B({ Date: '2026-10-06', Symbol: 'ETHA', Qty: 10, ExecutionRate: 60, TotalFX: -600 }), B({ Date: '2026-03-02', Symbol: 'ETHA', Qty: 30, ExecutionRate: 15, TotalFX: -450 })]), mE);
+  near(PortfolioEngine.computePositions(same.rows)[0].qty, 20, '30÷3 + 10 שנקנו ביום האיחוד');
+
+  /* ג. תיק אחד רשם, תיק אחר מכר לפני: לא מסבים (המנוע כבר מכפיל לפי הנייר) */
+  const mix = [...rows, ...Classifier.enrichAll([B({ Date: '2026-06-10', Symbol: 'ETHA', Qty: 9, ExecutionRate: 20, TotalFX: -180, Portfolio: 'Z' }), S({ Date: '2026-06-12', Symbol: 'ETHA', Qty: -9, ExecutionRate: 21, TotalFX: 189, Portfolio: 'Z' })])];
+  eq(applyMarketSplits(mix, mE).rows.find(r => r.Portfolio === 'Z').Qty, 9, 'נשאר כמו שהוא');
+
+  /* ד. SNDK: מחירים גולמיים בלי אירוע בתנועות → הגרף רציף */
+  const h = adjustHistory({ SNDK: [{ date: '2026-11-17', close: 797.28 }, { date: '2026-11-18', close: 776.24 }, { date: '2026-11-19', close: 94.4 }] }, [], [{ symbol: 'SNDK', date: '2026-11-19', ratio: 8 }]);
+  near(h.history.SNDK[1].close, 97.03, 'SNDK 18.11: $776.24 ÷ 8');
+  eq(adjustHistory(h.history, [], [{ symbol: 'SNDK', date: '2026-11-19', ratio: 8 }]).applied.length, 0, 'לא מותאם פעמיים');
+}
+
+section('זיהוי פיצול מהמחירים');
+{
+  const J = x => JSON.stringify(x);
+  const raw = { '2026-11-16': 809.12, '2026-11-17': 797.28, '2026-11-18': 776.24, '2026-11-19': 94.4, '2026-11-20': 79.24 };
+  const sheet = [['2026-11-16', 101.14], ['2026-11-17', 99.66], ['2026-11-18', 97.03], ['2026-11-19', 94.4], ['2026-11-20', 79.24]];
+  eq(J(detectSplits(raw, sheet).splits), J([{ date: '2026-11-19', ratio: 8 }]), 'SNDK 8:1');
+  eq(J(detectSplits(raw, sheet.slice(0, 4)).splits), J([{ date: '2026-11-19', ratio: 8 }]), 'כבר בלילה של הפיצול');
+  eq(detectSplits(raw, sheet.map(([d, v]) => [d, raw[d]])).splits.length, 0, 'צניחה אמיתית בלי התאמה בגיליון אינה פיצול');
+  eq(J(detectSplits({ a: 20, b: 20.4, c: 60.89, d: 58 }, [['a', 60], ['b', 61.2], ['c', 60.89], ['d', 58]]).splits), J([{ date: 'c', ratio: 1 / 3 }]), 'איחוד 1:3');
+  eq(detectSplits({ a: 10, b: 10, c: 80, d: 10 }, [['a', 10], ['b', 10], ['c', 10], ['d', 10]]).splits.length, 0, 'סגירה בודדת משובשת אינה פיצול');
+  eq(detectSplits({ a: 10, b: 10, c: 10, d: 10 }, [['a', 7.3], ['b', 7.3], ['c', 10], ['d', 10]]).unclear.length, 1, 'יחס לא עגול מדווח ולא נרשם');
 }
