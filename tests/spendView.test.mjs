@@ -50,6 +50,13 @@ section('על מה הוצאנו — ניתוח');
   const picked = V.groups(list, months, V.SLICES.cat, '2026-04').find(g => g.key === 'מזון');
   ok(picked.sum === 600 && picked.avg === 225 && picked.rows.length === 1, 'חודש נבחר: סכום החודש, ממוצע של כל התקופה');
 
+  /* לפי קנייה: i1/i2 נקנו ב-20.2 וחויבו במרץ ובאפריל → פברואר ומרץ, לא שניהם בפברואר */
+  const buy = S.consumeRows(rows, { ...opt, basis: 'date' }), at = id => buy.find(x => x.r.id === id).month;
+  eq(`${at('i1')}|${at('i2')}|${at('a')}`, '2026-02|2026-03|2026-01', 'לפי קנייה: כל תשלום בחודש שלפני החיוב שלו');
+  eq(add(buy.map(x => x.v)), sm.spend, 'לפי קנייה — אותו סכום כולל');
+  const jan = S.rowOf({ id: 'j', date: '2025-11-02', billingKey: '2026-01', charge: 5, amount: 10, installment: 2, installments: 2 });
+  eq(S.months([jan], 'date').join(), '2025-12', 'חיוב בינואר → תשלום של דצמבר בשנה הקודמת');
+
   const cmp = (view, m) => V.compare(list, months, V.SLICES.cat, V.span(months, view, m));
   const sp = V.span(months, 'recent');
   eq(sp.now.join() + '|' + sp.before.join(), '2026-03,2026-04|2026-01,2026-02', 'שני החודשים האחרונים מול השניים שלפניהם');

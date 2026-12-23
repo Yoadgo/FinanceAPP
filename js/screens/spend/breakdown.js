@@ -24,7 +24,7 @@ import { head, seg, catColor, monthName, monthShort, dm, bar } from './common.js
 import { rowsTable } from './rowTools.js';
 
 /* open: undefined = הקבוצה הגדולה פתוחה, null = נסגרה בלחיצה */
-const ui = { basis: 'billing', range: 12, kind: 'regular', month: null, view: 'month', slice: 'cat', open: undefined, more: false, extra: false, moved: false };
+const ui = { basis: 'date', range: 12, kind: 'regular', month: null, view: 'month', slice: 'cat', open: undefined, more: false, extra: false, moved: false };
 const ils0 = v => ils(v, { digits: 0 });
 const short = v => (Math.abs(v) >= 1000 ? `₪${Math.round(v / 100) / 10}K` : `₪${Math.round(v)}`);
 const KIND = { regular: ['רגיל', 'var(--accent)'], trip: ['טיולים', '#8fb2f7'], oneoff: [S.ONEOFF, '#f2b45c'] };
@@ -64,7 +64,7 @@ function draw(el, data) {
   const ranges = [3, 6, 12].filter(n => n < every.length).map(n => [n, `${n} חודשים`]);
   const tools = h('div', { class: 'sp-tools' },
     ranges.length ? seg([...ranges, [0, 'הכול']], range, v => set({ range: v }), 'טווח') : null,
-    seg([['billing', 'לפי חיוב'], ['date', 'לפי עסקה']], ui.basis, v => set({ basis: v, month: null }), 'ציר זמן'));
+    seg([['date', 'לפי קנייה'], ['billing', 'לפי חיוב']], ui.basis, v => set({ basis: v, month: null }), 'ציר זמן'));
 
   mount(el,
     head('על מה הוצאנו', null, tools),
@@ -103,7 +103,7 @@ function monthsPanel({ list, months, set }) {
     h('div', { class: 'panel-b' }, stackBars({ items, order, color: k => KIND[k][1], format: short, selected: ui.month,
       line: items.length > 1 ? { value: Math.max(0, V.headline(list, months).regularAvg), label: 'חודש רגיל' } : null,
       onPick: k => set({ month: k, view: 'month' }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש' }),
-    ui.basis === 'date' ? h('p', { class: 'small muted' }, 'לפי עסקה, החודש הראשון והאחרון יכולים להיות חלקיים.') : null));
+    h('p', { class: 'small muted' }, ui.basis === 'date' ? 'כל חודש הוא החודש שבו קנינו. הכסף יורד מהחשבון בחודש שאחריו.' : 'כל חודש הוא החודש שבו הכסף ירד מהחשבון. רוב הקניות הן מהחודש שלפניו.')));
 }
 
 const spanName = ms => (ms.length === 1 ? monthName(ms[0]) : `${monthShort(ms[0])} עד ${monthShort(ms[ms.length - 1])}`);
