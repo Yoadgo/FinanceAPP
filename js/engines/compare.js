@@ -52,17 +52,6 @@ export function rangeReturn(closes, from, to) {
   return end / base - 1;
 }
 
-/* תשואת הנייר בכל תקופה של "רווח לפי תקופה" — לצד התשואה שלך.
-   periods: [{ from, to }] (מ-aggregate). מחזיר [{ time: from, value: % }]. */
-export function periodReturns(closes, periods) {
-  const out = [];
-  (periods || []).forEach(p => {
-    const r = rangeReturn(closes, p.from, p.to);
-    if (r !== null) out.push({ time: p.from, value: r * 100 });
-  });
-  return out;
-}
-
 /* הפקדות ומשיכות לפי יום (לחצים על הגרף). deposits מ-depositsUsd. */
 export function flowEvents(deposits, from = '0000', to = '9999', { min = 1 } = {}) {
   const by = new Map();

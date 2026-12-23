@@ -176,9 +176,8 @@ export async function tradeChart(el, { closes, markers = [], avgCost = null, hei
 }
 
 /* גרף עמודות לרווח לפי תקופה: ירוק מעל 0, אדום מתחת.
-   bars: [{ time: 'YYYY-MM-DD', value }]
-   lines: [{ color, data }] — נקודות השוואה (תשואת נייר באותה תקופה), על אותו ציר. */
-export async function barChart(el, { bars, format = v => v.toFixed(0), height = 260, lines = [] }) {
+   bars: [{ time: 'YYYY-MM-DD', value }] */
+export async function barChart(el, { bars, format = v => v.toFixed(0), height = 260 }) {
   const L = await loadCharts();
   el.style.height = `${height}px`;
   const grid = token('--grid'), muted = token('--muted'), fg = token('--fg-2');
@@ -195,11 +194,6 @@ export async function barChart(el, { bars, format = v => v.toFixed(0), height = 
   const up = token('--up'), down = token('--down');
   const ser = chart.addSeries(L.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'custom', formatter: format }, base: 0 });
   ser.setData(bars.map(b => ({ time: b.time, value: b.value, color: b.value >= 0 ? up : down })));
-  lines.forEach(o => {
-    const c = o.color.startsWith('--') ? token(o.color) : o.color;
-    chart.addSeries(L.LineSeries, { color: c, lineWidth: 1, lineStyle: 1, lineVisible: true, pointMarkersVisible: true, pointMarkersRadius: 3.5,
-      priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'custom', formatter: format } }).setData(o.data);
-  });
   chart.timeScale().fitContent();
   return chart;
 }

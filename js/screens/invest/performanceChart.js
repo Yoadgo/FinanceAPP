@@ -13,20 +13,12 @@ import { comparePicker } from '../../ui/comparePicker.js';
 import { pct } from '../../core/format.js';
 import { pnlDrawdown } from '../../engines/drawdown.js';
 import { compareSymbols } from '../../engines/compare.js';
-import { returnLines } from '../../engines/performanceView.js';
+import { returnLines, rangeStart } from '../../engines/performanceView.js';
 import { BENCHMARK } from '../../config.js';
 
 const VIEWS = [['ret', 'תשואה'], ['dd', 'ירידה מהשיא']];
 const RANGES = [['3M', '3 חודשים'], ['YTD', 'השנה'], ['ALL', 'הכול']];
 let view = 'ret', range = 'YTD';                      // נשמר כשמחליפים תיק
-
-function startOf(r, last) {
-  if (r === 'ALL') return '0000';
-  if (r === 'YTD') return `${last.slice(0, 4)}-01-01`;
-  const d = new Date(`${last}T00:00:00Z`);
-  d.setUTCMonth(d.getUTCMonth() - 3);
-  return d.toISOString().slice(0, 10);
-}
 
 /* S = investSeries(...) · deposits = depositsUsd(...) · error = למה לא חושב */
 export function performanceChart({ S, deposits, history, error }) {
@@ -53,7 +45,7 @@ export function performanceChart({ S, deposits, history, error }) {
   async function draw() {
     const mine = ++seq, cmp = picker.selected();
     const syms = [BENCHMARK, ...cmp.map(c => c.sym)];
-    const L = returnLines(points, Object.fromEntries(syms.map(s => [s, history[s] || []])), startOf(range, last), last);
+    const L = returnLines(points, Object.fromEntries(syms.map(s => [s, history[s] || []])), rangeStart(range, last), last);
     if (chart) { chart.remove(); chart = null; }
     if (!L.portfolio) { mount(box, emptyState({ title: 'אין נתונים בטווח הזה' })); return; }
     box.replaceChildren();

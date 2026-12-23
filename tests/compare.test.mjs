@@ -8,7 +8,7 @@ import { investSeries, depositsUsd, benchmarkSeries } from '../js/engines/series
 import { dailyPnl } from '../js/engines/periods.js';
 import { analyzeTransactions, analyzeFx } from '../js/engines/migration.js';
 import { toEngineRow } from '../js/engines/model.js';
-import { rebasePct, rangeReturn, periodReturns, flowEvents, decompose, compareSymbols, closeBefore, MAX_COMPARE } from '../js/engines/compare.js';
+import { rebasePct, rangeReturn, flowEvents, decompose, compareSymbols, closeBefore, MAX_COMPARE } from '../js/engines/compare.js';
 
 const near = (a, b, msg, tol = 1e-6) => ok(a !== null && Math.abs(a - b) <= tol, `${msg} — קיבלתי ${a}, ציפיתי ${b}`);
 const R = o => ({ Portfolio: 'Y', Currency: '$', Commission: 0, Fees: 0, TotalFX: 0, TotalILS: 0, EstimatedTax: 0, ExecutionRate: 0, Qty: 0, Name: '', Symbol: '', CashBalanceILS: 0, ...o });
@@ -45,9 +45,6 @@ section('השוואה: אחוזים מתחילת הטווח');
   eq(rebasePct(c, '2027-01-01').length, 0, 'טווח בלי נתונים — ריק, לא קריסה');
   near(rangeReturn(c, '2026-09-03', '2026-09-04'), 99 / 110 - 1, 'תשואת טווח: 110 → 99');
   eq(rangeReturn(c, '2027-01-01', '2027-02-01'), null, 'אין נתונים — null, לא 0');
-  const pr = periodReturns(c, [{ from: '2026-09-01', to: '2026-09-02' }, { from: '2026-09-03', to: '2026-09-04' }]);
-  near(pr[0].value, 10, 'תקופה ראשונה: הבסיס הוא הסגירה הראשונה (אין לפניה)');
-  near(pr[1].value, -10, 'תקופה שנייה: 110 → 99');
   const syms = compareSymbols({ IVV: Array(250).fill({}), TSLA: Array(250).fill({}), NEW: [{}], USDILS: Array(300).fill({}) }, { exclude: ['ivv'] });
   eq(syms.join(','), 'TSLA', 'רשימת ההשוואה: רק ניירות עם היסטוריה, בלי השער ובלי מה שכבר בגרף');
   eq(MAX_COMPARE, 3, 'עד 3 ניירות לגרף (יועד, 2.10.2026)');

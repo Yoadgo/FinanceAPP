@@ -9,6 +9,15 @@
    ================================================================ */
 import { closeAt } from './series.js';
 
+/* תחילת הטווח שבוחרים במסך: '3M' · 'YTD' · 'ALL'. last = היום האחרון בנתונים. */
+export function rangeStart(range, last) {
+  if (range === 'ALL') return '0000';
+  if (range === 'YTD') return `${last.slice(0, 4)}-01-01`;
+  const d = new Date(`${last}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - 3);
+  return d.toISOString().slice(0, 10);
+}
+
 /* points = pnlDrawdown(...) · closes = [{date, close}] · טווח [from, to].
    הבסיס = היום שלפני הטווח (או היום הראשון), לשני הצדדים. */
 export function returnLines(points, closesBySym, from = '0000', to = '9999') {
