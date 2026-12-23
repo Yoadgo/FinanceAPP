@@ -1,7 +1,10 @@
 [
-  {"symbol": "GOOGL", "date": "2022-07-18", "ratio": 20, "src": "ידני"},
-  {"symbol": "TSLA", "date": "2022-08-25", "ratio": 3, "src": "ידני"},
-  {"symbol": "NVDA", "date": "2024-06-10", "ratio": 10, "src": "ידני"},
-  {"symbol": "NFLX", "date": "2025-11-17", "ratio": 10, "src": "ידני"},
-  {"symbol": "TQQQ", "date": "2025-11-20", "ratio": 2, "src": "ידני"}
+  {"symbol":"GOOGL","date":"2022-07-18","ratio":20,"src":"ידני"},
+  {"symbol":"TSLA","date":"2022-08-25","ratio":3,"src":"ידני"},
+  {"symbol":"NVDA","date":"2024-06-10","ratio":10,"src":"ידני"},
+  {"symbol":"NFLX","date":"2025-11-17","ratio":10,"src":"ידני"},
+  {"symbol":"TQQQ","date":"2025-11-20","ratio":2,"src":"ידני"},
+  {"symbol":"ETHA","date":"2026-10-06","ratio":0.3333333333333333,"src":"זוהה"},
+  {"symbol":"SNDK","date":"2026-11-19","ratio":8,"src":"זוהה"},
+  {"symbol":"INVZ","date":"2026-11-27","ratio":0.05,"src":"זוהה"}
 ]
