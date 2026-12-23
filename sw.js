@@ -11,8 +11,11 @@
    בלי רשימת קבצים לתחזק ובלי שלב בנייה.
 
    מה הוא לא עושה: לא נוגע ב-Firebase, בגוגל או ב-CDN (מקור אחר),
-   לא שומר שום דבר לעבודה בלי רשת (זה שלב 7 — PWA), ולא נוגע בניווט
-   עצמו (index.html) — את זה הדפדפן כבר מאמת לבד.
+   ולא שומר שום דבר לעבודה בלי רשת (זה שלב 7 — PWA).
+
+   גם index.html עובר כאן (24.12.2026). קודם הנחנו שהדפדפן מאמת אותו
+   לבד, וזה לא נכון: קישור או לשונית חדשה קיבלו עותק שמור, ואז רץ קוד
+   חדש בתוך דף ישן שלא מכיר את קובץ ה-CSS של המסך החדש.
    ביטול: למחוק את הקובץ ואת שורת הרישום ב-js/app.js — וב-sw.js ריק
    שנשאר בדפדפנים: self.registration.unregister().
    ================================================================ */
@@ -20,7 +23,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const r = e.request;
-  if (r.method !== 'GET' || r.mode === 'navigate') return;
+  if (r.method !== 'GET') return;
   if (new URL(r.url).origin !== self.location.origin) return;
   e.respondWith(fetch(r, { cache: 'no-cache' }).then(res => {
     /* גם התשובה עצמה מסומנת no-cache: אחרת הזיכרון הפנימי של הדפדפן
