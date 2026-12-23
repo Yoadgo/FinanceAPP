@@ -1,10 +1,11 @@
 /* ================================================================
-   BREAKDOWN — "על מה הוצאנו". נפתח על כל התקופה; חודש הוא בחירה
-   בתוכה (לחיצה על עמודה), לא נקודת המוצא (יועד, 24.12.2026).
+   BREAKDOWN — "על מה הוצאנו". העיצוב שיועד בחר (24.12.2026): צבע רק
+   בנגיעות. (1) חודש רגיל; (2) חודשים, מחולקים לרגיל / טיולים / חד-פעמי;
+   (3) טבלה אחת להשוואה: חודש מול הממוצע, 3 חודשים מול 3, או כל
+   התקופה; (4) הקטגוריה שנבחרה, בחלק משלה.
 
-   כל המספרים מאותה רשימה (S.consumeRows → engines/spendView.js), ולכן
-   קטגוריה שנפתחת מראה בדיוק את השורות שמסתכמות אליה. הסינון "רגיל /
-   טיולים וחד-פעמי" חל על כל המסך, חוץ משלושת המספרים למעלה.
+   כל המספרים מאותה רשימה (S.consumeRows → engines/spendView.js). הטבלה
+   נפתחת על ההוצאות הרגילות, כדי שטיול לא יסתיר את השוטף.
 
    לא נספרים: העברות, הון, זוג עסקה וביטול. סילוק כרטיס — הפירוט הוא
    ההוצאה. מוצגים בתחתית, בלחיצה.
@@ -22,12 +23,13 @@ import { loadSpend, applyLocal } from './data.js';
 import { head, seg, catColor, monthName, monthShort, dm, bar } from './common.js';
 import { rowsTable } from './rowTools.js';
 
-const ui = { basis: 'billing', range: 12, kind: 'all', month: null, slice: 'cat', open: null, more: false, extra: false, stack: 'cat' };
+/* open: undefined = הקבוצה הגדולה פתוחה, null = נסגרה בלחיצה */
+const ui = { basis: 'billing', range: 12, kind: 'regular', month: null, view: 'month', slice: 'cat', open: undefined, more: false, extra: false };
 const ils0 = v => ils(v, { digits: 0 });
 const short = v => (Math.abs(v) >= 1000 ? `₪${Math.round(v / 100) / 10}K` : `₪${Math.round(v)}`);
-const KIND = { regular: ['רגיל', 'var(--accent)'], trip: ['טיולים', '#0ea5e9'], oneoff: [S.ONEOFF, '#f97316'] };
+const KIND = { regular: ['רגיל', 'var(--accent)'], trip: ['טיולים', '#8fb2f7'], oneoff: [S.ONEOFF, '#f2b45c'] };
 const SLICE = [['cat', 'קטגוריה'], ['merchant', 'בית עסק'], ['trip', 'טיול'], ['card', 'כרטיס']];
-const TOP = 12;
+const TOP = 10;
 
 export async function render(el, ctx) {
   mount(el, head('על מה הוצאנו', ctx.world.question), loading('kpis'), loading('card'));
@@ -50,139 +52,121 @@ function draw(el, data) {
   const every = S.months(data.rows, ui.basis);
   const range = ui.range < every.length ? ui.range : 0;
   const months = V.lastMonths(every, range);
-  if (!months.includes(ui.month)) ui.month = null;
-  const inRange = S.consumeRows(data.rows, { basis: ui.basis, washPairs: wash }).filter(x => months.includes(x.month));
-  const list = inRange.filter(V.KINDS[ui.kind]);
-  const keyOf = V.SLICES[ui.slice];
-  const groups = V.groups(list, months, keyOf, ui.month);
-  const cats = V.groups(list, months, V.SLICES.cat);
+  if (!months.includes(ui.month)) ui.month = months[months.length - 1];
+  if (ui.view === 'recent' && months.length < 4) ui.view = 'month';
+  const all = S.consumeRows(data.rows, { basis: ui.basis, washPairs: wash }).filter(x => months.includes(x.month));
+  /* לפי טיול אין משמעות ל"רגיל": כל ההוצאות שם הן טיולים */
+  const list = ui.slice === 'trip' ? all : all.filter(V.KINDS[ui.kind]);
+  const span = V.span(months, ui.view, ui.month);
+  const items = V.compare(list, months, V.SLICES[ui.slice], span);
+  const open = ui.open === undefined ? items[0] : items.find(g => g.key === ui.open);
 
   const ranges = [3, 6, 12].filter(n => n < every.length).map(n => [n, `${n} חודשים`]);
   const tools = h('div', { class: 'sp-tools' },
     ranges.length ? seg([...ranges, [0, 'הכול']], range, v => set({ range: v }), 'טווח') : null,
     seg([['billing', 'לפי חיוב'], ['date', 'לפי עסקה']], ui.basis, v => set({ basis: v, month: null }), 'ציר זמן'));
-  const filter = h('div', { class: 'sp-tools' },
-    seg([['all', 'כל ההוצאות'], ['regular', 'רגיל'], ['special', 'טיולים וחד-פעמי']], ui.kind, v => set({ kind: v }), 'מה נכלל'),
-    ui.month ? h('button', { type: 'button', class: 'btn sm', title: 'חזרה לכל התקופה', onclick: () => set({ month: null }) }, `${monthName(ui.month)} ✕`) : null);
 
   mount(el,
     head('על מה הוצאנו', null, tools),
-    strip(V.headline(inRange, months, ui.month), months, inRange),
-    filter,
-    monthsPanel({ list, months, cats, set }),
-    h('div', { class: 'grid main-side' },
-      groupsPanel({ groups, months, data, set, redraw }),
-      growthPanel(V.growth(list, months, keyOf, ui.month))),
+    strip(V.headline(all, months, ui.month), months, all),
+    monthsPanel({ list: all, months, set }),
+    comparePanel({ items, months, span, open, set }),
+    open ? groupPanel({ g: open, months, span, data, redraw }) : null,
     extras({ data, wash, redraw }));
 }
 
-/* ── שלושה מספרים: חודש רגיל, הכול, וטיולים וחד-פעמי ── */
+/* ── שלושה מספרים: חודש רגיל, החודש שנבחר, וטיולים וחד-פעמי ── */
 function strip(hl, months, list) {
-  const m = hl.month, name = m ? monthName(ui.month) : `${months.length} חודשים`;
-  const sum = m ? m.total : hl.total;
-  const trace = { title: `סך ההוצאות · ${name}`, total: sum, totalText: ils(sum),
-    formula: 'סכום שורות האשראי, אחרי קיזוז החזרים. לא כולל העברות, הון, וזוגות של עסקה וביטול.',
-    parts: V.groups(list, months, V.SLICES.cat, ui.month).map(g => ({ label: g.key, valueText: ils(g.sum) })), partsSum: sum };
+  const name = monthName(ui.month), n = `${months.length} חודשים`;
+  const by = (kind, key, m) => V.groups(list.filter(V.KINDS[kind]), months, key, m).map(g => ({ label: g.key, valueText: ils(g.sum) }));
+  const trace = (title, total, parts) => ({ title, total, totalText: ils(total), parts, partsSum: total,
+    formula: 'סכום שורות האשראי, אחרי קיזוז החזרים. לא כולל העברות, הון, וזוגות של עסקה וביטול.' });
   return h('div', { class: 'strip lead' },
-    kpi({ label: m ? `${name}, רגיל` : 'חודש רגיל בממוצע', value: ils0(m ? m.regular : hl.regularAvg), ctx: m ? `חודש רגיל בממוצע: ${ils0(hl.regularAvg)}` : 'בלי טיולים וחד-פעמי' }),
-    kpi({ label: 'סך הכול', value: ils0(sum), size: 'sm', trace, ctx: m ? `ממוצע לחודש: ${ils0(hl.avg)}` : `${name}, ${ils0(hl.avg)} לחודש` }),
-    kpi({ label: 'טיולים וחד-פעמי', value: ils0(m ? m.special : hl.special), size: 'sm', ctx: name }));
+    kpi({ label: 'חודש רגיל בממוצע', value: ils0(hl.regularAvg), ctx: 'בלי טיולים וחד-פעמי' }),
+    kpi({ label: `${name}, רגיל`, value: ils0(hl.month.regular), size: 'sm', ctx: `סך הכול ${ils0(hl.month.total)}`, trace: trace(`${name}, רגיל`, hl.month.regular, by('regular', V.SLICES.cat, ui.month)) }),
+    kpi({ label: `טיולים וחד-פעמי, ${n}`, value: ils0(hl.special), size: 'sm', ctx: `מתוך ${ils0(hl.total)}`, trace: trace(`טיולים וחד-פעמי, ${n}`, hl.special, by('special', x => (x.kind === 'trip' ? x.tag : S.ONEOFF))) }));
 }
 
-/* ── הוצאות לפי חודש, בצבעי הקטגוריות. קטגוריה פתוחה נשארת צבועה. ── */
-function monthsPanel({ list, months, cats, set }) {
-  const byCat = ui.stack === 'cat';
-  const order = byCat ? cats.map(g => g.key) : Object.keys(KIND);
-  const color = k => (byCat ? catColor(k) : KIND[k][1]);
-  const name = k => (byCat ? k : KIND[k][0]);
-  const items = V.monthly(list, months, byCat ? V.SLICES.cat : x => x.kind).map(x => ({ ...x, key: x.month, name: monthName(x.month), label: monthShort(x.month) }));
-  const whole = V.monthly(list.map(x => ({ ...x, month: 'all' })), ['all'], byCat ? V.SLICES.cat : x => x.kind)[0];
+/* ── הוצאות לפי חודש: רגיל, טיולים וחד-פעמי. לחיצה בוחרת חודש. ── */
+function monthsPanel({ list, months, set }) {
+  const order = Object.keys(KIND);
+  const items = V.monthly(list, months, x => x.kind).map(x => ({ ...x, key: x.month, name: monthName(x.month), label: monthShort(x.month) }));
   const read = h('div', { class: 'sb-read' });
   const show = key => {
-    const it = items.find(x => x.key === key) || { ...whole, name: 'כל התקופה' };
-    read.replaceChildren(h('b', null, it.name), ...order.filter(k => Math.abs(it.parts[k] || 0) >= 1)
-      .map(k => h('span', null, h('i', { style: { background: color(k) } }), name(k), ' ', num(ils0(it.parts[k])))));
+    const it = items.find(x => x.key === key);
+    read.replaceChildren(h('b', null, it.name), ...order.map(k => h('span', null, h('i', { style: { background: KIND[k][1] } }), KIND[k][0], ' ', num(ils0(it.parts[k] || 0)))));
   };
   show(ui.month);
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'הוצאות לפי חודש'), h('div', { class: 'tools' },
-      seg([['cat', 'לפי קטגוריה'], ['kind', 'לפי סוג']], ui.stack, v => set({ stack: v }), 'צבעי הגרף'))),
-    h('div', { class: 'panel-b' }, stackBars({ items, order, color, format: short, selected: ui.month,
-      focus: byCat && ui.slice === 'cat' && order.includes(ui.open) ? ui.open : null,
-      line: items.length > 1 ? { value: Math.max(0, whole.total / items.length), label: 'ממוצע' } : null,
-      onPick: k => set({ month: ui.month === k ? null : k }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש' }), read,
+    h('div', { class: 'panel-h' }, h('h2', null, 'הוצאות לפי חודש'), read),
+    h('div', { class: 'panel-b' }, stackBars({ items, order, color: k => KIND[k][1], format: short, selected: ui.month,
+      line: items.length > 1 ? { value: Math.max(0, V.headline(list, months).regularAvg), label: 'חודש רגיל' } : null,
+      onPick: k => set({ month: k, view: 'month' }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש' }),
     ui.basis === 'date' ? h('p', { class: 'small muted' }, 'לפי עסקה, החודש הראשון והאחרון יכולים להיות חלקיים.') : null));
 }
 
-/* ── החלוקה: עמודה צבועה, הסכום, והמהלך לאורך החודשים ── */
-function groupsPanel({ groups, months, data, set, redraw }) {
-  const shown = ui.more ? groups : groups.filter((g, i) => i < TOP || g.key === ui.open);
-  const max = Math.max(1, ...groups.map(g => Math.max(g.sum, ui.month ? g.avg : 0)));
-  const sum = groups.reduce((a, g) => a + g.sum, 0);
-  /* בית עסק נצבע לפי הקטגוריה הגדולה שלו; טיול וכרטיס חוצים קטגוריות */
-  const color = g => (ui.slice === 'cat' ? catColor(g.key) : ui.slice === 'merchant' ? catColor(V.groups(g.rows, months, V.SLICES.cat)[0].key) : 'var(--accent)');
-  const body = h('div', { class: 'sp-cats' });
-  shown.forEach(g => {
-    const open = ui.open === g.key;
-    const tint = color(g), track = bar(g.sum, max, tint);
-    if (ui.month) track.append(h('b', { style: { insetInlineStart: `${Math.max(0, (g.avg / max) * 100)}%` } }));
-    body.append(h('button', { type: 'button', class: `sp-cat wide${open ? ' open' : ''}`, 'aria-expanded': String(open), onclick: () => set({ open: open ? null : g.key }) },
-      h('span', { class: 'sp-cat-n', title: g.key }, h('i', { style: { background: tint } }), h('span', { class: 'sp-cut' }, g.key)),
-      track,
-      h('span', { class: 'sp-cat-p small muted' }, sum > 0 ? pct((g.sum / sum) * 100, { sign: false, digits: 0 }) : ''),
-      num(ils0(g.sum), 'sp-cat-v'),
-      spark(g.per, tint, months),
-      num(ils0(g.avg), 'sp-cat-a small muted')));
-    if (open) body.append(detail(g, months, data, redraw));
-  });
-  const pending = ui.slice === 'cat' && groups.find(g => g.key === S.PENDING);
+const spanName = ms => (ms.length === 1 ? monthName(ms[0]) : `${monthShort(ms[0])} עד ${monthShort(ms[ms.length - 1])}`);
+
+/* ── טבלה אחת לכל ההשוואות ── כחול = יותר, אפור = פחות. לא ירוק ואדום:
+   הצבעים האלה שמורים לרווח והפסד. צבע הקטגוריה רק בנקודה ובחודש שמוצג. */
+function comparePanel({ items, months, span, open, set }) {
+  const total = ui.view === 'total', cat = ui.slice === 'cat';
+  const shown = ui.more ? items : items.filter((g, i) => i < TOP || g === open);
+  const vs = !total && span.before.length > 0;
+  const max = Math.max(1, ...items.map(g => (total ? g.sum : Math.abs(g.diff || 0))));
+  const sum = items.reduce((a, g) => a + (total ? g.sum : g.now), 0), before = items.reduce((a, g) => a + (g.before || 0), 0);
+  const signed = v => (v === null ? '' : ils(v, { digits: 0, sign: true }));
+  const diffBar = v => h('span', { class: 'sp-dt' }, v ? h('i', { class: v > 0 ? 'more' : 'less', style: { width: `${(Math.abs(v) / max) * 50}%` } }) : null);
+  const row = g => h('button', { type: 'button', class: `sp-r${g === open ? ' open' : ''}`, 'aria-pressed': String(g === open), onclick: () => set({ open: g === open ? null : g.key }) },
+    h('span', { class: 'sp-cat-n', title: g.key }, cat ? h('i', { style: { background: catColor(g.key) } }) : null, h('span', { class: 'sp-cut' }, g.key)),
+    spark(g.per, months, span.now, cat ? catColor(g.key) : 'var(--accent)'),
+    num(ils0(total ? g.sum : g.now), 'sp-now'),
+    num(total ? ils0(g.avg) : vs ? ils0(g.before) : '', 'sp-was muted'),
+    total ? bar(g.sum, max, 'var(--accent)') : vs ? diffBar(g.diff) : h('span'),
+    num(total ? (sum > 0 ? pct((g.sum / sum) * 100, { sign: false, digits: 0 }) : '') : signed(g.diff)));
+  const title = total ? `כל התקופה, ${months.length} חודשים` : ui.view === 'month' ? `${monthName(ui.month)} מול הממוצע` : `${spanName(span.now)} מול ${spanName(span.before)}`;
+  const pending = cat && items.find(g => g.key === S.PENDING);
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, `על מה · ${ui.month ? monthName(ui.month) : `${months.length} חודשים`}`), h('div', { class: 'tools' },
-      seg(SLICE, ui.slice, v => set({ slice: v, open: null, more: false }), 'חלוקה לפי'))),
-    h('div', { class: 'panel-b' }, groups.length ? [
-      h('div', { class: 'sp-cat wide sp-cat-top small muted' }, h('span'), h('span', null, ui.month ? 'הקו השחור: ממוצע לחודש' : ''), h('span', { class: 'sp-cat-p' }), h('span', { class: 'sp-cat-v' }, 'סכום'), h('span', { class: 'spark-h' }, 'לפי חודש'), h('span', { class: 'sp-cat-a' }, 'לחודש')),
-      body] : h('p', { class: 'muted small' }, ui.slice === 'trip' ? 'אין הוצאות עם תג של טיול בבחירה הזו.' : 'אין הוצאות בבחירה הזו.'),
-    groups.length > shown.length ? h('button', { type: 'button', class: 'btn sm sp-more', onclick: () => set({ more: true }) }, `להציג עוד ${groups.length - shown.length}`) : null,
-    pending ? h('p', { class: 'small muted' }, `${ils0(pending.sum)} עדיין בלי קטגוריה. `, h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')) : null));
+    h('div', { class: 'panel-h' }, h('h2', null, title), h('div', { class: 'tools' },
+      seg(SLICE, ui.slice, v => set({ slice: v, open: undefined, more: false, ...(v === 'trip' ? { view: 'total' } : {}) }), 'חלוקה לפי'))),
+    h('div', { class: 'panel-b' },
+      h('div', { class: 'sp-tools sp-views' },
+        seg([['month', monthName(ui.month)], ...(months.length >= 4 ? [['recent', `${V.span(months, 'recent').now.length} חודשים אחרונים`]] : []), ['total', 'כל התקופה']], ui.view, v => set({ view: v }), 'מה משווים'),
+        ui.slice === 'trip' ? null : seg([['regular', 'רגיל'], ['special', 'טיולים וחד-פעמי'], ['all', 'הכול']], ui.kind, v => set({ kind: v, open: undefined }), 'מה נכלל')),
+      items.length ? h('div', null,
+        h('div', { class: 'sp-r top' }, h('span'), h('span', { class: 'spark-h' }, `${months.length} חודשים`), h('span', { class: 'sp-now' }, total ? 'סכום' : span.now.length === 1 ? monthName(ui.month).split(' ')[0] : 'לחודש'),
+          h('span', { class: 'sp-was' }, total ? 'לחודש' : !vs ? '' : ui.view === 'month' ? 'ממוצע' : 'קודם'), h('span', { class: 'sp-dh' }, vs ? 'פחות או יותר' : ''), h('span')),
+        shown.map(row),
+        h('div', { class: 'sp-r sum' }, h('b', null, 'הכול'), h('span', { class: 'spark' }), num(ils0(sum), 'sp-now'), num(total ? ils0(sum / months.length) : vs ? ils0(before) : '', 'sp-was muted'), h('span', { class: 'sp-dt none' }), num(vs ? signed(sum - before) : '')))
+        : h('p', { class: 'muted small' }, 'אין הוצאות בבחירה הזו.'),
+      items.length > shown.length ? h('button', { type: 'button', class: 'btn sm sp-more', onclick: () => set({ more: true }) }, `להציג עוד ${items.length - shown.length}`) : null,
+      pending ? h('p', { class: 'small muted' }, `${ils0(pending.sum)} עדיין בלי קטגוריה. `, h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')) : null));
 }
 
-function spark(per, color, months) {
+function spark(per, months, lit, color) {
   const max = Math.max(1, ...per);
   return h('span', { class: 'spark', 'aria-hidden': 'true' }, per.map((v, i) =>
-    h('i', { title: `${monthName(months[i])}: ${ils0(v)}`, class: ui.month && months[i] !== ui.month ? 'dim' : '', style: { height: `${Math.max(5, (Math.max(0, v) / max) * 100)}%`, background: v > 0 ? color : 'var(--line-strong)' } })));
+    h('i', { title: `${monthName(months[i])}: ${ils0(v)}`, style: { height: `${Math.max(5, (Math.max(0, v) / max) * 100)}%`, background: v > 0 && lit.includes(months[i]) && lit.length < months.length ? color : 'var(--line-strong)' } })));
 }
 
-/* ── לחיצה על שורה: ממה זה מורכב, איפה קונים, והשורות עצמן ── */
-function detail(g, months, data, redraw) {
-  const cat = ui.slice === 'cat';
-  const parts = ui.slice === 'merchant' ? [] : V.groups(g.rows, months, cat ? x => x.sub || 'בלי תת-קטגוריה' : V.SLICES.cat);
+/* ── מה שנבחר בטבלה, בחלק משלו: ממה מורכב, איפה, והשורות עצמן ── */
+function groupPanel({ g, months, span, data, redraw }) {
+  const cat = ui.slice === 'cat', shop = ui.slice === 'merchant';
+  const color = cat ? catColor(g.key) : 'var(--accent)';
+  const parts = shop ? [] : V.groups(g.rows, months, cat ? x => x.sub || 'בלי תת-קטגוריה' : V.SLICES.cat);
   const where = V.merchants(g.rows);
-  const max = Math.max(1, ...parts.map(x => x.sum));
-  return h('div', { class: 'sp-open' },
-    h('div', { class: 'sp-two' },
-      parts.length > 1 ? h('div', null, h('h3', null, 'ממה זה מורכב'), parts.slice(0, 8).map(x =>
-        h('div', { class: 'sp-s' }, h('span', { class: 'sp-cut', title: x.key }, x.key), bar(x.sum, max, catColor(cat ? g.key : x.key)), num(ils0(x.sum))))) : null,
-      h('div', null, h('h3', null, ui.slice === 'merchant' ? 'קניות' : 'איפה'), where.slice(0, 8).map(m =>
-        h('div', { class: 'sp-w' }, h('span', { class: 'sp-cut', title: m.name }, m.name), num(ils0(m.sum)), h('span', { class: 'muted' }, m.count === 1 ? 'קנייה אחת' : `${m.count} קניות`),
-          h('span', { class: 'muted' }, m.count > 1 ? [num(ils0(m.each)), ' לקנייה'] : ''))),
-      where.length > 8 ? h('p', { class: 'small muted' }, `ועוד ${where.length - 8} בתי עסק`) : null)),
-    rowsTable(g.rows.map(x => x.r), data, redraw));
-}
-
-/* ── מה גדל ומה קטן ── כחול = הוצאנו יותר, אפור = פחות. לא ירוק ואדום:
-   הצבעים האלה שמורים לרווח והפסד. */
-function growthPanel(gr) {
-  const span = ms => (ms.length === 1 ? monthName(ms[0]) : `${monthShort(ms[0])} עד ${monthShort(ms[ms.length - 1])}`);
-  const signed = v => ils(v, { digits: 0, sign: true });
-  const top = gr ? gr.items.filter(g => Math.abs(g.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 10).sort((a, b) => b.diff - a.diff) : [];
-  const max = Math.max(1, ...top.map(g => Math.abs(g.diff)));
-  return h('section', { class: 'panel sp-growth' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'מה גדל ומה קטן')),
-    h('div', { class: 'panel-b' }, !gr ? h('p', { class: 'muted small' }, 'צריך לפחות ארבעה חודשים בטווח כדי להשוות.') : [
-      h('p', { class: 'small muted' }, ui.month ? `${span(gr.now)} מול הממוצע של שאר החודשים` : `${span(gr.now)} מול ${span(gr.before)}, ממוצע לחודש`),
-      top.map(g => h('div', { class: 'sp-d', title: `${g.key}: מ-${ils0(g.before)} ל-${ils0(g.now)}` }, h('span', { class: 'sp-cut' }, g.key),
-        h('span', { class: 'sp-dt' }, h('i', { class: g.diff > 0 ? 'more' : 'less', style: { width: `${(Math.abs(g.diff) / max) * 50}%` } })), num(signed(g.diff)))),
-      h('div', { class: 'sp-d total' }, h('b', null, 'הכול'), h('span'), num(signed(gr.diff)))]));
+  const rows = g.rows.filter(x => span.now.includes(x.month)).map(x => x.r);
+  const shopRow = m => h('div', { class: 'sp-w' }, h('span', { class: 'sp-cut', title: m.name }, m.name), num(ils0(m.sum)), h('span', { class: 'muted' }, m.count === 1 ? 'קנייה אחת' : `${m.count} קניות`),
+    h('span', { class: 'muted' }, m.count > 1 ? [num(ils0(m.each)), ' לקנייה'] : ''));
+  return h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', { class: 'sp-cat-n' }, cat ? h('i', { style: { background: color } }) : null, g.key), h('span', { class: 'chart-note' }, `${months.length} חודשים, ${ils0(g.sum)}`)),
+    h('div', { class: 'panel-b' },
+      h('div', { class: 'sp-two' },
+        parts.length > 1 ? h('div', null, h('h3', null, 'ממה זה מורכב, ממוצע לחודש'), parts.slice(0, 8).map(x =>
+          h('div', { class: 'sp-s' }, h('span', { class: 'sp-cut', title: x.key }, x.key), spark(x.per, months, span.now, color), num(ils0(x.avg))))) : null,
+        h('div', null, h('h3', null, shop ? 'קניות' : 'איפה'), where.slice(0, 8).map(shopRow), where.length > 8 ? h('p', { class: 'small muted' }, `ועוד ${where.length - 8} בתי עסק`) : null)),
+      h('h3', { class: 'sp-sub' }, `השורות, ${spanName(span.now)}`),
+      rows.length ? rowsTable(rows, data, redraw) : h('p', { class: 'small muted' }, 'אין הוצאות כאן בחודש הזה.')));
 }
 
 /* ── מה שלא נספר או עוד פתוח: שורה אחת, הפירוט בלחיצה ── */

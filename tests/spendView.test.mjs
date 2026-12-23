@@ -50,12 +50,15 @@ section('על מה הוצאנו — ניתוח');
   const picked = V.groups(list, months, V.SLICES.cat, '2026-04').find(g => g.key === 'מזון');
   ok(picked.sum === 600 && picked.avg === 225 && picked.rows.length === 1, 'חודש נבחר: סכום החודש, ממוצע של כל התקופה');
 
-  const gr = V.growth(list, months, V.SLICES.cat);
-  eq(gr.now.join() + '|' + gr.before.join(), '2026-03,2026-04|2026-01,2026-02', 'שני החודשים האחרונים מול השניים שלפניהם');
-  eq(gr.items.find(g => g.key === 'מזון').diff, 150, 'מזון: 300 לחודש מול 150');
-  const g1 = V.growth(list, months, V.SLICES.cat, '2026-04');
-  eq(g1.items.find(g => g.key === 'מזון').diff, 500, 'חודש אחד מול ממוצע שאר החודשים: 600 מול 100');
-  ok(V.growth(list, ['2026-03', '2026-04'], V.SLICES.cat) === null, 'שני חודשים — אין השוואה');
+  const cmp = (view, m) => V.compare(list, months, V.SLICES.cat, V.span(months, view, m));
+  const sp = V.span(months, 'recent');
+  eq(sp.now.join() + '|' + sp.before.join(), '2026-03,2026-04|2026-01,2026-02', 'שני החודשים האחרונים מול השניים שלפניהם');
+  eq(cmp('recent').find(g => g.key === 'מזון').diff, 150, 'מזון: 300 לחודש מול 150');
+  const one = cmp('month', '2026-04').find(g => g.key === 'מזון');
+  ok(one.now === 600 && one.before === 100 && one.diff === 500, 'חודש אחד מול ממוצע שאר החודשים: 600 מול 100');
+  eq(cmp('month', '2026-04').find(g => g.key === 'נסיעות').now, 0, 'קטגוריה שלא הייתה החודש נשארת, כדי שהירידה תיראה');
+  eq(add(cmp('month', '2026-03').map(g => g.now)), hl.month.total, 'סכום הטבלה = סך החודש');
+  ok(cmp('total').every(g => g.diff === null) && add(cmp('total').map(g => g.sum)) === sm.spend, 'כל התקופה: בלי השוואה, אותו סכום');
 
   const mer = V.merchants(list);
   const ksp = mer.find(m => m.name === 'KSP'), rl = mer.find(m => m.name === 'רמי לוי');
