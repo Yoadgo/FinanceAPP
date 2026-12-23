@@ -90,5 +90,10 @@ section('הלוואות — בלי תשלומים, ידנית, ושיטות אח
   near(L.byYear([one('spitzer')]).reduce((s, y) => s + y.principal, 0), 12000, 0.001, 'סך הקרן לפי שנים = הקרן');
   const S = L.balanceSeries(V.loans.concat(one('equal')), V.asOf);
   eq(`${S.past[S.past.length - 1].value}|${S.plan[S.plan.length - 1].value}`, '71000|60000', 'סדרה כוללת: הלוואה בלי פרטים נשארת קבועה');
+  const sp = one('spitzer'), G = L.balanceLines([V.loans[0], one('equal'), sp, { ...sp, id: 'twin' }], V.asOf);
+  eq(G.map(g => g.loans.length).join(), '1,1,2', 'קו לכל הלוואה, ושתי הלוואות זהות בקו אחד');
+  const T2 = L.balanceSeries(G.flatMap(g => g.loans), V.asOf), end = g => g.plan[g.plan.length - 1];
+  near(G.reduce((s, g) => s + g.loans.length * g.past[g.past.length - 1].value, 0), T2.past[T2.past.length - 1].value, 0.02, 'סכום הקווים = הקו הכולל');
+  eq(`${end(G[0]).time}|${end(G[0]).value}`, `${end(T2).time}|60000`, 'הלוואה בלי פרטים נמשכת עד סוף הגרף');
   eq(L.addMonths('2026-01-31', 1), '2026-02-28', 'סוף חודש קצר');
 }
