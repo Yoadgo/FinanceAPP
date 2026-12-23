@@ -39,8 +39,9 @@ export const token = name => getComputedStyle(document.documentElement).getPrope
               scale: 'left' (ציר שמאלי משלו — קו השוואה באחוזים), format (לסדרה הזו),
               markers: [{ time, position, color, shape, text }] (חצי הפקדה/משיכה) }]
    format: v => טקסט לציר ולתווית                                       */
-/* wheel: false — גלגלת העכבר גוללת את הדף ולא מגדילה את הגרף. */
-export async function timeChart(el, { series, format = v => v.toFixed(0), height, wheel = true }) {
+/* zero: true — הציר מתחיל מ-0 (יתרת חוב: בלי זה ירידה קטנה נראית כמו סוף החוב).
+   wheel: false — גלגלת העכבר גוללת את הדף ולא מגדילה את הגרף. */
+export async function timeChart(el, { series, format = v => v.toFixed(0), height, wheel = true, zero = false }) {
   const L = await loadCharts();
   if (height) el.style.height = `${height}px`;
   const grid = token('--grid'), muted = token('--muted'), fg = token('--fg-2');
@@ -61,7 +62,8 @@ export async function timeChart(el, { series, format = v => v.toFixed(0), height
   series.forEach(s => {
     const color = s.color.startsWith('--') ? token(s.color) : s.color;
     const opts = { color, lineColor: color, lineWidth: s.kind === 'area' ? 2 : 2, priceLineVisible: false, lastValueVisible: true, title: s.title || '', lineStyle: s.dashed ? 2 : 0,
-      priceFormat: { type: 'custom', formatter: s.format || format }, ...(s.scale === 'left' ? { priceScaleId: 'left' } : {}) };
+      priceFormat: { type: 'custom', formatter: s.format || format }, ...(s.scale === 'left' ? { priceScaleId: 'left' } : {}),
+      ...(zero ? { autoscaleInfoProvider: original => { const r = original(); return r && r.priceRange ? { ...r, priceRange: { ...r.priceRange, minValue: Math.min(0, r.priceRange.minValue) } } : r; } } : {}) };
     const ser = s.kind === 'area'
       ? chart.addSeries(L.AreaSeries, { ...opts, topColor: hexA(color, .22), bottomColor: hexA(color, 0) })
       : chart.addSeries(L.LineSeries, opts);

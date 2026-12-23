@@ -65,3 +65,17 @@ export async function setOffset(data, id, entry) {
   applyLocal('expenses', []);
   return before;
 }
+
+/* ── תנאי הלוואה ── entry = תנאים, שם, anchor (ר' engines/loans.js). אותו
+   דפוס: settings, כתיבה לפי נתיב שדה. מחזיר את הקודם, לביטול. */
+export async function setLoan(data, id, entry) {
+  if (!data.loans) {
+    data.loans = await store.get('settings', 'loans');
+    if (!data.loans) { await store.put('settings', 'loans', { items: {} }); data.loans = { id: 'loans', items: {} }; }
+  }
+  const cur = data.loans.items || (data.loans.items = {});
+  const before = cur[id] || null;
+  await store.patch('settings', 'loans', { [`items.${id}`]: entry });
+  cur[id] = entry;
+  return before;
+}

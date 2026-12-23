@@ -2,6 +2,7 @@
    הוסבו מ-v3 (tests/test_expenses.js) — אותם מספרים, על מסמכי v4.
    רצות על קבצי הבנק האמיתיים ב-tests/private (לא בריפו); בלעדיהם —
    רק הבדיקות הסינתטיות. */
+import { rowLoanIds } from '../js/engines/loans.js';
 import { readFileSync, existsSync } from 'node:fs';
 import { section, ok, eq, info } from './lib.mjs';
 import { privateJson, revive } from './private.mjs';
@@ -86,27 +87,28 @@ section('הוצאות — מנוע (סינתטי)');
 section('עו"ש — ריבית לפי הלוואה, וסילוק בלי פירוט');
 {
   const bank = [
-    { id: 'b1', date: '2026-07-01', desc: 'ריבית על הלוואה 31/05 00111', amount: -40.5, bucket: 'הון', category: 'החזר הלוואה', subcategory: 'ריבית' },
-    { id: 'b2', date: '2026-07-01', desc: 'ריבית על הלוואה 28/05 00222', amount: -250, bucket: 'הון', category: 'החזר הלוואה', subcategory: 'ריבית' },
+    { id: 'b1', date: '2026-07-01', desc: 'ריבית על הלוואה 31/05 00550', ref: '11', amount: -40.5, bucket: 'הון', category: 'החזר הלוואה', subcategory: 'ריבית' },
+    { id: 'b2', date: '2026-07-01', desc: 'ריבית על הלוואה 28/05 00575', ref: '22', amount: -250, bucket: 'הון', category: 'החזר הלוואה', subcategory: 'ריבית' },
     { id: 'b3', date: '2026-07-02', desc: 'אמריקן אקספרס - 5519', amount: -1000, bucket: 'העברה', category: 'סילוק אשראי', settlesCard: '5519' },
     { id: 'b4', date: '2026-07-02', desc: 'ישראכרט בע"מ - 7487', amount: -700, bucket: 'העברה', category: 'סילוק אשראי', settlesCard: '7487' },
     { id: 'b5', date: '2026-07-01', desc: 'מופ"ת קבע', amount: 13000, bucket: 'הכנסה', category: 'משכורת', freq: 'קבוע' },
   ];
   const exp = [{ card: '5519', billing: '02/07/2026', billingKey: '2026-07', charge: 1000, category: 'מזון' }];
-  eq(S.loanKeyOf(bank[0].desc), '00111', 'מספר ההלוואה מהתיאור');
+  /* שתי הלוואות, תשלום לכל אחת. שורת הריבית נצמדת להלוואה שהתשלום שלה משתנה */
+  const pay = (id, date, ref, amount) => ({ id, date, desc: 'הלואה-תשלום', ref, amount, opCode: '293', bucket: 'הון', category: 'החזר הלוואה', subcategory: 'קרן' });
+  bank.push(pay('p1', '2026-07-01', '7', -300), pay('p2', '2026-08-01', '7', -290), pay('q1', '2026-07-01', '8', -900), pay('q2', '2026-08-01', '8', -900));
+  const ids = rowLoanIds(bank, null);
+  eq(ids.b1, ids.p1, 'ריבית → ההלוואה המשתנה, לא לפי המספר שבסוף התיאור (הוא הריבית)');
   let eff = S.bankEffective(bank, exp, null);
   eq(eff[0].effBucket, 'צריכה', 'ריבית — ברירת מחדל: הוצאה');
-  eff = S.bankEffective(bank, exp, { items: { '00222': { interestIsExpense: false } } });
-  eq(`${eff[0].effBucket}|${eff[1].effBucket}`, 'צריכה|הון', 'הגדרה לכל הלוואה בנפרד');
+  eff = S.bankEffective(bank, exp, { items: { [ids.p1]: { anchor: { ref: '7', date: '2026-07-01', amount: -300 }, interestIsExpense: false } } });
+  eq(`${eff[0].effBucket}|${eff[1].effBucket}`, 'הון|הון', 'הגדרה לפי הלוואה');
   eq(eff[2].effBucket, 'העברה', 'סילוק עם פירוט תואם → העברה');
   eq(eff[3].effBucket, 'צריכה', 'סילוק בלי פירוט → הוצאה מרוכזת');
   const m = monthSavings({ month: '2026-07', bank: eff, credit: exp, goal: 0, creditBucket });
-  eq(m.spendActual, 40.5 + 700 + 1000, 'חיסכון: ריבית (הוצאה) + מרוכזת + פירוט; לא הסילוק התואם ולא ריבית שהוגדרה כהלוואה');
-  const loans = S.loansOf(bank, { items: { '00222': { interestIsExpense: false, name: 'משכנתא' } } });
-  eq(loans.length, 2, 'שתי הלוואות');
-  eq(loans.find(l => l.key === '00222').name, 'משכנתא', 'שם ההלוואה מההגדרות');
+  eq(m.spendActual, 700 + 1000, 'חיסכון: מרוכזת + פירוט; לא הסילוק התואם ולא ריבית שהוגדרה כהלוואה');
   const cf = S.cashflow(eff);
-  eq(cf[0].consume, 40.5 + 700, 'תזרים: צריכה בעו"ש לפי הדלי האפקטיבי');
+  eq(cf[0].consume, 700, 'תזרים: צריכה בעו"ש לפי הדלי האפקטיבי');
   eq(cf[0].income, 13000, 'תזרים: הכנסה');
 }
 
