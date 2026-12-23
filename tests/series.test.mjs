@@ -66,6 +66,22 @@ section('סדרות: יתרה שקלית בסוף יום — בלי תלות ב�
   eq(ilsCashByDay(Classifier.enrichAll([R({ Date: '2020-03-02', Type: 'קניה חול מטח', Symbol: 'ZS', Qty: 1, ExecutionRate: 5, TotalFX: -5 })])).length, 0, 'יום בלי יתרה מדווחת לא מייצר נקודה');
 }
 
+section('סדרות: חשבון שהתרוקן (סינתטי)');
+{
+  /* יתרה שקלית שלילית, המרה, ומשיכה של כל היתרה באותו יום → 0, לא יתרת הביניים. */
+  const base = [
+    R({ Date: '2020-03-02', Type: 'ריבית מזומן בשח', Name: 'ר.חובה 02/20', Symbol: '900', TotalILS: -1000, CashBalanceILS: -1000, Currency: '₪' }),
+    R({ Date: '2020-03-10', Type: 'מכירה שח', Name: 'המרת מט"ח', Symbol: '99028', Qty: 10000, ExecutionRate: 4, TotalILS: 40000, CashBalanceILS: 39000, Currency: '₪' }),
+    R({ Date: '2020-03-10', Type: 'העברה מזומן בשח', Name: 'משיכה', TotalILS: -39000, CashBalanceILS: 0, Currency: '₪' }),
+  ];
+  [[0, 1, 2], [2, 1, 0]].forEach(o => {
+    const c = ilsCashByDay(Classifier.enrichAll(o.map(i => base[i])));
+    eq(c[c.length - 1].ils, 0, `אחרי משיכת הכול היתרה 0, בסדר ${o.join('')}`);
+  });
+  const quiet = ilsCashByDay(Classifier.enrichAll([...base.slice(0, 1), R({ Date: '2020-03-05', Type: 'קניה חול מטח', Symbol: 'ZS', Qty: 1, ExecutionRate: 5, TotalFX: -5 })]));
+  eq(quiet[quiet.length - 1].ils, -1000, 'יתרה 0 בשורה דולרית עדיין = לא דווחה');
+}
+
 section('סדרות: מזומן בדולרים (נתונים אמיתיים)');
 {
   const tp = new URL('./private/stocksdata/Transactions.csv', import.meta.url), fp = new URL('./private/stocksdata/USD_ILS.csv', import.meta.url);

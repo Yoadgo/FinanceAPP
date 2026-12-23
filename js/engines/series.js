@@ -117,7 +117,9 @@ export function usdCashDeltas(rows) {
    בוחרים את היתרה המדווחת הקרובה ביותר לצפויה. משתמשים תמיד בערך שהברוקר
    דיווח (לא בחישוב), כך ששגיאה לא נצברת. נמדד על הנתונים האמיתיים: בכל
    39 הימים שבהם יש יותר מיתרה אחת, אחת מהן שווה לצפויה עד האגורה.
-   יתרה 0 = "לא דווחה" (כמו במנוע).
+   יתרה 0 = "לא דווחה", אלא אם השורה עצמה הזיזה שקלים: אז החשבון באמת
+   התרוקן. (23.12.2026, אלטשולר 2.6.2026: המרה ומשיכה של כל היתרה באותו
+   יום. בלי זה נבחרה יתרת הביניים, ומזומן שכבר נמשך היה נשאר בשווי לתמיד.)
    מחזיר [{ t, port, ils }] ממוין לפי זמן. */
 export function ilsCashByDay(rows) {
   const num = v => (typeof v === 'number' ? v : parseFloat(String(v == null ? '' : v).replace(/[^\d.-]/g, ''))) || 0;
@@ -128,9 +130,9 @@ export function ilsCashByDay(rows) {
     const port = String(r.Portfolio || '').trim(), date = String(r.Date).slice(0, 10), key = `${port}|${date}`;
     let g = groups.get(key);
     if (!g) groups.set(key, g = { port, date, t, sum: 0, cands: [] });
-    g.sum += num(r.TotalILS);
-    const bal = num(r.CashBalanceILS);
-    if (Math.abs(bal) > 0.0001) g.cands.push(bal);
+    const moved = num(r.TotalILS), bal = num(r.CashBalanceILS);
+    g.sum += moved;
+    if (Math.abs(bal) > 0.0001 || Math.abs(moved) > 0.0001) g.cands.push(bal);
   });
   const prev = {}, out = [];
   [...groups.values()].sort((a, b) => a.t - b.t || (a.port < b.port ? -1 : a.port > b.port ? 1 : 0)).forEach(g => {
