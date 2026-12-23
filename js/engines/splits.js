@@ -151,9 +151,15 @@ export function adjustHistory(history, rows, market = []) {
       const pre = before[before.length - 1].close, post = priceAfter(a, rows, s, date);
       if (!(pre > 0) || !(post > 0)) return;
       const obs = Math.log(post / pre), raw = Math.log(1 / ratio);
-      if (Math.abs(obs - raw) >= Math.abs(obs)) return;        // כבר מותאם
-      a = a.map(x => (x.date < date ? { date: x.date, close: x.close / ratio } : x));
-      applied.push({ symbol: s, date, ratio, points: before.length });
+      let cut = Math.abs(obs - raw) < Math.abs(obs) ? before.length : 0;
+      /* המחיר הגולמי יכול לקפוץ כמה ימים אחרי התאריך הרשום (INVZ 11.2026: יום מסחר
+         אחד אחרי). רק קפיצה שמתאימה ממש ליחס, ורק בשבוע שאחרי. */
+      for (let i = before.length + 1; !cut && i < a.length && Date.parse(a[i].date) - Date.parse(date) <= 7 * 86400000; i++) {
+        if (Math.abs(Math.log(a[i].close / a[i - 1].close) - raw) < 0.25 * Math.abs(raw)) cut = i;
+      }
+      if (!cut) return;                                        // כבר מותאם
+      a = a.map((x, i) => (i < cut ? { date: x.date, close: x.close / ratio } : x));
+      applied.push({ symbol: s, date, ratio, points: cut });
     });
     out[s] = a;
   });
