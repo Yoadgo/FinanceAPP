@@ -108,6 +108,14 @@ section('פיצולים שלא רשומים בתנועות');
   eq(adjustHistory(h.history, [], [{ symbol: 'SNDK', date: '2026-11-19', ratio: 8 }]).applied.length, 0, 'לא מותאם פעמיים');
 }
 
+section('המחיר קופץ יום מסחר אחרי התאריך הרשום');
+{
+  const raw = [['2026-11-25', 0.116], ['2026-11-27', 0.13], ['2026-11-30', 2.6], ['2026-12-01', 2.85]].map(([date, close]) => ({ date, close }));
+  const mk = [{ symbol: 'INVZ', date: '2026-11-27', ratio: 0.05 }], r = adjustHistory({ INVZ: raw }, [], mk);
+  eq(r.history.INVZ.map(x => +x.close.toFixed(2)).join(), '2.32,2.6,2.6,2.85', 'INVZ 1:20 — רציף');
+  eq(adjustHistory(r.history, [], mk).applied.length, 0, 'לא מותאם פעמיים');
+}
+
 section('זיהוי פיצול מהמחירים');
 {
   const J = x => JSON.stringify(x);
