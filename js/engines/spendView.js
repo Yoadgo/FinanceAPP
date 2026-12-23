@@ -57,25 +57,24 @@ export function groups(list, months, keyOf, month = null) {
     .filter(g => g.rows.length).sort((a, b) => b.sum - a.sum);
 }
 
-/* מה גדל ומה קטן, בממוצע לחודש. חודש נבחר → מול שאר החודשים.
-   אחרת החודשים האחרונים (עד 3) מול אותו מספר חודשים שלפניהם.
-   null = אין מספיק חודשים להשוואה הוגנת. */
-export function growth(list, months, keyOf, month = null) {
+/* מול מה משווים. month: החודש שנבחר מול הממוצע של שאר החודשים. recent:
+   החודשים האחרונים (עד 3) מול אותו מספר חודשים שלפניהם. total: כל
+   התקופה, בלי השוואה. before ריק = אין למה להשוות. */
+export function span(months, view, month) {
+  if (view === 'month') return { now: [month], before: months.filter(m => m !== month) };
+  if (view === 'total') return { now: months.slice(), before: [] };
   const n = Math.min(3, Math.floor(months.length / 2));
-  const now = month ? [month] : months.slice(-n);
-  const before = month ? months.filter(m => m !== month) : months.slice(-2 * n, -n);
-  if (month ? before.length < 2 : n < 2) return null;
-  const m = new Map();
-  list.forEach(x => {
-    const k = keyOf(x), a = now.includes(x.month), b = before.includes(x.month);
-    if (k === null || (!a && !b)) return;
-    const g = m.get(k) || { key: k, now: 0, before: 0 };
-    if (a) g.now += x.v / now.length; else g.before += x.v / before.length;
-    m.set(k, g);
-  });
-  const items = [...m.values()].map(g => ({ key: g.key, now: round2(g.now), before: round2(g.before), diff: round2(g.now - g.before) }))
-    .sort((a, b) => b.diff - a.diff);
-  return { now, before, items, diff: round2(items.reduce((a, g) => a + g.diff, 0)) };
+  return { now: months.slice(-n), before: months.slice(-2 * n, -n) };
+}
+
+/* כל קבוצה: now ו-before כממוצע לחודש, ההפרש, והסכום בכל חודש. גם מי
+   שנעלם החודש נמצא ברשימה: ירידה ל-0 היא שינוי. מהגדול לקטן לפי now. */
+export function compare(list, months, keyOf, { now, before }) {
+  const avg = (g, ms) => (ms.length ? round2(ms.reduce((a, m) => a + g.per[months.indexOf(m)], 0) / ms.length) : null);
+  return groups(list, months, keyOf).map(g => {
+    const a = avg(g, now), b = avg(g, before);
+    return { ...g, now: a, before: b, diff: b === null ? null : round2(a - b) };
+  }).filter(g => g.now || g.before).sort((a, b) => b.now - a.now || b.before - a.before);
 }
 
 /* בתי עסק: סכום, כמה קניות וכמה בקנייה. תשלומים של אותה עסקה הם קנייה

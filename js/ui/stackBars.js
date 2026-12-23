@@ -11,9 +11,9 @@ function step(max, n = 4) {
 }
 
 /* items: [{ key, label, name, total, parts: { מפתח: סכום } }] · order: סדר המפתחות מלמטה למעלה
-   color(k) · focus = מפתח שנשאר צבוע, השאר דהויים · line = { value, label } קו ממוצע
+   color(k) · line = { value, label } קו ממוצע
    from: 'start' = נפתח על התקופה הראשונה (לוח שמסתכל קדימה) */
-export function stackBars({ items, order, color, format, selected = null, focus = null, line = null, onPick, onHover, label, from = 'end' }) {
+export function stackBars({ items, order, color, format, selected = null, line = null, onPick, onHover, label, from = 'end' }) {
   const sums = items.map(i => order.reduce((a, k) => a + Math.max(0, i.parts[k] || 0), 0));
   const max = Math.max(1, ...sums, line ? line.value : 0);
   const st = step(max), top = Math.ceil((max * 1.08) / st) * st;
@@ -27,7 +27,7 @@ export function stackBars({ items, order, color, format, selected = null, focus 
   }, h('span', { class: 'sb-area' },
     h('span', { class: 'sb-total', style: { bottom: at(sums[i]) } }, format(it.total)),
     h('span', { class: 'sb-stack', style: { height: at(sums[i]) } },
-      order.filter(k => (it.parts[k] || 0) > 0).map(k => h('i', { class: focus && k !== focus ? 'dim' : '', style: { flexGrow: String(it.parts[k]), background: color(k) } })).reverse())),
+      order.filter(k => (it.parts[k] || 0) > 0).map(k => h('i', { style: { flexGrow: String(it.parts[k]), background: color(k) } })).reverse())),
   h('span', { class: 'sb-label' }, it.label)));
   const scroll = h('div', { class: 'sb-scroll', onpointerleave: () => onHover(null) }, h('div', { class: 'sb-cols' },
     h('div', { class: 'sb-grid', 'aria-hidden': 'true' }, ticks.map(t => h('i', { style: { bottom: at(t) } })), line ? h('b', { style: { bottom: at(line.value) } }) : null), cols));
