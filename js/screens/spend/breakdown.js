@@ -1,25 +1,36 @@
 /* ================================================================
-   BREAKDOWN — "על מה הוצאנו". צריכה בלבד: העברות מקוזזות ומוצגות
-   בנפרד, סילוק כרטיס לא נספר (הפירוט הוא ההוצאה), זוג מתקזז יוצא.
+   BREAKDOWN — "על מה הוצאנו". נפתח על כל התקופה; חודש הוא בחירה
+   בתוכה (לחיצה על עמודה), לא נקודת המוצא (יועד, 24.12.2026).
 
-   ציר זמן: לפי חיוב (ברירת מחדל — מתלכד עם הבנק לאגורה) או לפי עסקה
-   (מתי באמת קנית). לחיצה על קטגוריה פותחת בדיוק את השורות שמרכיבות
-   אותה (rowsIn — אותו סינון כמו הסכום, נעול בבדיקה), ושם מתקנים.
+   כל המספרים מאותה רשימה (S.consumeRows → engines/spendView.js), ולכן
+   קטגוריה שנפתחת מראה בדיוק את השורות שמסתכמות אליה. הסינון "רגיל /
+   טיולים וחד-פעמי" חל על כל המסך, חוץ משלושת המספרים למעלה.
+
+   לא נספרים: העברות, הון, זוג עסקה וביטול. סילוק כרטיס — הפירוט הוא
+   ההוצאה. מוצגים בתחתית, בלחיצה.
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
-import { emptyState, errorState, loading, kpi, note, chip, table } from '../../ui/components.js';
+import { emptyState, errorState, loading, kpi, chip, table } from '../../ui/components.js';
+import { stackBars } from '../../ui/stackBars.js';
 import { toast } from '../../ui/toast.js';
 import { ils, pct } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
 import * as store from '../../core/store.js';
 import * as S from '../../engines/spend.js';
-import { loadSpend, applyLocal, markOneOff, setOffset } from './data.js';
-import { head, seg, catPicker, ensureCategory, catColor, monthName, monthShort, dm, bar } from './common.js';
+import * as V from '../../engines/spendView.js';
+import { loadSpend, applyLocal } from './data.js';
+import { head, seg, catColor, monthName, monthShort, dm, bar } from './common.js';
+import { rowsTable } from './rowTools.js';
 
-const ui = { basis: 'billing', month: 'all', openCat: null, sub: false };
+const ui = { basis: 'billing', range: 12, kind: 'all', month: null, slice: 'cat', open: null, more: false, extra: false, stack: 'cat' };
+const ils0 = v => ils(v, { digits: 0 });
+const short = v => (Math.abs(v) >= 1000 ? `₪${Math.round(v / 100) / 10}K` : `₪${Math.round(v)}`);
+const KIND = { regular: ['רגיל', 'var(--accent)'], trip: ['טיולים', '#0ea5e9'], oneoff: [S.ONEOFF, '#f97316'] };
+const SLICE = [['cat', 'קטגוריה'], ['merchant', 'בית עסק'], ['trip', 'טיול'], ['card', 'כרטיס']];
+const TOP = 12;
 
 export async function render(el, ctx) {
-  mount(el, head('על מה הוצאנו', ctx.world.question), loading('kpis'), h('div', { class: 'grid main-side' }, loading('card'), loading('card')));
+  mount(el, head('על מה הוצאנו', ctx.world.question), loading('kpis'), loading('card'));
   let data;
   try { data = await loadSpend(); } catch (e) { mount(el, head('על מה הוצאנו'), errorState({ error: e, onRetry: () => render(el, ctx) })); return; }
   if (!data.rows.length) {
@@ -29,252 +40,162 @@ export async function render(el, ctx) {
     }));
     return;
   }
-  draw(el, ctx, data);
+  draw(el, data);
 }
 
-function draw(el, ctx, data) {
-  const redraw = () => draw(el, ctx, data);
-  const rows = data.rows;
-  const wash = S.washPairs(rows);
-  const months = S.months(rows, ui.basis);
-  if (ui.month !== 'all' && !months.includes(ui.month)) ui.month = 'all';
-  const opt = { basis: ui.basis, month: ui.month, washPairs: wash };
-  const sm = S.summarize(rows, opt);
-  const all = S.summarize(rows, { basis: ui.basis, washPairs: wash });
-  const inst = S.openInstallments(rows);
-  const owed = inst.reduce((a, x) => a + x.remaining, 0);
-  const floating = S.unlinkedCredits(rows, wash);
-  const floatSum = floating.reduce((a, r) => a + r.charge, 0);
+function draw(el, data) {
+  const redraw = () => draw(el, data);
+  const set = patch => { Object.assign(ui, patch); redraw(); };
+  const wash = S.washPairs(data.rows);
+  const every = S.months(data.rows, ui.basis);
+  const range = ui.range < every.length ? ui.range : 0;
+  const months = V.lastMonths(every, range);
+  if (!months.includes(ui.month)) ui.month = null;
+  const inRange = S.consumeRows(data.rows, { basis: ui.basis, washPairs: wash }).filter(x => months.includes(x.month));
+  const list = inRange.filter(V.KINDS[ui.kind]);
+  const keyOf = V.SLICES[ui.slice];
+  const groups = V.groups(list, months, keyOf, ui.month);
+  const cats = V.groups(list, months, V.SLICES.cat);
 
+  const ranges = [3, 6, 12].filter(n => n < every.length).map(n => [n, `${n} חודשים`]);
   const tools = h('div', { class: 'sp-tools' },
-    seg([['billing', 'לפי חיוב'], ['date', 'לפי עסקה']], ui.basis, v => { ui.basis = v; redraw(); }, 'ציר זמן'));
-  const monthsBar = h('div', { class: 'sp-months', role: 'group', 'aria-label': 'חודש' },
-    [['all', 'כל התקופה'], ...months.map(m => [m, monthName(m)])].map(([v, l]) =>
-      h('button', { type: 'button', class: 'btn sm', 'aria-pressed': String(ui.month === v), onclick: () => { ui.month = v; ui.openCat = null; redraw(); } }, l)));
-
-  const periodTxt = ui.month === 'all' ? `${months.length} חודשי ${ui.basis === 'billing' ? 'חיוב' : 'עסקה'}` : monthName(ui.month);
-  const spendTrace = () => ({
-    title: `צריכה · ${periodTxt}`, total: sm.spend, totalText: ils(sm.spend),
-    formula: 'סכום שורות האשראי בדלי "צריכה" (כולל שורות שעוד בלי קטגוריה). לא כולל: העברות (PayBox/BIT), קטגוריית "הון", וזוגות עסקה+ביטול שמתקזזים.',
-    parts: sm.byCat.map(c => ({ label: c.cat, valueText: ils(c.sum) })), partsSum: sm.spend,
-  });
-  const strip = h('div', { class: 'strip' },
-    kpi({ label: ui.month === 'all' ? 'צריכה בתקופה' : 'צריכה בחודש', value: ils(sm.spend, { digits: 0 }), trace: spendTrace, ctx: periodTxt }),
-    kpi({ label: 'מזה עוד בלי קטגוריה', value: ils(sm.pending, { digits: 0 }), size: 'sm', cls: sm.pending > 1 ? 'attn' : '', ctx: sm.spend ? `${pct((sm.pending / sm.spend) * 100, { sign: false, digits: 0 })} מהצריכה` : null }),
-    sm.oneOff ? kpi({ label: 'מזה חד-פעמי', value: ils(sm.oneOff, { digits: 0 }), size: 'sm', ctx: `בלעדיהן: ${ils(sm.regular, { digits: 0 })}` }) : null,
-    kpi({ label: 'העברות', value: ils(sm.transfer, { digits: 0 }), size: 'sm', ctx: 'כסף שזז, לא צריכה' }),
-    kpi({ label: 'תשלומים פתוחים', value: ils(owed, { digits: 0 }), size: 'sm', ctx: `${inst.length} עסקאות שעוד משלמים` }),
-    kpi({ label: 'זיכויים שלא שויכו', value: ils(-floatSum, { digits: 0 }), size: 'sm', cls: floating.length ? 'attn' : '', ctx: floating.length ? `${floating.length} שורות — למטה` : 'הכול משויך' }));
+    ranges.length ? seg([...ranges, [0, 'הכול']], range, v => set({ range: v }), 'טווח') : null,
+    seg([['billing', 'לפי חיוב'], ['date', 'לפי עסקה']], ui.basis, v => set({ basis: v, month: null }), 'ציר זמן'));
+  const filter = h('div', { class: 'sp-tools' },
+    seg([['all', 'כל ההוצאות'], ['regular', 'רגיל'], ['special', 'טיולים וחד-פעמי']], ui.kind, v => set({ kind: v }), 'מה נכלל'),
+    ui.month ? h('button', { type: 'button', class: 'btn sm', title: 'חזרה לכל התקופה', onclick: () => set({ month: null }) }, `${monthName(ui.month)} ✕`) : null);
 
   mount(el,
     head('על מה הוצאנו', null, tools),
-    monthsBar, strip,
-    sm.pending > 1 ? note(`${ils(sm.pending, { digits: 0 })} עדיין בלי קטגוריה — זה הפס האפור. כל קבוצה שתאשר מעבירה סכום ממנו לקטגוריה אמיתית.`, { action: h('a', { class: 'btn sm', href: hrefOf('spend', 'pending') }, 'לסיווג') }) : null,
-    h('div', { class: 'grid main-side' }, catPanel(sm, data, opt, redraw), h('div', { class: 'grid' }, monthPanel(all, ui.month, m => { ui.month = m; redraw(); }), tagPanel(sm))),
-    h('div', { class: 'grid cols-2' }, installmentsPanel(inst), creditsPanel(floating, wash, data, redraw)));
+    strip(V.headline(inRange, months, ui.month), months, inRange),
+    filter,
+    monthsPanel({ list, months, cats, set }),
+    h('div', { class: 'grid main-side' },
+      groupsPanel({ groups, months, data, set, redraw }),
+      growthPanel(V.growth(list, months, keyOf, ui.month))),
+    extras({ data, wash, redraw }));
 }
 
-/* ── לפי קטגוריה, עם פתיחה לשורות ── */
-function catPanel(sm, data, opt, redraw) {
-  const list = ui.sub ? sm.bySub.map(x => ({ cat: x.cat, label: x.sub ? `${x.cat} · ${x.sub}` : x.cat, sum: x.sum, sub: x.sub })) : sm.byCat.map(x => ({ ...x, label: x.cat }));
-  const max = list.length ? Math.max(...list.map(x => Math.abs(x.sum))) : 1;
+/* ── שלושה מספרים: חודש רגיל, הכול, וטיולים וחד-פעמי ── */
+function strip(hl, months, list) {
+  const m = hl.month, name = m ? monthName(ui.month) : `${months.length} חודשים`;
+  const sum = m ? m.total : hl.total;
+  const trace = { title: `סך ההוצאות · ${name}`, total: sum, totalText: ils(sum),
+    formula: 'סכום שורות האשראי, אחרי קיזוז החזרים. לא כולל העברות, הון, וזוגות של עסקה וביטול.',
+    parts: V.groups(list, months, V.SLICES.cat, ui.month).map(g => ({ label: g.key, valueText: ils(g.sum) })), partsSum: sum };
+  return h('div', { class: 'strip lead' },
+    kpi({ label: m ? `${name}, רגיל` : 'חודש רגיל בממוצע', value: ils0(m ? m.regular : hl.regularAvg), ctx: m ? `חודש רגיל בממוצע: ${ils0(hl.regularAvg)}` : 'בלי טיולים וחד-פעמי' }),
+    kpi({ label: 'סך הכול', value: ils0(sum), size: 'sm', trace, ctx: m ? `ממוצע לחודש: ${ils0(hl.avg)}` : `${name}, ${ils0(hl.avg)} לחודש` }),
+    kpi({ label: 'טיולים וחד-פעמי', value: ils0(m ? m.special : hl.special), size: 'sm', ctx: name }));
+}
+
+/* ── הוצאות לפי חודש, בצבעי הקטגוריות. קטגוריה פתוחה נשארת צבועה. ── */
+function monthsPanel({ list, months, cats, set }) {
+  const byCat = ui.stack === 'cat';
+  const order = byCat ? cats.map(g => g.key) : Object.keys(KIND);
+  const color = k => (byCat ? catColor(k) : KIND[k][1]);
+  const name = k => (byCat ? k : KIND[k][0]);
+  const items = V.monthly(list, months, byCat ? V.SLICES.cat : x => x.kind).map(x => ({ ...x, key: x.month, name: monthName(x.month), label: monthShort(x.month) }));
+  const whole = V.monthly(list.map(x => ({ ...x, month: 'all' })), ['all'], byCat ? V.SLICES.cat : x => x.kind)[0];
+  const read = h('div', { class: 'sb-read' });
+  const show = key => {
+    const it = items.find(x => x.key === key) || { ...whole, name: 'כל התקופה' };
+    read.replaceChildren(h('b', null, it.name), ...order.filter(k => Math.abs(it.parts[k] || 0) >= 1)
+      .map(k => h('span', null, h('i', { style: { background: color(k) } }), name(k), ' ', num(ils0(it.parts[k])))));
+  };
+  show(ui.month);
+  return h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'הוצאות לפי חודש'), h('div', { class: 'tools' },
+      seg([['cat', 'לפי קטגוריה'], ['kind', 'לפי סוג']], ui.stack, v => set({ stack: v }), 'צבעי הגרף'))),
+    h('div', { class: 'panel-b' }, stackBars({ items, order, color, format: short, selected: ui.month,
+      focus: byCat && ui.slice === 'cat' && order.includes(ui.open) ? ui.open : null,
+      line: items.length > 1 ? { value: Math.max(0, whole.total / items.length), label: 'ממוצע' } : null,
+      onPick: k => set({ month: ui.month === k ? null : k }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש' }), read,
+    ui.basis === 'date' ? h('p', { class: 'small muted' }, 'לפי עסקה, החודש הראשון והאחרון יכולים להיות חלקיים.') : null));
+}
+
+/* ── החלוקה: עמודה צבועה, הסכום, והמהלך לאורך החודשים ── */
+function groupsPanel({ groups, months, data, set, redraw }) {
+  const shown = ui.more ? groups : groups.filter((g, i) => i < TOP || g.key === ui.open);
+  const max = Math.max(1, ...groups.map(g => Math.max(g.sum, ui.month ? g.avg : 0)));
+  const sum = groups.reduce((a, g) => a + g.sum, 0);
+  /* בית עסק נצבע לפי הקטגוריה הגדולה שלו; טיול וכרטיס חוצים קטגוריות */
+  const color = g => (ui.slice === 'cat' ? catColor(g.key) : ui.slice === 'merchant' ? catColor(V.groups(g.rows, months, V.SLICES.cat)[0].key) : 'var(--accent)');
   const body = h('div', { class: 'sp-cats' });
-  list.forEach(c => {
-    const key = ui.sub ? `${c.cat}|${c.sub || ''}` : c.cat;
-    const open = ui.openCat === key;
-    const row = h('button', { type: 'button', class: `sp-cat${open ? ' open' : ''}`, 'aria-expanded': String(open) },
-      h('span', { class: 'sp-cat-n' }, h('i', { style: { background: catColor(c.cat) } }), c.label),
-      bar(c.sum, max, catColor(c.cat)),
-      h('span', { class: 'sp-cat-p small muted' }, sm.spend ? pct((c.sum / sm.spend) * 100, { sign: false, digits: 0 }) : ''),
-      num(ils(c.sum, { digits: 0 }), 'sp-cat-v'));
-    row.addEventListener('click', () => { ui.openCat = open ? null : key; redraw(); });
-    body.append(row);
-    if (open) body.append(catRows(c, data, opt, redraw));
+  shown.forEach(g => {
+    const open = ui.open === g.key;
+    const tint = color(g), track = bar(g.sum, max, tint);
+    if (ui.month) track.append(h('b', { style: { insetInlineStart: `${Math.max(0, (g.avg / max) * 100)}%` } }));
+    body.append(h('button', { type: 'button', class: `sp-cat wide${open ? ' open' : ''}`, 'aria-expanded': String(open), onclick: () => set({ open: open ? null : g.key }) },
+      h('span', { class: 'sp-cat-n', title: g.key }, h('i', { style: { background: tint } }), h('span', { class: 'sp-cut' }, g.key)),
+      track,
+      h('span', { class: 'sp-cat-p small muted' }, sum > 0 ? pct((g.sum / sum) * 100, { sign: false, digits: 0 }) : ''),
+      num(ils0(g.sum), 'sp-cat-v'),
+      spark(g.per, tint, months),
+      num(ils0(g.avg), 'sp-cat-a small muted')));
+    if (open) body.append(detail(g, months, data, redraw));
   });
+  const pending = ui.slice === 'cat' && groups.find(g => g.key === S.PENDING);
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'לפי קטגוריה'), h('div', { class: 'tools' },
-      seg([[false, 'קטגוריה'], [true, 'תת-קטגוריה']], ui.sub, v => { ui.sub = v; ui.openCat = null; redraw(); }, 'רמה'))),
-    h('div', { class: 'panel-b' }, list.length ? body : h('p', { class: 'muted small' }, 'אין צריכה בתקופה הזו.'),
-      h('p', { class: 'small muted' }, 'לחיצה על קטגוריה פותחת את השורות שמרכיבות אותה — שם מתקנים טעות שכבר אושרה.')));
+    h('div', { class: 'panel-h' }, h('h2', null, `על מה · ${ui.month ? monthName(ui.month) : `${months.length} חודשים`}`), h('div', { class: 'tools' },
+      seg(SLICE, ui.slice, v => set({ slice: v, open: null, more: false }), 'חלוקה לפי'))),
+    h('div', { class: 'panel-b' }, groups.length ? [
+      h('div', { class: 'sp-cat wide sp-cat-top small muted' }, h('span'), h('span', null, ui.month ? 'הקו השחור: ממוצע לחודש' : ''), h('span', { class: 'sp-cat-p' }), h('span', { class: 'sp-cat-v' }, 'סכום'), h('span', { class: 'spark-h' }, 'לפי חודש'), h('span', { class: 'sp-cat-a' }, 'לחודש')),
+      body] : h('p', { class: 'muted small' }, ui.slice === 'trip' ? 'אין הוצאות עם תג של טיול בבחירה הזו.' : 'אין הוצאות בבחירה הזו.'),
+    groups.length > shown.length ? h('button', { type: 'button', class: 'btn sm sp-more', onclick: () => set({ more: true }) }, `להציג עוד ${groups.length - shown.length}`) : null,
+    pending ? h('p', { class: 'small muted' }, `${ils0(pending.sum)} עדיין בלי קטגוריה. `, h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')) : null));
 }
 
-function catRows(c, data, opt, redraw) {
-  const rows = S.rowsIn(data.rows, ui.sub ? { ...opt, cat: c.cat, sub: c.sub || '' } : { ...opt, cat: c.cat }).slice().sort((a, b) => b.charge - a.charge);
-  const MAX = 60;
-  return h('div', { class: 'sp-drill' },
-    table({
-      columns: [
-        { key: 'date', label: 'תאריך', render: r => num(dm(r.date), 'muted') },
-        { key: 'norm', label: 'סוחר', render: r => h('div', null, h('span', { class: 'sp-clip', title: r.merchant }, r.norm, r.tag ? chip(r.tag, 'accent') : null, r.oneOff ? chip(S.ONEOFF, 'attn') : null, r.back ? chip('קוזז', 'up') : null, r.status === 'auto' ? chip('אוטומטי', '') : null), r.memo ? h('div', { class: 'small muted sp-memo' }, r.memo) : null, r.backNote ? h('div', { class: 'small muted sp-memo' }, `החזר: ${r.backNote}`) : null,
-          r.installments && r.installment ? h('div', { class: 'small muted sp-memo' }, `תשלום ${r.installment} מתוך ${r.installments} · חיוב ${monthName(r.billing)}`) : null) },
-        { key: 'card', label: 'כרטיס', render: r => num(r.card, 'muted') },
-        { key: 'charge', label: 'חיוב', num: true, render: r => (r.back
-          ? h('div', null, num(ils(S.net(r))), h('div', { class: 'small muted' }, `${ils(r.charge)} פחות ${ils(r.back)}`))
-          : num(ils(r.charge), r.charge < 0 ? 'up' : '')) },
-        { key: 'fix', label: 'קטגוריה', render: r => fixCell(r, data, redraw) },
-      ],
-      rows: rows.slice(0, MAX),
-    }),
-    rows.length > MAX ? h('p', { class: 'small muted' }, `מוצגות ${MAX} הגדולות מתוך ${rows.length}.`) : null);
+function spark(per, color, months) {
+  const max = Math.max(1, ...per);
+  return h('span', { class: 'spark', 'aria-hidden': 'true' }, per.map((v, i) =>
+    h('i', { title: `${monthName(months[i])}: ${ils0(v)}`, class: ui.month && months[i] !== ui.month ? 'dim' : '', style: { height: `${Math.max(5, (Math.max(0, v) / max) * 100)}%`, background: v > 0 ? color : 'var(--line-strong)' } })));
 }
 
-/* תיקון שורה בודדת: בורר + שמירה. שורה שקושרה (offsetOf) מסווגת דרך
-   ההוצאה שאליה קושרה — לא כאן. */
-function fixCell(r, data, redraw) {
-  if (r.offsetOf && !r.cat) return h('span', { class: 'small muted' }, 'זיכוי מקושר');
-  const picker = catPicker({ cats: data.cats, cat: r.cat, sub: r.sub, compact: true, placeholder: '— בחר —' });
-  const save = h('button', { type: 'button', class: 'btn sm' }, 'שמור');
-  save.addEventListener('click', async () => {
-    const { cat, sub } = picker.value();
-    if (!cat) return;
-    save.disabled = true;
-    const before = [{ id: r.id, fields: { category: r.cat, subcategory: r.sub, status: r.status } }];
-    try {
-      await ensureCategory(data, cat, sub);
-      const items = [{ id: r.id, fields: { category: cat, subcategory: sub, status: 'ok' } }];
-      await store.patchMany('expenses', items);
-      applyLocal('expenses', items);
-      toast(`${r.norm} → ${cat}${sub ? ' · ' + sub : ''}`, { onUndo: async () => { try { await store.patchMany('expenses', before); applyLocal('expenses', before); redraw(); } catch (e) { toast(`הביטול נכשל: ${e.message || e}`); } } });
-      redraw();
-    } catch (e) { save.disabled = false; toast(`השמירה נכשלה: ${e.message || e}`); }
-  });
-  return h('span', { class: 'sp-fix' }, picker.el, save, oneOffControl(r, data, redraw), r.charge > 0 ? offsetControl(r, data, redraw) : null);
+/* ── לחיצה על שורה: ממה זה מורכב, איפה קונים, והשורות עצמן ── */
+function detail(g, months, data, redraw) {
+  const cat = ui.slice === 'cat';
+  const parts = ui.slice === 'merchant' ? [] : V.groups(g.rows, months, cat ? x => x.sub || 'בלי תת-קטגוריה' : V.SLICES.cat);
+  const where = V.merchants(g.rows);
+  const max = Math.max(1, ...parts.map(x => x.sum));
+  return h('div', { class: 'sp-open' },
+    h('div', { class: 'sp-two' },
+      parts.length > 1 ? h('div', null, h('h3', null, 'ממה זה מורכב'), parts.slice(0, 8).map(x =>
+        h('div', { class: 'sp-s' }, h('span', { class: 'sp-cut', title: x.key }, x.key), bar(x.sum, max, catColor(cat ? g.key : x.key)), num(ils0(x.sum))))) : null,
+      h('div', null, h('h3', null, ui.slice === 'merchant' ? 'קניות' : 'איפה'), where.slice(0, 8).map(m =>
+        h('div', { class: 'sp-w' }, h('span', { class: 'sp-cut', title: m.name }, m.name), num(ils0(m.sum)), h('span', { class: 'muted' }, m.count === 1 ? 'קנייה אחת' : `${m.count} קניות`),
+          h('span', { class: 'muted' }, m.count > 1 ? [num(ils0(m.each)), ' לקנייה'] : ''))),
+      where.length > 8 ? h('p', { class: 'small muted' }, `ועוד ${where.length - 8} בתי עסק`) : null)),
+    rowsTable(g.rows.map(x => x.r), data, redraw));
 }
 
-/* "חד-פעמי": כפתור שנפתח להערה. שורה מסומנת — עריכת ההערה או הסרה. */
-function oneOffControl(r, data, redraw) {
-  const wrap = h('span', { class: 'sp-fix' });
-  const write = async (note, msg) => {
-    try {
-      const before = await markOneOff(data, [{ id: r.id, note }]);
-      toast(msg, { onUndo: async () => { try { await markOneOff(data, before); redraw(); } catch (e) { toast(`הביטול נכשל: ${e.message || e}`); } } });
-      redraw();
-    } catch (e) { toast(`השמירה נכשלה: ${e.message || e}`); closed(); }
-  };
-  const closed = () => wrap.replaceChildren(h('button', { type: 'button', class: 'btn sm ghost', onclick: opened }, r.oneOff ? 'ערוך הערה' : 'חד-פעמי…'));
-  const opened = () => {
-    const inp = h('input', { class: 'btn sm sp-new', placeholder: 'הערה — על מה זה היה', value: r.memo, 'aria-label': 'הערה להוצאה חד-פעמית' });
-    const ok = h('button', { type: 'button', class: 'btn sm primary' }, r.oneOff ? 'שמור הערה' : 'סמן');
-    const go = () => { ok.disabled = true; write(inp.value.trim(), `${r.norm} — חד-פעמי`); };
-    ok.addEventListener('click', go);
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !ok.disabled) go(); });
-    wrap.replaceChildren(...[inp, ok, r.oneOff ? h('button', { type: 'button', class: 'btn sm', onclick: () => write(null, `${r.norm} — הסימון הוסר`) }, 'הסר סימון') : null,
-      h('button', { type: 'button', class: 'btn sm ghost', title: 'ביטול', onclick: closed }, '✕')].filter(Boolean));
-    inp.focus();
-  };
-  closed();
-  return wrap;
+/* ── מה גדל ומה קטן ── כחול = הוצאנו יותר, אפור = פחות. לא ירוק ואדום:
+   הצבעים האלה שמורים לרווח והפסד. */
+function growthPanel(gr) {
+  const span = ms => (ms.length === 1 ? monthName(ms[0]) : `${monthShort(ms[0])} עד ${monthShort(ms[ms.length - 1])}`);
+  const signed = v => ils(v, { digits: 0, sign: true });
+  const top = gr ? gr.items.filter(g => Math.abs(g.diff) >= 1).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 10).sort((a, b) => b.diff - a.diff) : [];
+  const max = Math.max(1, ...top.map(g => Math.abs(g.diff)));
+  return h('section', { class: 'panel sp-growth' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'מה גדל ומה קטן')),
+    h('div', { class: 'panel-b' }, !gr ? h('p', { class: 'muted small' }, 'צריך לפחות ארבעה חודשים בטווח כדי להשוות.') : [
+      h('p', { class: 'small muted' }, ui.month ? `${span(gr.now)} מול הממוצע של שאר החודשים` : `${span(gr.now)} מול ${span(gr.before)}, ממוצע לחודש`),
+      top.map(g => h('div', { class: 'sp-d', title: `${g.key}: מ-${ils0(g.before)} ל-${ils0(g.now)}` }, h('span', { class: 'sp-cut' }, g.key),
+        h('span', { class: 'sp-dt' }, h('i', { class: g.diff > 0 ? 'more' : 'less', style: { width: `${(Math.abs(g.diff) / max) * 50}%` } })), num(signed(g.diff)))),
+      h('div', { class: 'sp-d total' }, h('b', null, 'הכול'), h('span'), num(signed(gr.diff)))]));
 }
 
-/* "קזז": החזר שקיבלת על ההוצאה. מקור אפשרי — זיכוי בכרטיס (נשמר כקישור
-   offsetOf, כל השורה), כסף שנכנס לעו"ש, או בלי שורה (ארנק פייבוקס, מזומן). */
-function offsetControl(r, data, redraw) {
-  const wrap = h('span', { class: 'sp-fix' });
-  const fail = e => { toast(`השמירה נכשלה: ${e.message || e}`); closed(); };
-  const undo = fn => ({ onUndo: async () => { try { await fn(); redraw(); } catch (e) { toast(`הביטול נכשל: ${e.message || e}`); } } });
-  const linked = data.rows.filter(x => x.offsetOf === r.id);
-  const setCredit = async (id, on) => {
-    const items = [{ id, fields: on ? { offsetOf: r.id, status: 'ok' } : { offsetOf: '', status: 'pending' } }];
-    await store.patchMany('expenses', items);
-    applyLocal('expenses', items);
-  };
-  const closed = () => wrap.replaceChildren(h('button', { type: 'button', class: 'btn sm ghost', onclick: opened }, r.back || linked.length ? 'ערוך קיזוז' : 'קזז…'));
-  const opened = () => {
-    const wash = new Set(S.washPairs(data.rows).map(p => p.credit.id));
-    const credits = data.rows.filter(x => x.charge < 0 && x.card === r.card && !x.offsetOf && !wash.has(x.id));
-    const used = S.offsetUsed(data.expenses, data.offsets);
-    if (r.backSrc) used[r.backSrc] -= r.back;          // בעריכה — מה שהשורה הזו תפסה פנוי שוב
-    const incoming = S.refundCandidates(r, data.bank, used);
-    const cur = r.backSrc && !incoming.some(b => b.id === r.backSrc) ? data.bank.find(b => b.id === r.backSrc) : null;
-    if (cur) incoming.unshift({ ...cur, left: cur.amount });
-    const src = h('select', { class: 'btn sm', 'aria-label': 'מאיפה הגיע ההחזר' },
-      h('option', { value: '' }, 'בלי שורה (פייבוקס, מזומן)'),
-      incoming.map(b => h('option', { value: `bank:${b.id}` }, `עו"ש ${dm(b.date)} · ${b.desc} · ${ils(b.left)}`)),
-      credits.map(c => h('option', { value: `card:${c.id}` }, `זיכוי בכרטיס ${dm(c.date)} · ${c.norm} · ${ils(c.charge)}`)));
-    if (r.backSrc) src.value = `bank:${r.backSrc}`;
-    const amt = h('input', { type: 'number', class: 'btn sm sp-amt', min: '0', step: '0.01', max: String(r.charge), value: String(r.back || r.charge), 'aria-label': 'סכום ההחזר' });
-    const memo = h('input', { class: 'btn sm sp-new', placeholder: 'הערה (לא חובה)', value: r.backNote, 'aria-label': 'הערה לקיזוז' });
-    src.addEventListener('change', () => {
-      const [kind, id] = src.value.split(':');
-      amt.disabled = kind === 'card';                   // זיכוי בכרטיס מקוזז תמיד במלואו
-      const b = kind === 'bank' && incoming.find(x => x.id === id);
-      const c = kind === 'card' && credits.find(x => x.id === id);
-      if (b) amt.value = String(Math.min(b.left, r.charge));
-      else amt.value = String(c ? -c.charge : r.charge);
-    });
-    const ok = h('button', { type: 'button', class: 'btn sm primary' }, 'קזז');
-    ok.addEventListener('click', async () => {
-      const [kind, id] = src.value.split(':');
-      const amount = Math.round(Number(amt.value) * 100) / 100;
-      const room = kind === 'bank' ? Math.min(r.charge, incoming.find(x => x.id === id).left) : r.charge;
-      if (kind !== 'card' && !(amount > 0 && amount <= room)) { toast(`הסכום צריך להיות בין 0 ל-${ils(room)}.`); return; }
-      ok.disabled = true;
-      try {
-        if (kind === 'card') {
-          await setCredit(id, true);
-          toast(`${r.norm} — קוזז מול זיכוי בכרטיס`, undo(() => setCredit(id, false)));
-        } else {
-          const before = await setOffset(data, r.id, { amount, src: kind === 'bank' ? id : '', note: memo.value.trim() });
-          toast(`${r.norm} — קוזזו ${ils(amount)}`, undo(() => setOffset(data, r.id, before)));
-        }
-        redraw();
-      } catch (e) { fail(e); }
-    });
-    const remove = async () => {
-      try { const before = await setOffset(data, r.id, null); toast('הקיזוז הוסר', undo(() => setOffset(data, r.id, before))); redraw(); } catch (e) { fail(e); }
-    };
-    wrap.replaceChildren(...[src, amt, memo, ok,
-      r.back ? h('button', { type: 'button', class: 'btn sm', onclick: remove }, 'הסר קיזוז') : null,
-      ...linked.map(c => h('button', { type: 'button', class: 'btn sm', onclick: async () => { try { await setCredit(c.id, false); redraw(); } catch (e) { fail(e); } } }, `נתק זיכוי ${ils(c.charge)}`)),
-      h('button', { type: 'button', class: 'btn sm ghost', title: 'ביטול', onclick: closed }, '✕')].filter(Boolean));
-    amt.focus();
-  };
-  closed();
-  return wrap;
-}
-
-/* ── חודש אחרי חודש: עמודות SVG ── */
-function monthPanel(all, active, onPick) {
-  const data = all.byMonth;
-  const max = Math.max(1, ...data.map(d => d.sum));
-  const W = 320, H = 150, pad = 18, bw = Math.min(48, (W - pad * 2) / Math.max(1, data.length) - 10);
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', `0 0 ${W} ${H + 30}`);
-  svg.setAttribute('class', 'sp-bars');
-  svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', data.map(d => `${monthName(d.month)}: ${ils(d.sum, { digits: 0 })}`).join(', '));
-  const step = (W - pad * 2) / Math.max(1, data.length);
-  data.forEach((d, i) => {
-    const x = W - pad - step * (i + 1) + (step - bw) / 2;          // RTL: החודש הראשון מימין
-    const bh = Math.max(2, (d.sum / max) * (H - 24));
-    const g = document.createElementNS(svg.namespaceURI, 'g');
-    g.setAttribute('class', `bar${active === d.month ? ' on' : ''}${active !== 'all' && active !== d.month ? ' dim' : ''}`);
-    g.style.cursor = 'pointer';
-    g.addEventListener('click', () => onPick(active === d.month ? 'all' : d.month));
-    const rect = document.createElementNS(svg.namespaceURI, 'rect');
-    Object.entries({ x, y: H - bh, width: bw, height: bh, rx: 3 }).forEach(([k, v]) => rect.setAttribute(k, v));
-    const t1 = document.createElementNS(svg.namespaceURI, 'text');
-    Object.entries({ x: x + bw / 2, y: H - bh - 6, 'text-anchor': 'middle', class: 'v' }).forEach(([k, v]) => t1.setAttribute(k, v));
-    t1.textContent = `${Math.round(d.sum / 100) / 10}K`;
-    const t2 = document.createElementNS(svg.namespaceURI, 'text');
-    Object.entries({ x: x + bw / 2, y: H + 18, 'text-anchor': 'middle', class: 'l' }).forEach(([k, v]) => t2.setAttribute(k, v));
-    t2.textContent = monthShort(d.month);
-    g.append(rect, t1, t2);
-    svg.append(g);
-  });
-  return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'צריכה לפי חודש'), h('span', { class: 'chart-note' }, 'לחיצה על עמודה = סינון')),
-    h('div', { class: 'panel-b' }, data.length ? svg : h('p', { class: 'muted small' }, '—')));
-}
-
-function tagPanel(sm) {
-  if (!sm.byTag.length) return null;
-  const max = sm.byTag[0].sum;
-  return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'לפי תג')),
-    h('div', { class: 'panel-b sp-cats' }, sm.byTag.map(t => h('div', { class: 'sp-cat static' },
-      h('span', { class: 'sp-cat-n' }, t.tag), bar(t.sum, max, 'var(--accent)'), h('span'), num(ils(t.sum, { digits: 0 }), 'sp-cat-v'))),
-    h('p', { class: 'small muted' }, 'תג חוצה קטגוריות — טיול אחד אוסף מסעדות, קניות ומלונות. לכן הסכומים כאן חופפים לקטגוריות ולא מתחברים אליהן.')));
+/* ── מה שלא נספר או עוד פתוח: שורה אחת, הפירוט בלחיצה ── */
+function extras({ data, wash, redraw }) {
+  const inst = S.openInstallments(data.rows);
+  const floating = S.unlinkedCredits(data.rows, wash);
+  const transfer = S.summarize(data.rows, { basis: ui.basis, washPairs: wash }).transfer;
+  const owed = inst.reduce((a, x) => a + x.remaining, 0), loose = floating.reduce((a, r) => a - r.charge, 0);
+  const box = h('details', { class: 'fold sp-extra', open: ui.extra ? true : null },
+    h('summary', null, `לא נספר או עוד פתוח: העברות ${ils0(transfer)} · תשלומים שנשארו ${ils0(owed)} · זיכויים שלא שויכו ${ils0(loose)}`),
+    h('div', { class: 'grid cols-2' }, installmentsPanel(inst), creditsPanel(floating, wash, data, redraw)));
+  box.addEventListener('toggle', () => { ui.extra = box.open; });
+  return box;
 }
 
 function installmentsPanel(inst) {
