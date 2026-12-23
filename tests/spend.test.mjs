@@ -145,6 +145,41 @@ else {
   info(`צריכה ₪${all.consume} · בהמתנה ₪${all.pending} · העברות ₪${all.transfer} · ${g.groups.length} קבוצות + ${g.singles.length} בודדים · ${S.openInstallments(rows).length} תשלומים פתוחים`);
 }
 
+section('קיזוז החזר מחוץ לכרטיס');
+{
+  const docs = [
+    { id: 'x', date: '2026-10-01', card: '5519', billingKey: '2026-11', merchant: 'מסעדה', charge: 834, category: 'מזון', status: 'ok' },
+    { id: 'y', date: '2026-10-02', card: '5519', billingKey: '2026-11', merchant: 'ארוחה משותפת', charge: 300, status: 'pending' },
+    { id: 'z', date: '2026-10-03', card: '5519', billingKey: '2026-11', merchant: 'אחר', charge: 100, category: 'מזון', status: 'ok' },
+  ];
+  const off = { items: { x: { amount: 834, src: '', note: 'פייבוקס' }, y: { amount: 200, src: 'b1' }, z: null } };
+  const rows = docs.map(d => S.rowOf(d, null, off));
+  const sm = S.summarize(rows);
+  eq(sm.spend, 200, 'קיזוז מלא + חלקי: 0 + 100 + 100');
+  eq(sm.returned, 1034, 'סך מה שקוזז');
+  eq(sm.pending, 100, 'ההוצאה בלי קטגוריה נספרת נטו');
+  eq(S.rowsIn(rows, { cat: 'מזון' }).reduce((a, r) => a + S.net(r), 0), 100, 'השורות בקטגוריה מסתכמות לסכום שלה');
+  ok(!S.undecided(S.rowOf({ id: 'y', charge: 300 }, null, { items: { y: { amount: 300 } } })), 'קוזז במלואו — לא מחכה לסיווג');
+  ok(S.undecided(rows[1]), 'קוזז חלקית — עדיין מחכה לסיווג');
+  eq(S.rowOf(docs[2], null, { items: { z: { amount: 500 } } }).back, 100, 'אי אפשר לקזז יותר מהחיוב');
+  eq(sum(S.applyOffsets(docs, off)), 200, 'אותו נטו לחיסכון החודשי');
+
+  const bank = [
+    { id: 'b1', date: '2026-10-05', desc: 'העברה מאדם', amount: 250, bucket: 'הכנסה' },
+    { id: 'b2', date: '2026-10-06', desc: 'משכורת', amount: 300, bucket: 'הכנסה', category: 'משכורת' },
+    { id: 'b3', date: '2026-10-07', desc: 'יוצא', amount: -300, bucket: 'צריכה' },
+  ];
+  const eff = S.bankEffective(bank, docs, null, off);
+  const credit = S.applyOffsets(docs, off);
+  const m = monthSavings({ month: '2026-10', bank: eff, credit, creditBucket });
+  eq(m.incomeActual, 350, '200 שקוזזו מההעברה אינם הכנסה');
+  const fl = S.cashflow(eff)[0];
+  eq(fl.income, 350, 'תזרים: אותה הכנסה');
+  eq(fl.in, 550, 'תזרים: מה שנכנס לחשבון לא משתנה');
+  eq(fl.transfer, 200, 'החלק שקוזז מוצג כהעברה');
+  eq(S.refundCandidates(rows[1], bank, { b1: 200 }).map(b => [b.id, b.left]).join('|'), 'b1,50', 'מועמדים: נשאר 50, בלי משכורת ובלי יוצא');
+}
+
 const D = new URL('./private/stocksdata/', import.meta.url);
 if (!existsSync(new URL('Expenses.csv', D))) info('tests/private/stocksdata חסר — מדלג על מיגרציית ההוצאות');
 else {

@@ -14,11 +14,11 @@ let cache = null;
 
 export async function loadSpend({ force = false } = {}) {
   if (cache && !force) return cache;
-  const [expenses, bank, categories, rules, loans, oneOff] = await Promise.all([
-    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'),
+  const [expenses, bank, categories, rules, loans, oneOff, offsets] = await Promise.all([
+    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'),
   ]);
-  const rows = expenses.map(d => rowOf(d, oneOff));
-  cache = { expenses, rows, bank, categories, rules, loans, oneOff, cats: catMap(categories, rows) };
+  const rows = expenses.map(d => rowOf(d, oneOff, offsets));
+  cache = { expenses, rows, bank, categories, rules, loans, oneOff, offsets, cats: catMap(categories, rows) };
   return cache;
 }
 
@@ -31,7 +31,7 @@ export function applyLocal(coll, updates) {
   const list = cache[coll === 'expenses' ? 'expenses' : 'bank'];
   const byId = new Map(list.map(d => [d.id, d]));
   updates.forEach(u => { const d = byId.get(u.id); if (d) Object.assign(d, u.fields); });
-  if (coll === 'expenses') { cache.rows = cache.expenses.map(d => rowOf(d, cache.oneOff)); cache.cats = catMap(cache.categories, cache.rows); }
+  if (coll === 'expenses') { cache.rows = cache.expenses.map(d => rowOf(d, cache.oneOff, cache.offsets)); cache.cats = catMap(cache.categories, cache.rows); }
 }
 
 /* ── סימון חד-פעמי ── items = [{ id, note }] · note === null מסיר.
@@ -47,6 +47,21 @@ export async function markOneOff(data, items) {
   const before = items.map(({ id }) => ({ id, note: cur[id] ? cur[id].note || '' : null }));
   await store.patch('settings', 'oneOff', Object.fromEntries(items.map(({ id, note }) => [`items.${id}`, note === null ? null : { note }])));
   items.forEach(({ id, note }) => { cur[id] = note === null ? null : { note }; });
+  applyLocal('expenses', []);
+  return before;
+}
+
+/* ── קיזוז החזר ── entry = { amount, src, note } · null מסיר. אותו דפוס
+   כמו חד-פעמי (settings, בלי שינוי כללים). מחזיר את הקודם, לביטול. */
+export async function setOffset(data, id, entry) {
+  if (!data.offsets) {
+    data.offsets = await store.get('settings', 'offsets');
+    if (!data.offsets) { await store.put('settings', 'offsets', { items: {} }); data.offsets = { id: 'offsets', items: {} }; }
+  }
+  const cur = data.offsets.items || (data.offsets.items = {});
+  const before = cur[id] || null;
+  await store.patch('settings', 'offsets', { [`items.${id}`]: entry });
+  cur[id] = entry;
   applyLocal('expenses', []);
   return before;
 }

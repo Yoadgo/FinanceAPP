@@ -44,7 +44,7 @@ function draw(el, ctx, data) {
   const g = decisions(rows);
   const auto = autoReview(rows);
   const p = progress(rows);
-  const pendingSum = rows.filter(undecided).reduce((a, r) => a + r.charge, 0);
+  const pendingSum = rows.filter(undecided).reduce((a, r) => a + r.charge - (r.back || 0), 0);
   const nDec = g.groups.length + g.singles.length;
 
   const tabs = seg([['pending', `ממתינות · ${nDec}`], ['auto', `אוטומטיות לסקירה · ${auto.reduce((a, x) => a + x.rows.length, 0)}`]], ui.tab, v => { ui.tab = v; ui.shown = 30; redraw(); }, 'תצוגה');

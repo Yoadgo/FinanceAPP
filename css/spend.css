@@ -12,6 +12,7 @@
 .sp-picker select, .sp-fix select { max-width: 170px; }
 .sp-picker.compact select { max-width: 130px; }
 .sp-new { min-width: 140px; }
+.sp-amt { width: 100px; }
 
 /* חודשים — שורת כפתורים נגללת */
 .sp-months { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }

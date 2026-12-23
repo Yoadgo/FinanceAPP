@@ -34,7 +34,10 @@ export function monthSavings({ month, bank = [], credit = [], goal = 0, creditBu
   const prev = prevMonth(month);
   const inPrev = r => String(r.date).slice(0, 7) === prev;
 
-  const incomeRows = bank.filter(r => inMonth(r) && bk(r) === 'הכנסה');
+  /* offsetUsed (spend.bankEffective): החלק שקוזז מול הוצאה אינו הכנסה */
+  const incomeRows = bank.filter(r => inMonth(r) && bk(r) === 'הכנסה')
+    .map(r => (r.offsetUsed ? { ...r, amount: Math.round((r.amount - r.offsetUsed) * 100) / 100 } : r))
+    .filter(r => r.amount !== 0);
   const spendBank = bank.filter(r => inMonth(r) && bk(r) === 'צריכה');
   const creditRows = credit.filter(r => r.billingKey === month && creditBucket(r.category) === 'צריכה');
 

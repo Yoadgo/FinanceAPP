@@ -41,11 +41,11 @@ export async function render(el, ctx) {
 
 function draw(el, ctx, data) {
   const redraw = () => draw(el, ctx, data);
-  const eff = S.bankEffective(data.bank, data.expenses, data.loans);
+  const eff = S.bankEffective(data.bank, data.expenses, data.loans, data.offsets);
   const flow = S.cashflow(eff);
   const months = flow.map(f => f.month);
   if (!ui.month || !months.includes(ui.month)) ui.month = months[months.length - 1];
-  const m = monthSavings({ month: ui.month, bank: eff, credit: data.expenses, goal: 0, creditBucket });
+  const m = monthSavings({ month: ui.month, bank: eff, credit: S.applyOffsets(data.expenses, data.offsets), goal: 0, creditBucket });
   const saved = m.incomeActual - m.spendActual;
   const creditSpend = m.parts.credit.reduce((a, x) => a + x.value, 0);
   const f = flow.find(x => x.month === ui.month) || {};

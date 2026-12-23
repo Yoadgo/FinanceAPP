@@ -30,7 +30,7 @@ export const PENDING = 'בהמתנה';
    "חד-פעמי" ולא "בהמתנה", כי ההחלטה כבר התקבלה.
    marks = settings/oneOff ‏{ items: { [מזהה הוצאה]: { note } } }. */
 export const ONEOFF = 'חד-פעמי';
-export const undecided = r => !r.cat && !r.offsetOf && !r.oneOff;
+export const undecided = r => !r.cat && !r.offsetOf && !r.oneOff && !(r.back && net(r) === 0);
 
 /* מילות עצירה. ערים וסיומות מסלקה הן ידע של יועד — `יבנה` לבדה
    קישרה 13 סוחרים שאין ביניהם דבר (נמדד 5.9.2026). */
@@ -84,9 +84,11 @@ const n = v => { const x = Number(v); return isFinite(x) ? x : 0; };
 
 /* מסמך expenses → שורה פנימית. שמות קצרים כמו ב-v3, כדי שהלוגיקה
    המוסבת תישאר קריאה מול המקור. */
-export function rowOf(d, marks) {
+export function rowOf(d, marks, offsets) {
   const mark = marks && marks.items && marks.items[d.id];
+  const off = offsetFor(d, offsets);
   return {
+    back: off ? off.amount : 0, backNote: off ? s(off.note) : '', backSrc: off ? s(off.src) : '',
     id: d.id, date: s(d.date), card: s(d.card), billing: s(d.billingKey),
     merchant: s(d.merchant), norm: s(d.merchantNorm) || s(d.merchant),
     amount: n(d.amount), charge: n(d.charge),
@@ -96,6 +98,40 @@ export function rowOf(d, marks) {
     status: s(d.status) || 'pending', ruleId: s(d.ruleId), offsetOf: s(d.offsetOf),
     oneOff: !!mark, memo: mark ? s(mark.note) : '',
   };
+}
+
+/* ── קיזוז החזר מחוץ לכרטיס (פייבוקס, ביט, מזומן) ── settings/offsets:
+   items.<מזהה הוצאה> = { amount, src: מזהה שורת עו"ש או '', note }.
+   החיוב עצמו לא משתנה (הוא מה שירד בכרטיס); מה שנספר כהוצאה הוא net. */
+function offsetFor(d, offsets) {
+  const o = offsets && offsets.items && offsets.items[d.id];
+  const amount = o ? round2(Math.min(n(o.amount), n(d.charge))) : 0;
+  return amount > 0 ? { ...o, amount } : null;
+}
+export const net = r => round2(r.charge - (r.back || 0));
+
+/* מסמכי הוצאות כשהחיוב כבר אחרי קיזוז — לחיסכון החודשי. לא לסילוק
+   מול הבנק: שם משווים את מה שחויב באמת. */
+export function applyOffsets(expenses, offsets) {
+  return expenses.map(d => { const o = offsetFor(d, offsets); return o ? { ...d, charge: round2(n(d.charge) - o.amount) } : d; });
+}
+
+/* כמה מכל שורת עו"ש כבר שימש לקיזוז. */
+export function offsetUsed(expenses, offsets) {
+  const m = {};
+  expenses.forEach(d => { const o = offsetFor(d, offsets); if (o && o.src) m[o.src] = round2((m[o.src] || 0) + o.amount); });
+  return m;
+}
+
+/* מועמדים בעו"ש להחזר על הוצאה: כסף שנכנס (לא משכורת), מ-3 ימים לפניה
+   עד 120 אחריה, שעוד נשאר ממנו משהו. הקרובים בסכום קודם. הצעה בלבד. */
+export function refundCandidates(expense, bank, used = {}, { limit = 12 } = {}) {
+  const t = Date.parse(expense.date) || 0;
+  return bank.filter(b => b.amount > 0 && b.category !== 'משכורת')
+    .map(b => ({ b, left: round2(b.amount - (used[b.id] || 0)), dt: ((Date.parse(b.date) || 0) - t) / 86400000 }))
+    .filter(x => x.left > 0 && x.dt >= -3 && x.dt <= 120)
+    .sort((a, b) => Math.abs(a.left - expense.charge) - Math.abs(b.left - expense.charge) || a.dt - b.dt)
+    .slice(0, limit).map(x => ({ ...x.b, left: x.left }));
 }
 
 /* ── קטגוריות: מסמכי categories → { קטגוריה: [תתי קטגוריה] } ── */
@@ -217,7 +253,7 @@ export function autoReview(rows) {
 
 export function progress(rows) {
   /* זיכוי שקושר להוצאה (offsetOf) נחשב מוכרע — הוא נספר בקטגוריה שלה */
-  const done = r => r.cat || r.offsetOf;
+  const done = r => r.cat || r.offsetOf || (r.back && net(r) === 0);
   const ok = rows.filter(r => (r.status === 'ok' && done(r)) || (r.oneOff && !done(r))).length;
   const auto = rows.filter(r => r.status === 'auto' && done(r)).length;
   return { ok, auto, pending: rows.length - ok - auto, total: rows.length };
@@ -273,32 +309,34 @@ export function summarize(rows, opts = {}) {
   const byId = indexById(rows);
   const f = filterFn(opts, byId);
   const byCat = {}, bySub = {}, byMonth = {}, byTag = {}, buckets = {};
-  let consume = 0, transfer = 0, capital = 0, pending = 0, washed = 0, used = 0, oneOff = 0;
+  let consume = 0, transfer = 0, capital = 0, pending = 0, washed = 0, used = 0, oneOff = 0, returned = 0;
   rows.forEach(r => {
     if (f.wash.has(r.id)) { washed += Math.abs(r.charge); return; }
     if (!f.keep(r)) return;
     used++;
     const { cat, sub } = f.cat(r);
+    const v = net(r);
+    returned += r.back || 0;
     const b = creditBucket(cat);
-    buckets[b] = round2((buckets[b] || 0) + r.charge);
+    buckets[b] = round2((buckets[b] || 0) + v);
     /* התג נספר לפני הדליים: טיול אוסף גם קניות וגם מסעדות */
-    if (r.tag) byTag[r.tag] = round2((byTag[r.tag] || 0) + r.charge);
-    if (b === BUCKET.transfer) { transfer += r.charge; return; }
-    if (b === BUCKET.capital) { capital += r.charge; return; }
+    if (r.tag) byTag[r.tag] = round2((byTag[r.tag] || 0) + v);
+    if (b === BUCKET.transfer) { transfer += v; return; }
+    if (b === BUCKET.capital) { capital += v; return; }
     /* זיכוי שקושר להוצאה חד-פעמית מקטין גם את הסכום החד-פעמי */
-    if (r.oneOff || (r.offsetOf && byId[r.offsetOf] && byId[r.offsetOf].oneOff)) oneOff += r.charge;
+    if (r.oneOff || (r.offsetOf && byId[r.offsetOf] && byId[r.offsetOf].oneOff)) oneOff += v;
     const m = monthOf(r, f.basis);
-    byMonth[m] = round2((byMonth[m] || 0) + r.charge);
+    byMonth[m] = round2((byMonth[m] || 0) + v);
     const k = cat || PENDING;
-    if (!cat) pending += r.charge; else consume += r.charge;
-    byCat[k] = round2((byCat[k] || 0) + r.charge);
+    if (!cat) pending += v; else consume += v;
+    byCat[k] = round2((byCat[k] || 0) + v);
     const sk = `${k}|${sub || ''}`;
-    bySub[sk] = round2((bySub[sk] || 0) + r.charge);
+    bySub[sk] = round2((bySub[sk] || 0) + v);
   });
   const list = o => Object.entries(o).map(([k, v]) => ({ k, sum: v }));
   return {
     rows: used, consume: round2(consume), pending: round2(pending), spend: round2(consume + pending),
-    oneOff: round2(oneOff), regular: round2(consume + pending - oneOff),
+    oneOff: round2(oneOff), regular: round2(consume + pending - oneOff), returned: round2(returned),
     transfer: round2(transfer), capital: round2(capital), washed: round2(washed), buckets,
     byCat: list(byCat).map(x => ({ cat: x.k, sum: x.sum })).sort((a, b) => b.sum - a.sum),
     bySub: list(bySub).map(x => { const [cat, sub] = x.k.split('|'); return { cat, sub, sum: x.sum }; }).sort((a, b) => b.sum - a.sum),
@@ -396,7 +434,8 @@ export function loansOf(bank, loans) {
    · סילוק כרטיס שיש לו פירוט → העברה (הפירוט הוא ההוצאה).
    · סילוק כרטיס בלי פירוט → "הוצאה מרוכזת", נספרת במלואה. בלי זה
      חיוב של ₪16,938 (6/2026) היה נעלם, וכך גם כאל שאין לו דוח. */
-export function bankEffective(bank, expenses, loans) {
+export function bankEffective(bank, expenses, loans, offsets) {
+  const used = offsetUsed(expenses, offsets);
   const rec = reconcile(bank, expenses.map(e => ({ card: e.card, billing: e.billing, charge: e.charge })));
   const recById = Object.fromEntries(rec.map(x => [x.id, x]));
   return bank.map(r => {
@@ -410,7 +449,7 @@ export function bankEffective(bank, expenses, loans) {
       if (x.status === 'no-detail') { effBucket = BUCKET.consume; why = 'חיוב כרטיס בלי פירוט — הוצאה מרוכזת'; }
       else why = x.status === 'match' ? 'סילוק — תואם לפירוט' : `סילוק — פער ${x.gap}`;
     }
-    return { ...r, effBucket, effWhy: why, rec: recById[r.id] || null };
+    return { ...r, effBucket, effWhy: why, rec: recById[r.id] || null, offsetUsed: used[r.id] || 0 };
   });
 }
 
@@ -424,7 +463,8 @@ export function cashflow(effRows) {
     const b = r.effBucket;
     const v = r.amount;
     if (!b) o.pending += v;
-    else if (b === BUCKET.income) o.income += v;
+    /* החלק שקוזז מול הוצאה הוא החזר, לא הכנסה */
+    else if (b === BUCKET.income) { const back = r.offsetUsed || 0; o.income += v - back; o.transfer += back; }
     else if (b === BUCKET.consume) o.consume -= v;
     else if (b === BUCKET.transfer) o.transfer += v;
     else if (b === BUCKET.capital) o.capital += v;
