@@ -54,7 +54,7 @@
   --cmp-1: #c026d3; --cmp-2: #0d9488; --cmp-3: #7c3aed;
 
   --sans: "IBM Plex Sans Hebrew", "Segoe UI", Arial, sans-serif;
-  --mono: "IBM Plex Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  --mono: "IBM Plex Mono", "IBM Plex Sans Hebrew", "SFMono-Regular", Menlo, Consolas, monospace;
 
   --fs-hero: clamp(44px, 6vw, 68px);
   --fs-card: 26px;
