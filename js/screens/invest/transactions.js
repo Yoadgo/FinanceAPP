@@ -30,7 +30,7 @@ const CAT_LABEL = { STOCKS: 'מסחר', CASH: 'מזומן', INTEREST: 'ריבי�
 
 function draw(el, ctx, inv) {
   const q = state.q.trim().toUpperCase();
-  const rows = inv.rows
+  const rows = inv.rawRows
     .filter(r => state.portfolio === 'all' || r.Portfolio === state.portfolio)
     .filter(r => state.cat === 'all' || r.category === state.cat)
     .filter(r => !q || String(r.Symbol).toUpperCase().includes(q) || String(r.Name).toUpperCase().includes(q) || String(r.Type).includes(state.q.trim()))
@@ -42,14 +42,14 @@ function draw(el, ctx, inv) {
   let t = null;
   search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.q = search.value; draw(el, ctx, inv); document.getElementById('tx-q')?.focus(); }, 250); });
 
-  const unclassified = inv.rows.filter(r => r.category === 'UNCLASSIFIED').length;
+  const unclassified = inv.rawRows.filter(r => r.category === 'UNCLASSIFIED').length;
 
   mount(el, head(ctx),
     h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } },
       sel('tx-port', state.portfolio, [['all', 'כל התיקים'], ...inv.portfolios.map(p => [p, p])], v => { state.portfolio = v; draw(el, ctx, inv); }),
       sel('tx-cat', state.cat, [['all', 'כל הסוגים'], ...Object.entries(CAT_LABEL)], v => { state.cat = v; draw(el, ctx, inv); }),
       search,
-      h('span', { class: 'small muted' }, `${rows.length.toLocaleString('en-US')} מתוך ${inv.rows.length.toLocaleString('en-US')}`),
+      h('span', { class: 'small muted' }, `${rows.length.toLocaleString('en-US')} מתוך ${inv.rawRows.length.toLocaleString('en-US')}`),
       unclassified ? chip(`${unclassified} לא מסווגות`, 'attn') : chip('הכל מסווג', 'up')),
     table({
       columns: [

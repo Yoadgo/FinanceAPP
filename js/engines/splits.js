@@ -58,10 +58,90 @@ function priceAfter(closes, rows, s, date) {
   return t ? Math.abs(num(t.ExecutionRate)) : null;
 }
 
+/* ================================================================
+   פיצולים שלא רשומים בתנועות (23.12.2026) — data/splits.json.
+   הברוקר רושם פיצול רק למי שהחזיק את הנייר באותו יום, ורק אחרי שהקובץ
+   נקלט. לכן נשארו שני חורים, ושניהם נסגרים כאן מתוך רשימה של פיצולים
+   בשוק ({ symbol, date, ratio } — מניות אחרי ÷ מניות לפני):
+
+   א. אף תיק לא רשם את הפיצול, כי הנייר נמכר לפניו (NVDA 2022, NFLX 2022,
+      TQQQ 2023, SNDK 11.11.2026). המחירים מותאמים והכמויות לא, ולכן השווי
+      בעבר יצא נמוך פי 2–10. העסקאות שלפני הפיצול מוסבות: כמות × יחס,
+      מחיר ÷ יחס. הכסף (TotalFX) לא משתנה, ולכן גם לא הרווח.
+   ב. תיק החזיק ביום הפיצול והוא לא רשום בו (הקובץ עוד לא נקלט). מוסיפים
+      שורת SPLIT מחושבת. כשהקובץ האמיתי נקלט, השורה של הברוקר מחליפה אותה.
+
+   כשתיק אחד רשם פיצול ותיק אחר מכר לפניו — לא מסבים: המנועים כבר מכפילים
+   כמויות לפי האירוע של הנייר, בכל התיקים, והסבה הייתה סופרת פעמיים.
+   ================================================================ */
+const RECORD_WINDOW = 14;                                   // ימים: ברוקר רושם גם באיחור
+const near = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= RECORD_WINDOW * 86400000;
+
+/* rows — שורות מסווגות. מחזיר { rows, fills }; המקור לא משתנה. */
+export function applyMarketSplits(rows, market) {
+  let out = rows || [];
+  const fills = [];
+  [...(market || [])].sort((a, b) => (a.date < b.date ? -1 : 1)).forEach(({ symbol, date, ratio }) => {
+    if (!(ratio > 0) || ratio === 1) return;
+    const mine = out.filter(r => sym(r) === symbol && (r.category === 'STOCKS' || r.subCategory === 'SPLIT'));
+    if (!mine.some(r => day(r.Date) < date)) return;
+    const isRec = r => sym(r) === symbol && r.subCategory === 'SPLIT' && near(day(r.Date), date);
+    const recorded = new Set(mine.filter(isRec).map(r => (r.Portfolio || '').trim()));
+    const held = {};
+    mine.filter(r => day(r.Date) < date && !isRec(r)).forEach(r => {
+      const p = (r.Portfolio || '').trim(), q = num(r.Qty);
+      held[p] = (held[p] || 0) + (r.subCategory === 'SPLIT' ? q : r.subCategory === 'BUY_STOCK' ? Math.abs(q) : -Math.abs(q));
+    });
+    const missing = Object.keys(held).filter(p => held[p] > 0.01 && !recorded.has(p));
+    if (!recorded.size && !missing.length) {
+      out = out.map(r => (sym(r) === symbol && day(r.Date) < date && (r.category === 'STOCKS' || r.subCategory === 'SPLIT')
+        ? { ...r, Qty: num(r.Qty) * ratio, ExecutionRate: num(r.ExecutionRate) / ratio } : r));
+      return;
+    }
+    /* כל הרישומים של אותו פיצול עוברים ליום הפיצול בשוק: ברוקר רושם גם ימים אחרי, ואז
+       אותו פיצול היה נספר כשני אירועים, והמחירים שסביב הרישום נראים "כבר מותאמים".
+       בראש הרשימה: המנועים ממיינים לפי תאריך ואז לפי הסדר, והפיצול קודם לעסקאות של אותו יום. */
+    out = [...missing.map(p => {
+      fills.push({ symbol, date, ratio, portfolio: p, before: held[p], after: held[p] * ratio });
+      return { Date: date, Type: 'פיצול', Name: symbol, Symbol: symbol, Portfolio: p, Qty: held[p] * (ratio - 1), ExecutionRate: 0, Currency: '$',
+        Commission: 0, Fees: 0, TotalFX: 0, TotalILS: 0, CashBalanceILS: 0, EstimatedTax: 0, category: 'CASH', subCategory: 'SPLIT', label: 'פיצול מניות', computed: true };
+    }), ...out.filter(isRec).map(r => ({ ...r, Date: date })), ...out.filter(r => !isRec(r))];
+  });
+  return { rows: out, fills };
+}
+
+/* זיהוי פיצול בלי שאף אחד יגיד לנו: raw = { date: close } כפי שנסחר, rows =
+   [[date, close]] מהגיליון, מותאם לפיצולים. היחס ביניהם הוא 1 בלי פיצול,
+   וקופץ ביום הפיצול. מחזיר [{ date, ratio }]; יחס לא עגול נזרק (unclear). */
+export function detectSplits(raw, rows) {
+  const pts = (rows || []).filter(([d, v]) => raw[d] > 0 && v > 0).map(([d, v]) => ({ d, k: raw[d] / v })).sort((a, b) => (a.d < b.d ? -1 : 1));
+  const splits = [], unclear = [];
+  for (let i = 2; i < pts.length; i++) {
+    const r = pts[i - 1].k / pts[i].k;
+    if (Math.abs(Math.log(r)) < 0.15) continue;
+    /* יום בודד משובש אינו פיצול: היחס חייב להחזיק יומיים לפני, ויומיים אחרי אם
+       כבר יש כאלה (בלילה של הפיצול עצמו עוד אין — שם מספיק יחס עגול) */
+    if (Math.abs(pts[i - 2].k / pts[i - 1].k - 1) > 0.03 || (pts[i + 1] && Math.abs(pts[i + 1].k / pts[i].k - 1) > 0.03)) continue;
+    const n = snapRatio(r);
+    (n ? splits : unclear).push({ date: pts[i].d, ratio: n || r });
+  }
+  return { splits, unclear };
+}
+function snapRatio(r) {
+  const up = r > 1 ? r : 1 / r;
+  const n = [1.25, 1.5, ...Array.from({ length: 99 }, (_, i) => i + 2)].find(x => Math.abs(up / x - 1) < 0.015);
+  return n ? (r > 1 ? n : 1 / n) : null;
+}
+
 /* history — { SYM: [{date, close}] } ממוין. מחזיר עותק מותאם + רשימת ההתאמות
    שנעשו (לתצוגה/בדיקה). ההיסטוריה המקורית לא משתנה. */
-export function adjustHistory(history, rows) {
+export function adjustHistory(history, rows, market = []) {
   const ev = splitEvents(rows);
+  (market || []).forEach(({ symbol, date, ratio }) => {
+    const list = (ev[symbol] = ev[symbol] || []);
+    if (!list.some(e => near(e.date, date) && Math.abs(Math.log(e.ratio / ratio)) < 0.05)) list.push({ date, ratio });
+  });
+  Object.values(ev).forEach(l => l.sort((a, b) => (a.date < b.date ? -1 : 1)));
   const out = { ...(history || {}) }, applied = [];
   Object.entries(ev).forEach(([s, list]) => {
     let a = out[s]; if (!a || !a.length) return;

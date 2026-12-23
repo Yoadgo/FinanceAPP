@@ -10,7 +10,7 @@
    כך המשתמש השני לא מושך שוב, ויש מחיר (עם התאריך שלו) גם כשהגיליון
    לא זמין. כל מחיר נושא את התאריך שלו (חוק UX 3).
    ================================================================ */
-import { PRICES_URL, PRICES_RANGE, HISTORY_URL, CLOSES_URL, SYMBOL_HISTORY_URL } from '../config.js';
+import { PRICES_URL, PRICES_RANGE, HISTORY_URL, CLOSES_URL, SYMBOL_HISTORY_URL, SPLITS_URLS } from '../config.js';
 import * as store from './store.js';
 import { parseCsv } from '../ingest/csv.js';
 import { parsePricesSheet } from '../engines/pricesSheet.js';
@@ -175,6 +175,20 @@ export async function fillPriceGaps(docs, today = todayIso()) {
   }
   if (histError && !added && !fixed) throw histError;
   return { written: added + fixed, added, fixed };
+}
+
+/* רשימת הפיצולים בשוק (engines/splits.js). שני המקורות נכשלו → שגיאה, ולא
+   רשימה ריקה: בלי הרשימה כמויות ושווי של העבר היו משתנים בשקט. */
+export async function marketSplits() {
+  let err = null;
+  for (const url of SPLITS_URLS) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`רשימת הפיצולים החזירה ${res.status}`);
+      return await res.json();
+    } catch (e) { err = e; }
+  }
+  throw err;
 }
 
 /* משיכת כל ההיסטוריה (כ-1.5MB) וכתיבתה למסד. פעם אחת במיגרציה, ואחר

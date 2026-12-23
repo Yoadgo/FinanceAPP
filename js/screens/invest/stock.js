@@ -132,7 +132,7 @@ function main(el, ctx, data) {
       h('p', { class: 'small muted' }, s.qty > 0 ? 'למה קנית? מה המחיר שבו תסתפק, ומתי תודה שטעית? שלוש שורות עכשיו יחסכו ניחוש בעוד חצי שנה.' : 'אפשר לכתוב לקח על העסקאות שנסגרו.'));
   }
 
-  const tl = timeline(sym, entries, inv.rows);
+  const tl = timeline(sym, entries, inv.rawRows);
   const tlList = tl.length ? h('ol', { class: 'timeline' }, tl.map(it => timelineItem(it, el, ctx))) : h('p', { class: 'small muted' }, 'אין עדיין אירועים.');
 
   /* ── מספרים ── */
@@ -151,6 +151,8 @@ function main(el, ctx, data) {
     : note(hasHistory(market) ? `אין היסטוריית מחירים ל-${sym} בגיליון המחירים, ולכן אין גרף. כדי להוסיף: להוסיף את הנייר לגיליון "FinanceAPP — מחירים".`
       : `אין עדיין היסטוריית מחירים${autoHistoryError ? ` (המשיכה האוטומטית נכשלה: ${autoHistoryError})` : ''}, ולכן אין גרף.`, { kind: 'info' });
   let tc = null;
+  const fillNotes = (inv.splitFills || []).filter(x => x.symbol === sym).map(x => note(
+    `בתיק ${x.portfolio} הפיצול מ-${day(x.date)} עוד לא רשום בקובץ של הברוקר. הכמות חושבה לפי יחס הפיצול: ${fq(x.before)} הפכו ל-${fq(x.after)}.`, { kind: 'info' }));
   const drawTrade = async () => {
     /* שנה לפני הכניסה הראשונה, כדי לראות באיזו מגמה נקנה הנייר (יועד, 23.12.2026:
        "מספיק זמן אחורה"; קודם 30 יום) */
@@ -231,7 +233,7 @@ function main(el, ctx, data) {
 
   return h('section', { class: 'panel' }, header,
     h('div', { class: 'panel-b', style: { display: 'grid', gap: '14px' } },
-      chartPart, strip,
+      chartPart, ...fillNotes, strip,
       h('div', { class: 'grid cols-2' }, sellCard, statsCard), lots,
       verdict,
       h('div', { class: 'eyebrow' }, 'תזה ויומן'),
