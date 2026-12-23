@@ -10,7 +10,7 @@ import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, kpi, note, chip } from '../../ui/components.js';
 import { day, pct } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
-import { loansView, balanceSeries } from '../../engines/loans.js';
+import { loansView, balanceSeries, balanceLines } from '../../engines/loans.js';
 import { loadSpend } from './data.js';
 import { head } from './common.js';
 import { ils0, monthOf, ratePct, loanName, span, balanceChart, yearsPanel, simPanel, loanForm, saveLoan } from './loanParts.js';
@@ -50,7 +50,7 @@ function draw(el, data) {
     kpi({ label: 'ריבית', value: known.length ? ils0(V.interestLeft) : '—', size: 'sm', ctx: known.length ? `עוד צפויה · ${ils0(V.interestPaid)} כבר שולמה` : null }));
 
   const todo = [...V.needs, ...V.proposed];
-  const chart = balanceChart(balanceSeries(V.loans, V.asOf));
+  const chart = balanceChart(balanceSeries(V.loans, V.asOf), V.loans.length > 1 ? balanceLines(V.loans, V.asOf) : [], V.asOf);
   mount(el,
     head('הלוואות', QUESTION, add), strip,
     todo.length ? h('section', { class: 'panel' },
@@ -58,7 +58,7 @@ function draw(el, data) {
       h('div', { class: 'panel-b flush' }, h('div', { class: 'actionlist' }, todo.map(l => todoRow(l, data, openForm, redraw))))) : null,
     formBox,
     h('section', { class: 'panel' },
-      h('div', { class: 'panel-h' }, h('h2', null, 'היתרה לאורך זמן'), h('span', { class: 'chart-note' }, 'קו מלא: מה שקרה · מקווקו: צפוי')),
+      h('div', { class: 'panel-h' }, h('h2', null, 'היתרה לאורך זמן'), h('span', { class: 'chart-note' }, 'כחול: הכול יחד · דק: כל הלוואה · מקווקו: צפוי')),
       h('div', { class: 'panel-b' }, chart.el, V.needs.length ? h('p', { class: 'small muted' }, 'הלוואה שחסרים לה פרטים נשארת בגרף בסכום קבוע, עד שיוזנו.') : null)),
     h('section', { class: 'panel' },
       h('div', { class: 'panel-h' }, h('h2', null, 'ההלוואות'), h('span', { class: 'chart-note' }, 'לחיצה פותחת את הלוח המלא')),

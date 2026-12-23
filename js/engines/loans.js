@@ -334,10 +334,30 @@ export function balanceSeries(list, asOf) {
   if (!use.length) return { past: [], plan: [] };
   const lastPay = l => (l.rows.length ? l.rows[l.rows.length - 1].date : asOf);
   const from = use.map(l => l.start).sort()[0], to = use.map(lastPay).concat(asOf).sort().pop();
-  const at = d => round2(sum(use, l => (l.balance === null ? 0 : balanceAt(l, d))));
+  const at = d => totalAt(use, d);
   const days = new Set([from, asOf, ...use.map(l => l.start), ...use.flatMap(l => l.rows.map(r => r.date))]);
   const pts = [...days].filter(d => d >= from && d <= to).sort().map(time => ({ time, value: at(time) }));
   return { past: pts.filter(p => p.time <= asOf), plan: pts.filter(p => p.time >= asOf) };
+}
+
+/* כמה חייבים בסך הכול ביום מסוים (הלוואה שהיתרה שלה לא ידועה לא נספרת) */
+export const totalAt = (list, d) => round2(sum(list, l => (l.balance === null ? 0 : balanceAt(l, d))));
+
+/* כל הלוואה כקו משלה, מתחת לקו הכולל. הלוואות עם אותו מהלך בדיוק (אותו
+   סכום, אותם ימים ואותם תנאים) חוזרות כקו אחד עם כולן ב-loans: שני קווים
+   זהים מכסים זה את זה, והגרף היה נראה כאילו חסרה הלוואה. הלוואה בלי
+   פרטים נמשכת בסכום קבוע עד סוף הגרף, כמו בקו הכולל. */
+export function balanceLines(list, asOf) {
+  const use = list.filter(l => l.start && l.principal && l.balance !== null);
+  const all = balanceSeries(use, asOf), last = all.plan.length ? all.plan[all.plan.length - 1].time : asOf;
+  const groups = new Map();
+  use.forEach(l => {
+    const s = balanceSeries([l], asOf);
+    if (!l.rows.length && last > asOf) s.plan = [...s.plan, { time: last, value: s.plan[0].value }];
+    const key = JSON.stringify(s);
+    if (groups.has(key)) groups.get(key).loans.push(l); else groups.set(key, { loans: [l], ...s });
+  });
+  return [...groups.values()];
 }
 
 /* קרן וריבית לכל שנה — מה ששולם ומה שצפוי */

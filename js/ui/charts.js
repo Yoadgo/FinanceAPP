@@ -41,7 +41,8 @@ export const token = name => getComputedStyle(document.documentElement).getPrope
    format: v => טקסט לציר ולתווית                                       */
 /* zero: true — הציר מתחיל מ-0 (יתרת חוב: בלי זה ירידה קטנה נראית כמו סוף החוב).
    wheel: false — גלגלת העכבר גוללת את הדף ולא מגדילה את הגרף. */
-export async function timeChart(el, { series, format = v => v.toFixed(0), height, wheel = true, zero = false }) {
+/* סדרה עם soft: true = קו רקע: דק, חצי שקוף, בלי תווית בקצה. onHover(time | null) — לשורת ערכים. */
+export async function timeChart(el, { series, format = v => v.toFixed(0), height, wheel = true, zero = false, onHover = null }) {
   const L = await loadCharts();
   if (height) el.style.height = `${height}px`;
   const grid = token('--grid'), muted = token('--muted'), fg = token('--fg-2');
@@ -60,8 +61,8 @@ export async function timeChart(el, { series, format = v => v.toFixed(0), height
     handleScroll: { mouseWheel: wheel },
   });
   series.forEach(s => {
-    const color = s.color.startsWith('--') ? token(s.color) : s.color;
-    const opts = { color, lineColor: color, lineWidth: s.kind === 'area' ? 2 : 2, priceLineVisible: false, lastValueVisible: true, title: s.title || '', lineStyle: s.dashed ? 2 : 0,
+    const full = s.color.startsWith('--') ? token(s.color) : s.color, color = s.soft ? hexA(full, .85) : full;
+    const opts = { color, lineColor: color, lineWidth: s.soft ? 1 : 2, priceLineVisible: false, lastValueVisible: !s.soft, crosshairMarkerVisible: !s.soft, title: s.title || '', lineStyle: s.dashed ? 2 : 0,
       priceFormat: { type: 'custom', formatter: s.format || format }, ...(s.scale === 'left' ? { priceScaleId: 'left' } : {}),
       ...(zero ? { autoscaleInfoProvider: original => { const r = original(); return r && r.priceRange ? { ...r, priceRange: { ...r.priceRange, minValue: Math.min(0, r.priceRange.minValue) } } : r; } } : {}) };
     const ser = s.kind === 'area'
@@ -70,9 +71,14 @@ export async function timeChart(el, { series, format = v => v.toFixed(0), height
     ser.setData(s.data);
     if (s.markers && s.markers.length && L.createSeriesMarkers) L.createSeriesMarkers(ser, snapMarkers(s.markers, s.data));
   });
+  if (onHover) chart.subscribeCrosshairMove(p => onHover(p && p.time !== undefined ? isoTime(p.time) : null));
   chart.timeScale().fitContent();
   return chart;
 }
+
+/* הזמן חוזר כמחרוזת, כ-{ year, month, day } או כחותמת שניות — לפי הגרסה וסוג הקלט */
+const isoTime = t => (typeof t === 'string' ? t : typeof t === 'number' ? new Date(t * 1000).toISOString().slice(0, 10)
+  : t && t.year ? `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}` : null);
 
 /* גרף רווח נטו + ירידה מהשיא — שני חלונות (panes) באותו גרף, כך שציר הזמן,
    הקו החוצה, הזום והגלילה משותפים בלי סנכרון ידני (Lightweight Charts 5).
@@ -125,10 +131,7 @@ export async function pnlChart(el, { pnl, hwm, dd, markers = [], overlays = [], 
   chart.priceScale('right', 1).applyOptions({ scaleMargins: { top: 0.04, bottom: 0.04 }, borderColor: grid });
   const panes = chart.panes();
   if (panes[0] && panes[0].setStretchFactor) { panes[0].setStretchFactor(0.7); panes[1].setStretchFactor(0.3); }
-  /* הזמן חוזר כמחרוזת, כ-{ year, month, day } או כחותמת שניות — לפי הגרסה וסוג הקלט */
-  const iso = t => (typeof t === 'string' ? t : typeof t === 'number' ? new Date(t * 1000).toISOString().slice(0, 10)
-    : t && t.year ? `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}` : null);
-  if (onHover) chart.subscribeCrosshairMove(p => onHover(p && p.time !== undefined ? iso(p.time) : null));
+  if (onHover) chart.subscribeCrosshairMove(p => onHover(p && p.time !== undefined ? isoTime(p.time) : null));
   chart.timeScale().fitContent();
   return chart;
 }

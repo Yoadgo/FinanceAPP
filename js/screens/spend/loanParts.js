@@ -7,8 +7,8 @@ import { errorState } from '../../ui/components.js';
 import { timeChart, legend } from '../../ui/charts.js';
 import { stackBars } from '../../ui/stackBars.js';
 import { toast } from '../../ui/toast.js';
-import { ils } from '../../core/format.js';
-import { simulate, byYear } from '../../engines/loans.js';
+import { ils, day } from '../../core/format.js';
+import { simulate, byYear, balanceAt, totalAt } from '../../engines/loans.js';
 import { setLoan } from './data.js';
 import { monthName } from './common.js';
 
@@ -24,24 +24,41 @@ export function span(months) {
   return y && m ? `${Y} ו${m <= 2 ? '' : '-'}${M}` : y ? Y : M;
 }
 
-/* ── היתרה לאורך זמן: קו מלא = קרה, מקווקו = צפוי ── */
-export function balanceChart(series) {
+/* ── היתרה לאורך זמן: קו מלא = קרה, מקווקו = צפוי ──
+   lines (balanceLines) — קו דק לכל הלוואה מתחת לקו הכולל. השמות והיתרות
+   בשורה שמעל הגרף, ולא בקצה הקו: כל ההלוואות נגמרות באפס, והתוויות היו
+   נערמות. מעבר עם העכבר מחליף את היתרות ליום שעליו עומדים. */
+const LINE_COLORS = ['--cmp-3', '--s-3', '--cmp-1', '--muted'];
+const groupName = g => (g.loans.length === 1 || g.loans.some(l => l.name) ? g.loans.map(loanName).join(' + ')
+  : `${g.loans.length} הלוואות של ${ils0(g.loans[0].principal)} · ${monthOf(g.loans[0].start)}`);
+export function balanceChart(series, lines = [], asOf = null) {
   const box = h('div', { class: 'chart', style: { height: '280px' } });
+  const colorOf = i => LINE_COLORS[Math.min(i, LINE_COLORS.length - 1)];
+  const key = lines.length ? h('div', { class: 'ln-key' }) : null;
+  const say = time => {
+    const on = time || asOf, all = lines.flatMap(g => g.loans);
+    const item = (color, name, v, cls, sub) => h('span', { class: cls }, h('i', { style: { background: `var(${color})` } }), name, ' ', num(ils0(v)), sub ? h('small', null, ` ${sub}`) : null);
+    mount(key, h('span', { class: 'when' }, day(on)),
+      item('--s-1', 'סך הכול', totalAt(all, on), 'all'),
+      lines.map((g, i) => item(colorOf(i), groupName(g), balanceAt(g.loans[0], on), null, g.loans.length > 1 ? 'כל אחת' : null)));
+  };
+  if (key) say(null);
   let chart = null, seq = 0;
   async function draw(sim) {
     const mine = ++seq;
-    const lines = [{ title: 'צפוי', color: '--s-1', kind: 'line', dashed: true, data: series.plan }];
-    if (sim) lines.push({ title: 'עם הקדמה', color: '--cmp-2', kind: 'line', data: sim });
-    if (series.past.length) lines.push({ title: '', color: '--s-1', kind: 'area', data: series.past });
+    const soft = lines.flatMap((g, i) => [{ data: g.past }, { data: g.plan, dashed: true }].map(s => ({ ...s, color: colorOf(i), kind: 'line', soft: true })));
+    const main = [{ title: 'צפוי', color: '--s-1', kind: 'line', dashed: true, data: series.plan }];
+    if (sim) main.push({ title: 'עם הקדמה', color: '--cmp-2', kind: 'line', data: sim });
+    if (series.past.length) main.push({ title: '', color: '--s-1', kind: 'area', data: series.past });
     try {
-      const made = await timeChart(box, { series: lines.filter(l => l.data.length), format: short, wheel: false, zero: true });
+      const made = await timeChart(box, { series: [...soft, ...main].filter(l => l.data.length), format: short, wheel: false, zero: true, onHover: key ? say : null });
       if (mine !== seq) { made.remove(); return; }
       if (chart) chart.remove();
       chart = made;
     } catch (e) { mount(box, errorState({ title: 'הגרף לא נטען', error: e })); }
   }
   draw(null);
-  return { el: box, draw };
+  return { el: key ? h('div', null, key, box) : box, draw };
 }
 
 /* ── קרן מול ריבית לפי שנה ── */
