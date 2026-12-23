@@ -11,8 +11,9 @@ function step(max, n = 4) {
 }
 
 /* items: [{ key, label, name, total, parts: { מפתח: סכום } }] · order: סדר המפתחות מלמטה למעלה
-   color(k) · focus = מפתח שנשאר צבוע, השאר דהויים · line = { value, label } קו ממוצע */
-export function stackBars({ items, order, color, format, selected = null, focus = null, line = null, onPick, onHover, label }) {
+   color(k) · focus = מפתח שנשאר צבוע, השאר דהויים · line = { value, label } קו ממוצע
+   from: 'start' = נפתח על התקופה הראשונה (לוח שמסתכל קדימה) */
+export function stackBars({ items, order, color, format, selected = null, focus = null, line = null, onPick, onHover, label, from = 'end' }) {
   const sums = items.map(i => order.reduce((a, k) => a + Math.max(0, i.parts[k] || 0), 0));
   const max = Math.max(1, ...sums, line ? line.value : 0);
   const st = step(max), top = Math.ceil((max * 1.08) / st) * st;
@@ -30,7 +31,7 @@ export function stackBars({ items, order, color, format, selected = null, focus 
   h('span', { class: 'sb-label' }, it.label)));
   const scroll = h('div', { class: 'sb-scroll', onpointerleave: () => onHover(null) }, h('div', { class: 'sb-cols' },
     h('div', { class: 'sb-grid', 'aria-hidden': 'true' }, ticks.map(t => h('i', { style: { bottom: at(t) } })), line ? h('b', { style: { bottom: at(line.value) } }) : null), cols));
-  requestAnimationFrame(() => { scroll.scrollLeft = scroll.scrollWidth; });
+  if (from === 'end') requestAnimationFrame(() => { scroll.scrollLeft = scroll.scrollWidth; });
   return h('div', { class: `sb${selected ? ' picked' : ''}`, role: 'group', 'aria-label': label },
     h('div', { class: 'sb-axis', 'aria-hidden': 'true' }, ticks.map(t => h('span', { style: { bottom: at(t) } }, format(t)))),
     scroll,

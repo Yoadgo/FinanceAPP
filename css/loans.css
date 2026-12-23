@@ -1,0 +1,47 @@
+/* ================================================================
+   LOANS — מסך ההלוואות וכרטיס הלוואה. קידומת .ln-. רק טוקנים.
+   ================================================================ */
+.ln-strip { grid-template-columns: 1.4fr 1.2fr 1fr 1fr; }
+.ln-strip:has(> :nth-child(5)) { grid-template-columns: 1.3fr 1.1fr 1fr 1fr 1fr; }
+.ln-strip > .kpi:first-child .value { font-size: 32px; }
+
+.ln-row { display: grid; grid-template-columns: minmax(170px, 1.6fr) minmax(110px, 1.2fr) 1fr .8fr .7fr 1fr; gap: var(--s4); align-items: start; padding: 12px var(--s4); border-top: 1px solid var(--grid); color: inherit; text-decoration: none; }
+.ln-row:first-child { border-top: 0; }
+.ln-row:hover { background: var(--sunken); }
+.ln-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ln-n { min-width: 0; display: grid; gap: 3px; }
+.ln-chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ln-prog { display: grid; gap: 4px; padding-top: 6px; }
+.ln-form:empty { display: none; }
+.ln-bar { height: 8px; border-radius: 4px; background: var(--grid); overflow: hidden; }
+.ln-bar i { display: block; height: 100%; border-radius: 4px; background: var(--s-1); }
+.ln-c { display: grid; gap: 1px; align-content: start; min-width: 0; }
+.ln-c .label { font-size: 11.5px; color: var(--muted); }
+.ln-c > .num { justify-self: start; font-size: 15px; }
+
+/* סימולטור */
+.ln-slides { display: grid; gap: var(--s4); }
+.ln-slide { display: grid; gap: 6px; }
+.ln-slide input { width: 100%; accent-color: var(--accent); min-height: 24px; }
+.ln-sim-out { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); padding: var(--s3) var(--s4); background: var(--sunken); border-radius: var(--r-mid); }
+.ln-sim-out > div { display: grid; gap: 2px; }
+.ln-sim-out b { font-size: 18px; font-weight: 600; }
+
+.ln-rates { display: flex; gap: 4px 20px; flex-wrap: wrap; margin-top: 4px; }
+.ln-exp { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--grid); padding-top: var(--s3); font-size: 13px; }
+.ln-exp p { flex-basis: 100%; }
+.ln-sched > summary { cursor: pointer; list-style: none; }
+.ln-sched > summary::-webkit-details-marker { display: none; }
+
+/* קרן מול ריבית: בלי עמודת הממוצע, ו-10 שנים ויותר נכנסות בלי גלילה */
+.ln-years .sb { grid-template-columns: 46px minmax(0, 1fr); --sb-h: 200px; }
+.ln-years .sb-col { flex-basis: 34px; }
+.ln-years .sb-total { font-size: 10px; padding: 0 1px; }
+
+@media (max-width: 900px) {
+  .ln-two { grid-template-columns: 1fr; }
+  .ln-strip, .ln-strip:has(> :nth-child(5)) { grid-template-columns: 1fr 1fr; }
+  .ln-strip > .kpi:first-child { grid-column: 1 / -1; }
+  .ln-row { grid-template-columns: 1fr 1fr; gap: 10px var(--s4); }
+  .ln-n, .ln-prog { grid-column: 1 / -1; }
+}

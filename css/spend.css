@@ -132,12 +132,10 @@ label.sp-rule { display: inline-flex; gap: 6px; align-items: center; color: var(
 .sp-dt i.less { right: 50%; background: var(--s-2); }
 .sp-extra > summary { color: var(--fg-2); }
 
-/* זיכויים והלוואות */
+/* זיכויים */
 .sp-pair { display: inline-block; margin-inline-start: 8px; padding: 1px 6px; border-radius: var(--r-chip); background: var(--sunken); font-family: var(--mono); font-size: 11px; }
-.sp-credit, .sp-loan { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; padding: 8px 0; border-top: 1px solid var(--grid); }
-.sp-loan-set { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.sp-loan-set input { width: 150px; }
-.sp-credit:first-of-type, .sp-loan:first-child { border-top: 0; }
+.sp-credit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; padding: 8px 0; border-top: 1px solid var(--grid); }
+.sp-credit:first-of-type { border-top: 0; }
 
 /* עריכת קטגוריות */
 .sp-catlist { display: grid; }

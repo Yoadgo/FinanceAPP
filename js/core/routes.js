@@ -31,6 +31,7 @@ export const WORLDS = [
       { id: 'breakdown', label: 'על מה הוצאנו', stage: 4, load: () => import('../screens/spend/breakdown.js') },
       { id: 'pending', label: 'לסיווג', stage: 4, load: () => import('../screens/spend/pending.js') },
       { id: 'cashflow', label: 'עו"ש ותזרים', stage: 4, load: () => import('../screens/spend/cashflow.js') },
+      { id: 'loans', label: 'הלוואות', stage: 4, load: () => import('../screens/spend/loans.js') },
       { id: 'rules', label: 'כללים וקטגוריות', stage: 4, load: () => import('../screens/spend/rules.js') },
     ],
   },

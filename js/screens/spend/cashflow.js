@@ -6,6 +6,7 @@
    · סילוק כרטיס שיש לו פירוט = העברה (ההוצאה היא הפירוט). בלי פירוט —
      "הוצאה מרוכזת", נספרת במלואה. פער — דגל אדום עם הסכום.
    · ריבית הלוואה — לפי ההלוואה (יועד, 29.9.2026). ברירת מחדל: הוצאה.
+     ההגדרה בכרטיס ההלוואה (screens/spend/loan.js).
    · שורה שאף כלל לא זיהה נשארת "בהמתנה" בלי דלי — לא מנחשים.
    החישוב החודשי זהה לבית (engines/savings.js), בלי ה"צפוי".
    ================================================================ */
@@ -16,6 +17,7 @@ import { ils } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
 import * as store from '../../core/store.js';
 import * as S from '../../engines/spend.js';
+import { loansView } from '../../engines/loans.js';
 import { monthSavings } from '../../engines/savings.js';
 import { creditBucket } from '../../engines/ingestPlan.js';
 import { loadSpend, applyLocal } from './data.js';
@@ -79,7 +81,7 @@ function draw(el, ctx, data) {
     head('עו"ש ותזרים', 'מה נכנס, מה יצא, ולאן'),
     monthsBar, strip, partialNote, creditNote,
     pendingPanel(data, redraw),
-    h('div', { class: 'grid main-side' }, flowPanel(flow), loansPanel(data, redraw)),
+    h('div', { class: 'grid main-side' }, flowPanel(flow), loansPanel(data)),
     reconcilePanel(eff),
     rowsPanel(eff.filter(r => String(r.date).slice(0, 7) === ui.month), data, redraw));
 }
@@ -100,36 +102,15 @@ function flowPanel(flow) {
     })));
 }
 
-/* ── ריבית לפי הלוואה ── */
-function loansPanel(data, redraw) {
-  const loans = S.loansOf(data.bank, data.loans);
-  const body = h('div', { class: 'panel-b' });
-  if (!loans.length) body.append(h('p', { class: 'small muted' }, 'אין תנועות ריבית על הלוואה בעו"ש.'));
-  loans.forEach(l => {
-    const name = h('input', { class: 'btn sm', value: l.name, placeholder: 'שם (למשל משכנתא)', 'aria-label': `שם הלוואה ${l.key}` });
-    const save = async exp => {
-      const cfg = { name: name.value.trim(), interestIsExpense: exp };
-      try {
-        /* עדכון של ההלוואה הזו בלבד — לא החלפת המסמך כולו, כדי לא למחוק
-           הגדרה שדרי שמרה בינתיים להלוואה אחרת */
-        if (data.loans) await store.patch('settings', 'loans', { [`items.${l.key}`]: cfg });
-        else await store.put('settings', 'loans', { items: { [l.key]: cfg } });
-        const items = { ...((data.loans && data.loans.items) || {}), [l.key]: cfg };
-        data.loans = { ...(data.loans || {}), items };
-        toast(`ריבית הלוואה ${l.key}: ${exp ? 'נספרת כהוצאה' : 'חלק מההלוואה (לא הוצאה)'}`);
-        redraw();
-      } catch (e) { toast(`השמירה נכשלה: ${e.message || e}`); }
-    };
-    name.addEventListener('change', () => save(l.interestIsExpense));
-    body.append(h('div', { class: 'sp-loan' },
-      h('div', null, h('b', null, l.name || `הלוואה ${l.key}`), h('div', { class: 'small muted' }, `מס' ${l.key} · ${l.rows} חיובי ריבית · אחרון ${dm(l.last)}`)),
-      num(ils(l.interest)),
-      h('div', { class: 'sp-loan-set' }, name, h('span', { class: 'small muted' }, 'הריבית היא:'),
-        seg([[true, 'הוצאה'], [false, 'חלק מההלוואה']], l.interestIsExpense, v => save(v), `ריבית הלוואה ${l.key}`))));
-  });
+/* ── הלוואות: המצב בשורה, והמסך המלא בלחיצה ── */
+function loansPanel(data) {
+  const V = loansView(data.bank, data.loans);
+  if (!V.loans.length) return null;
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'ריבית על הלוואות')),
-    body, h('p', { class: 'small muted', style: { padding: '0 16px 12px' } }, 'הקרן היא תמיד "הון" (החזר חוב = חיסכון). הריבית — לפי ההלוואה: כסף שהלך לבנק, או חלק מעלות הנכס.'));
+    h('div', { class: 'panel-h' }, h('h2', null, 'הלוואות'), h('a', { class: 'btn sm', href: hrefOf('spend', 'loans') }, 'למסך ההלוואות')),
+    h('div', { class: 'panel-b' },
+      h('div', { class: 'kv' }, h('span', null, 'נשאר להחזיר'), num(ils(V.balance, { digits: 0 }))),
+      h('div', { class: 'kv' }, h('span', null, 'החזר חודשי'), num(ils(V.payment, { digits: 0 })))));
 }
 
 /* ── התאמת אשראי ↔ עו"ש ── */

@@ -21,6 +21,7 @@
    ================================================================ */
 import { creditBucket } from './ingestPlan.js';
 import { reconcile } from './bankRules.js';
+import { rowLoanIds } from './loans.js';
 
 export const BUCKET = { income: 'הכנסה', consume: 'צריכה', transfer: 'העברה', capital: 'הון' };
 export const PENDING = 'בהמתנה';
@@ -422,30 +423,15 @@ export function offsetCandidates(credit, rows, { limit = 8 } = {}) {
    עו"ש
    ================================================================ */
 
-/* מספר ההלוואה מתוך "ריבית על הלוואה 31/05 00111" → '00111'. */
-export function loanKeyOf(desc) {
-  const m = String(desc || '').match(/(\d{3,})\s*$/);
-  return m ? m[1] : '';
-}
 export const isInterest = r => r.category === 'החזר הלוואה' && r.subcategory === 'ריבית';
 
 /* ריבית: "בהתאם להלוואה" (יועד, 29.9.2026). לכל הלוואה הגדרה אם
-   הריבית שלה היא הוצאה; ברירת המחדל — הוצאה. loans = settings/loans. */
-export function interestIsExpense(r, loans) {
-  const k = loanKeyOf(r.desc);
-  const cfg = loans && loans.items && loans.items[k];
+   הריבית שלה היא הוצאה; ברירת המחדל — הוצאה. loans = settings/loans,
+   loanId מ-loans.rowLoanIds. המספר בסוף תיאור השורה הוא הריבית עצמה
+   (00575 = 5.75%), לא מזהה של הלוואה. */
+export function interestIsExpense(loanId, loans) {
+  const cfg = loans && loans.items && loans.items[loanId];
   return cfg ? cfg.interestIsExpense !== false : true;
-}
-
-export function loansOf(bank, loans) {
-  const m = {};
-  bank.filter(isInterest).forEach(r => {
-    const k = loanKeyOf(r.desc) || '—';
-    const o = m[k] = m[k] || { key: k, name: (loans && loans.items && loans.items[k] && loans.items[k].name) || '', rows: 0, interest: 0, last: '' };
-    o.rows++; o.interest = round2(o.interest - r.amount); if (r.date > o.last) o.last = r.date;
-    o.interestIsExpense = interestIsExpense(r, loans);
-  });
-  return Object.values(m).sort((a, b) => b.interest - a.interest);
 }
 
 /* הדלי שבו שורת עו"ש נספרת בפועל, והסיבה:
@@ -456,11 +442,12 @@ export function loansOf(bank, loans) {
 export function bankEffective(bank, expenses, loans, offsets) {
   const used = offsetUsed(expenses, offsets);
   const rec = reconcile(bank, expenses.map(e => ({ card: e.card, billing: e.billing, charge: e.charge })));
+  const loanOf = rowLoanIds(bank, loans);
   const recById = Object.fromEntries(rec.map(x => [x.id, x]));
   return bank.map(r => {
     let effBucket = r.bucket, why = '';
     if (isInterest(r)) {
-      const exp = interestIsExpense(r, loans);
+      const exp = interestIsExpense(loanOf[r.id], loans);
       effBucket = exp ? BUCKET.consume : BUCKET.capital;
       why = exp ? 'ריבית — מוגדרת כהוצאה' : 'ריבית — מוגדרת כחלק מההלוואה';
     } else if (recById[r.id]) {
