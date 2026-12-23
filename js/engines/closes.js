@@ -142,3 +142,52 @@ export function planFill(existing, file) {
   if (file && file.fx) one(`fx_${file.year}`, 'rates', file.fx, { year: file.year });
   return { create, update, added, fixed };
 }
+
+/* ================================================================
+   היסטוריה מלאה לנייר חדש (23.12.2026) — data/history/{SYM}.json.
+   הסקריפט הלילי מושך פעם אחת את כל ההיסטוריה של נייר שנוסף לגיליון
+   (מ-2022, או מיום ההנפקה), והאפליקציה משלימה ממנה את המסד. לפני כן
+   לנייר חדש היו סגירות רק מהיום שבו נוסף.
+     index.json: { SYM: 'YYYY-MM-DD' } — הסגירה הראשונה בקובץ;
+                 null = נייר מהצילום המקורי, ההיסטוריה שלו כבר במסד.
+     {SYM}.json: { 'YYYY-MM-DD': close }
+   ================================================================ */
+
+/* rows = [[date, close]] מהגיליון (מותאם לפיצולים) · known = { date: close }
+   שכבר בקבצי הסגירות. מחזיר רק ימים שאינם ב-known. אם הסדרות על בסיס אחר
+   (פיצול בין לבין: SNDK 8:1), הימים שלפני הסגירה המוכרת הראשונה מוכפלים
+   ביחס שביום החופף, כדי שלא תיווצר קפיצה מדומה בנקודת החיבור. */
+export function historyForSymbol(rows, known = {}) {
+  const sheet = new Map(rows), days = Object.keys(known).sort(), join = days.find(d => sheet.has(d));
+  const k = join ? known[join] / sheet.get(join) : 1, scale = Math.abs(k - 1) > 0.02 ? k : 1;
+  const out = {};
+  rows.forEach(([d, v]) => {
+    if (known[d] !== undefined || !(v > 0)) return;
+    if (scale !== 1 && d > join) return;                    // אחרי נקודת החיבור הבסיס לא ידוע
+    out[d] = r4(v * scale);
+  });
+  return out;
+}
+
+/* אילו ניירות מהאינדקס חסרים במסד: אין להם סגירה כל כך מוקדמת. docs = אוסף market. */
+export function symbolsToBackfill(docs, index) {
+  const first = {};
+  (docs || []).forEach(d => {
+    if (!d || !d.symbol || !d.closes) return;
+    const days = Object.keys(d.closes).sort(); if (!days.length) return;
+    const iso = `${d.year}-${days[0]}`;
+    if (!first[d.symbol] || iso < first[d.symbol]) first[d.symbol] = iso;
+  });
+  return Object.keys(index || {}).filter(s => index[s] && (!first[s] || first[s] > index[s]));
+}
+
+/* מוסיף היסטוריה של נייר לקבצי השנה (byYear = { 2026: file }), לפני planFill:
+   כך כל מסמך שנה נכתב פעם אחת. סגירה מקובץ הלילה מנצחת. */
+export function addHistoryToYears(byYear, sym, hist) {
+  Object.entries(hist || {}).forEach(([d, v]) => {
+    const y = Number(d.slice(0, 4)), f = (byYear[y] = byYear[y] || { year: y, closes: {} });
+    const c = (f.closes[sym] = f.closes[sym] || {});
+    if (c[d.slice(5, 10)] === undefined) c[d.slice(5, 10)] = v;
+  });
+  return byYear;
+}

@@ -44,6 +44,8 @@ export const HISTORY_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTee
    אחד לא פותח את האפליקציה. נקרא ישר מהריפו ולא מהאתר: קומיט של Actions לא
    מפעיל בנייה מחדש של GitHub Pages, ולכן העותק שבאתר היה נשאר ישן. */
 export const CLOSES_URL = year => `https://raw.githubusercontent.com/yoadgo/financeapp/main/data/closes-${year}.json`;
+/* ההיסטוריה המלאה של נייר שנוסף לגיליון אחרי הצילום: name = 'index' או סימול */
+export const SYMBOL_HISTORY_URL = name => `https://raw.githubusercontent.com/yoadgo/financeapp/main/data/history/${name}.json`;
 
 /* מדד ברירת המחדל לאלפא — הוחלט 29.9.2026. */
 export const BENCHMARK = 'IVV';

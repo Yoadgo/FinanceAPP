@@ -10,7 +10,7 @@
    כך המשתמש השני לא מושך שוב, ויש מחיר (עם התאריך שלו) גם כשהגיליון
    לא זמין. כל מחיר נושא את התאריך שלו (חוק UX 3).
    ================================================================ */
-import { PRICES_URL, PRICES_RANGE, HISTORY_URL, CLOSES_URL } from '../config.js';
+import { PRICES_URL, PRICES_RANGE, HISTORY_URL, CLOSES_URL, SYMBOL_HISTORY_URL } from '../config.js';
 import * as store from './store.js';
 import { parseCsv } from '../ingest/csv.js';
 import { parsePricesSheet } from '../engines/pricesSheet.js';
@@ -18,7 +18,7 @@ import { docsFromHistory } from '../engines/series.js';
 import { mergeFxDocs, fxFromLatest, fxHoleStart, parseFrankfurter } from '../engines/fx.js';
 import { todayIso } from './format.js';
 import { usSession } from '../engines/marketHours.js';
-import { closeTarget, expectedTradeDate, closesFrom, mergeCloses, mergeHistoryDocs, planFill } from '../engines/closes.js';
+import { closeTarget, expectedTradeDate, closesFrom, mergeCloses, mergeHistoryDocs, planFill, symbolsToBackfill, addHistoryToYears } from '../engines/closes.js';
 
 /* כמה זמן תמונת המחירים נחשבת עדכנית. בשעות המסחר live.js מבקש 5
    דקות; מחוצה להן 6 שעות (אין מה לרענן). */
@@ -147,22 +147,33 @@ export async function fillFxGaps(fxDocs, today = todayIso()) {
   return { written: changed.length, from, rates: rows.length };
 }
 
-/* השלמת סגירות מקובץ הלילה. docs = כל אוסף market. בינואר בודקים גם את
-   השנה הקודמת. קובץ שעוד לא קיים (404) = אין מה להשלים. */
+/* השלמת סגירות מקובץ הלילה, והיסטוריה מלאה לנייר חדש. docs = כל אוסף
+   market. בינואר בודקים גם את השנה הקודמת. קובץ שעוד לא קיים (404) = אין
+   מה להשלים. */
+async function repoJson(url) {
+  const res = await fetch(url);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`קובץ הסגירות החזיר ${res.status}`);
+  return res.json();
+}
 export async function fillPriceGaps(docs, today = todayIso()) {
   const existing = {};
   (docs || []).forEach(d => { existing[d.id] = d; });
   const year = Number(today.slice(0, 4)), years = today.slice(5, 7) === '01' ? [year - 1, year] : [year];
+  const byYear = {};
+  for (const y of years) { const f = await repoJson(CLOSES_URL(y)); if (f) byYear[y] = f; }
+  let histError = null;
+  try {
+    for (const s of symbolsToBackfill(docs, await repoJson(SYMBOL_HISTORY_URL('index')))) addHistoryToYears(byYear, s, await repoJson(SYMBOL_HISTORY_URL(s)));
+  } catch (e) { histError = e; }                            // הסגירות היומיות נרשמות גם אם ההיסטוריה נכשלה
   let added = 0, fixed = 0;
-  for (const y of years) {
-    const res = await fetch(CLOSES_URL(y));
-    if (res.status === 404) continue;
-    if (!res.ok) throw new Error(`קובץ הסגירות החזיר ${res.status}`);
-    const plan = planFill(existing, await res.json());
+  for (const file of Object.values(byYear)) {
+    const plan = planFill(existing, file);
     if (plan.create.length) await store.putMany('market', plan.create);
     if (plan.update.length) await store.patchMany('market', plan.update);
     added += plan.added; fixed += plan.fixed.length;
   }
+  if (histError && !added && !fixed) throw histError;
   return { written: added + fixed, added, fixed };
 }
 

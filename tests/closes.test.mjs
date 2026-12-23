@@ -2,7 +2,7 @@
 import { section, ok, eq } from './lib.mjs';
 import { parsePricesSheet } from '../js/engines/pricesSheet.js';
 import { parseCsv } from '../js/ingest/csv.js';
-import { closeTarget, expectedTradeDate, isHalfDay, closesFrom, mergeCloses, mergeHistoryDocs, prevWeekday, addToFile, planFill } from '../js/engines/closes.js';
+import { closeTarget, expectedTradeDate, isHalfDay, closesFrom, mergeCloses, mergeHistoryDocs, prevWeekday, addToFile, planFill, historyForSymbol, symbolsToBackfill, addHistoryToYears } from '../js/engines/closes.js';
 
 section('סגירה יומית');
 {
@@ -77,4 +77,25 @@ section('קובץ הסגירות הלילי');
   eq(p.fixed.length, 2, 'שני תיקונים מדווחים');
   const after = planFill({ px_IVV_2026: { closes: { '12-21': 734.12, '12-22': 731.4 } }, px_INTC_2026: { closes: { '12-22': 56.87 } }, fx_2026: { rates: { '12-22': 3.338 } } }, file);
   eq(after.update.length + after.create.length, 0, 'הרצה שנייה → אין מה לכתוב');
+}
+
+section('היסטוריה מלאה לנייר חדש');
+{
+  const J = x => JSON.stringify(x);
+  const rows = [['2022-01-03', 10], ['2025-12-31', 12], ['2026-12-21', 15.79], ['2026-12-22', 15.68]];
+  eq(J(historyForSymbol(rows, { '2026-12-22': 15.7 })), J({ '2022-01-03': 10, '2025-12-31': 12, '2026-12-21': 15.79 }), 'כל הימים שאינם ידועים, בלי הכפלה');
+  eq(J(historyForSymbol(rows)), J(Object.fromEntries(rows)), 'אין סגירות ידועות — הכול');
+  /* SNDK: הגיליון מותאם לפיצול 8:1, הקבצים גולמיים. 25.6 בגיליון 250 → 2,000 */
+  eq(J(historyForSymbol([['2026-06-25', 250], ['2026-06-26', 261.34], ['2026-12-01', 93.87]], { '2026-06-26': 2090.72 })), J({ '2026-06-25': 2000 }), 'בסיס אחר → מוכפל ביחס של יום החיבור');
+
+  const docs = [{ id: 'px_NEW_2026', symbol: 'NEW', year: 2026, closes: { '12-22': 15.7 } }, { id: 'px_OLD_2022', symbol: 'OLD', year: 2022, closes: { '01-03': 1 } }];
+  const index = { NEW: '2022-01-03', OLD: '2022-01-03', SNAP: null, IPO: '2026-06-12' };
+  eq(symbolsToBackfill(docs, index).join(), 'NEW,IPO', 'רק מי שחסר לו; נייר מהצילום לא נמשך');
+
+  const byYear = addHistoryToYears({ 2026: { year: 2026, closes: { NEW: { '12-22': 15.68 } }, fx: {} } }, 'NEW', { '2022-01-03': 10, '2026-12-21': 15.79, '2026-12-22': 99 });
+  eq(J(byYear[2026].closes.NEW), J({ '12-22': 15.68, '12-21': 15.79 }), 'סגירה מקובץ הלילה מנצחת');
+  const db = Object.fromEntries(docs.map(d => [d.id, d]));
+  const p22 = planFill(db, byYear[2022]), p26 = planFill(db, byYear[2026]);
+  eq(p22.create[0].id, 'px_NEW_2022', 'שנה ישנה → מסמך חדש');
+  eq(J(p26.update), J([{ id: 'px_NEW_2026', fields: { 'closes.12-21': 15.79 } }]), 'השנה הנוכחית → רק היום החסר');
 }
