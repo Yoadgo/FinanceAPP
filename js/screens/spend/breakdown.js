@@ -8,7 +8,7 @@
    נפתחת על ההוצאות הרגילות, כדי שטיול לא יסתיר את השוטף.
 
    לא נספרים: העברות, הון, זוג עסקה וביטול. סילוק כרטיס — הפירוט הוא
-   ההוצאה. מוצגים בתחתית, בלחיצה.
+   ההוצאה. העברות והון מוצגים בתחתית, בלחיצה, ושם מתקנים ומקזזים.
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, kpi, chip, table } from '../../ui/components.js';
@@ -24,7 +24,7 @@ import { head, seg, catColor, monthName, monthShort, dm, bar } from './common.js
 import { rowsTable } from './rowTools.js';
 
 /* open: undefined = הקבוצה הגדולה פתוחה, null = נסגרה בלחיצה */
-const ui = { basis: 'billing', range: 12, kind: 'regular', month: null, view: 'month', slice: 'cat', open: undefined, more: false, extra: false };
+const ui = { basis: 'billing', range: 12, kind: 'regular', month: null, view: 'month', slice: 'cat', open: undefined, more: false, extra: false, moved: false };
 const ils0 = v => ils(v, { digits: 0 });
 const short = v => (Math.abs(v) >= 1000 ? `₪${Math.round(v / 100) / 10}K` : `₪${Math.round(v)}`);
 const KIND = { regular: ['רגיל', 'var(--accent)'], trip: ['טיולים', '#8fb2f7'], oneoff: [S.ONEOFF, '#f2b45c'] };
@@ -72,6 +72,7 @@ function draw(el, data) {
     monthsPanel({ list: all, months, set }),
     comparePanel({ items, months, span, open, set }),
     open ? groupPanel({ g: open, months, span, data, redraw }) : null,
+    movedPanel({ data, wash, redraw }),
     extras({ data, wash, redraw }));
 }
 
@@ -169,14 +170,26 @@ function groupPanel({ g, months, span, data, redraw }) {
       rows.length ? rowsTable(rows, data, redraw) : h('p', { class: 'small muted' }, 'אין הוצאות כאן בחודש הזה.')));
 }
 
+/* ── העברות והון: לא נספרים, אבל השורות כאן — לתקן קטגוריה ולקזז ── */
+function movedPanel({ data, wash, redraw }) {
+  const opt = { basis: ui.basis, washPairs: wash };
+  const rows = ['העברות', 'הון'].flatMap(cat => S.rowsIn(data.rows, { ...opt, cat }));
+  if (!rows.length) return null;
+  const total = rows.reduce((a, r) => a + S.net(r), 0);
+  const box = h('details', { class: 'fold sp-extra sp-moved', open: ui.moved ? true : null },
+    h('summary', null, `העברות והון, לא נספרים: ${rows.length === 1 ? 'שורה אחת' : `${rows.length} שורות`}, ${ils0(total)}`),
+    rowsTable(rows, data, redraw, { max: 500 }));
+  box.addEventListener('toggle', () => { ui.moved = box.open; });
+  return box;
+}
+
 /* ── מה שלא נספר או עוד פתוח: שורה אחת, הפירוט בלחיצה ── */
 function extras({ data, wash, redraw }) {
   const inst = S.openInstallments(data.rows);
   const floating = S.unlinkedCredits(data.rows, wash);
-  const transfer = S.summarize(data.rows, { basis: ui.basis, washPairs: wash }).transfer;
   const owed = inst.reduce((a, x) => a + x.remaining, 0), loose = floating.reduce((a, r) => a - r.charge, 0);
   const box = h('details', { class: 'fold sp-extra', open: ui.extra ? true : null },
-    h('summary', null, `לא נספר או עוד פתוח: העברות ${ils0(transfer)} · תשלומים שנשארו ${ils0(owed)} · זיכויים שלא שויכו ${ils0(loose)}`),
+    h('summary', null, `עוד פתוח: תשלומים שנשארו ${ils0(owed)} · זיכויים שלא שויכו ${ils0(loose)}`),
     h('div', { class: 'grid cols-2' }, installmentsPanel(inst), creditsPanel(floating, wash, data, redraw)));
   box.addEventListener('toggle', () => { ui.extra = box.open; });
   return box;
