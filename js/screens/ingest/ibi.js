@@ -16,6 +16,7 @@ import { table, chip, note, loading, errorState } from '../../ui/components.js';
 import { toast } from '../../ui/toast.js';
 import { ils, usd, qty as fq, day } from '../../core/format.js';
 import { planIbi, ibiImportRecord } from '../../engines/ibiImport.js';
+import { withoutPrice } from '../../engines/priceCoverage.js';
 import * as store from '../../core/store.js';
 import { clearInvestCache } from '../invest/data.js';
 import { hrefOf } from '../../core/routes.js';
@@ -181,7 +182,14 @@ async function commit(plan, values, ctx, btn, progress, result) {
       ? note(`נקלטו ${plan.add.length} שורות ועודכנו ${plan.updates.length}. אימות: קליטה חוזרת של הקובץ מוסיפה 0 שורות ✓`, { kind: 'good', action: h('a', { class: 'btn sm', href: hrefOf('invest', 'holdings') }, 'לאחזקות') })
       : note(`נכתב, אבל האימות לא נקי: קליטה חוזרת הייתה מוסיפה ${re.add.length} ומעדכנת ${re.updates.length}. לא לקלוט שוב — לבדוק.`, { kind: 'bad' });
   } catch (e) { verdict = note(`נכתב, אבל האימות נכשל בקריאה: ${e.message || e}`, { kind: 'bad' }); }
+  /* נייר חדש שאינו בגיליון המחירים — להגיד עכשיו, לא לחכות שמישהו ישים לב. */
+  let noPx = null;
+  try {
+    const latest = await store.get('market', 'latest');
+    const r = withoutPrice(plan.add.map(a => a.data), latest && latest.prices), all = [...r.held, ...r.sold];
+    if (all.length) noPx = note(`אין מחיר ל-${all.join(', ')}: עוד לא בגיליון המחירים. עד שיתווספו, הם מוצגים לפי מחיר הקנייה.`, { kind: 'bad', action: h('a', { class: 'btn sm', href: hrefOf('ingest', 'prices') }, 'למקורות המחיר') });
+  } catch (e) { /* לא קריטי: אותה אזהרה מופיעה גם במסך "מקורות מחיר" */ }
   progress.textContent = '';
-  mount(result, verdict);
+  mount(result, verdict, noPx);
   toast(`נקלטו ${plan.add.length} שורות`);
 }

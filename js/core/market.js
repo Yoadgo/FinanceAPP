@@ -10,7 +10,7 @@
    כך המשתמש השני לא מושך שוב, ויש מחיר (עם התאריך שלו) גם כשהגיליון
    לא זמין. כל מחיר נושא את התאריך שלו (חוק UX 3).
    ================================================================ */
-import { PRICES_URL, HISTORY_URL, CLOSES_URL } from '../config.js';
+import { PRICES_URL, PRICES_RANGE, HISTORY_URL, CLOSES_URL } from '../config.js';
 import * as store from './store.js';
 import { parseCsv } from '../ingest/csv.js';
 import { parsePricesSheet } from '../engines/pricesSheet.js';
@@ -27,7 +27,7 @@ const FRESH_MIN_DEFAULT = 360;
 async function fetchSheet(latestOnly) {
   if (!PRICES_URL) throw new Error('כתובת גיליון המחירים עוד לא הוגדרה');
   /* המחיר העדכני — מהטאב החי (נוסחאות). ההיסטוריה — מהטאב הקבוע (ר' config). */
-  const url = latestOnly ? `${PRICES_URL}${PRICES_URL.includes('?') ? '&' : '?'}range=A1:BZ3&cb=${Date.now()}` : (HISTORY_URL || PRICES_URL);
+  const url = latestOnly ? `${PRICES_URL}${PRICES_URL.includes('?') ? '&' : '?'}range=${PRICES_RANGE}&cb=${Date.now()}` : (HISTORY_URL || PRICES_URL);
   const res = await fetch(url, { redirect: 'follow', cache: 'no-store' });
   if (!res.ok) throw new Error(`גיליון המחירים החזיר ${res.status}`);
   return parsePricesSheet(parseCsv(await res.text()));
