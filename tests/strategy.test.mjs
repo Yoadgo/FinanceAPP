@@ -2,7 +2,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { section, ok, eq, info } from './lib.mjs';
 import { dailyPnl } from '../js/engines/periods.js';
-import { strategy, groupOf, verdictText, GROUPS } from '../js/engines/strategy.js';
+import { strategy, groupOf, GROUPS } from '../js/engines/strategy.js';
 import { Classifier } from '../js/engines/classifier.js';
 import { analyzeTransactions } from '../js/engines/migration.js';
 import { toEngineRow } from '../js/engines/model.js';
@@ -48,13 +48,12 @@ section('אסטרטגיה: נטו מול המדד (סינתטי)');
   near(act.pnl, 288 - 4, 'מסחר אקטיבי: ZS +288, ו-NOW ביום אחד −4 (503 − 507)');
   near(act.bench, zsBench, 'המדד: רק על ZS — עסקת יום אחד לא ישנה במדד');
   near(act.edge, 284 - zsBench, 'יתרון = נטו − המדד');
-  eq(act.worth, true, 'שווה: היתרון חיובי');
   eq(act.trades, 4, 'ארבע עסקאות (2 ב-ZS, 2 ב-NOW)');
   eq(act.fees, 26, 'עמלות: 6+6+7+7');
   const now = act.symbols.find(s => s.symbol === 'NOW');
   near(now.pnl, -4, 'NOW: קנייה ומכירה באותו יום = הפסד העמלות פחות הרווח');
   eq(now.bench, 0, 'NOW: לא החזיק לילה — המדד 0');
-  eq(now.worth, false, 'NOW: לא שווה (המנגנון יודע להגיד לא)');
+  ok(now.edge < 0, 'NOW: פער שלילי (המנגנון יודע להגיד לא)');
   /* המדד מול עצמו: היתרון חייב להיות אפס. */
   near(g('core').pnl, 50, 'ליבה: IVV 100 → 105 על 10 יחידות');
   near(g('core').edge, 0, 'המדד מול עצמו — יתרון אפס');
@@ -63,7 +62,6 @@ section('אסטרטגיה: נטו מול המדד (סינתטי)');
   near(A.total.net, D.days.reduce((s, d) => s + d.pnlUsd, 0), 'סך הקבוצות + הכנסות והוצאות = הרווח של "רווח לפי תקופה"');
   near(act.months.reduce((s, m) => s + m.edge, 0), act.edge, 'החודשים מסתכמים ליתרון של הקבוצה');
   near(g('core').weight, 1, 'משקל היום: רק IVV נשאר בתיק');
-  ok(/יתרון/.test(verdictText(act)) && /פער/.test(verdictText(now)), 'המשפט במילים: יתרון / פער');
 
   /* טווח חלקי: מ-3.9. הבסיס הוא השווי בסוף 2.9. */
   const P = strategy(D.days, hist, rows, { from: '2026-09-03' });

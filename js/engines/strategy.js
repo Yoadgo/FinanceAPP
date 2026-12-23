@@ -16,7 +16,7 @@
                   שינוי בשווי + מכירות − קניות כולל עמלה).
      המדד היה   = Σ לכל יום: השווי שהיה מושקע בנייר בתחילת היום × תשואת
                   המדד באותו יום. כלומר "אותו כסף, באותם ימים, במדד".
-     יתרון      = רווח נטו − המדד היה.   שווה? = יתרון ≥ 0.
+     יתרון      = רווח נטו − המדד היה.
 
    למה לא engines/efficiency.js: הוא מודד פרוסות FIFO לאורך כל חייהן,
    ואין לו טווח תאריכים. כאן צריך "מתחילת השנה" ו"שלושה חודשים", ולכן
@@ -103,7 +103,7 @@ export function strategy(days, history, rows, { from = '0000', to = '9999', map 
 
   const finish = o => {
     const avgCap = n ? o.capDays / n : 0;
-    return { ...o, edge: o.pnl - o.bench, avgCap, ret: avgCap > 1 ? o.pnl / avgCap : null, trades: o.buys + o.sells, worth: o.pnl - o.bench >= 0 };
+    return { ...o, edge: o.pnl - o.bench, avgCap, ret: avgCap > 1 ? o.pnl / avgCap : null, trades: o.buys + o.sells };
   };
   const syms = Object.values(S).map(finish).filter(o => Math.abs(o.pnl) >= 0.005 || Math.abs(o.capDays) >= 0.005 || o.trades || Math.abs(o.mvEnd) >= 0.005);
   const mvTotal = syms.reduce((t, o) => t + o.mvEnd, 0);
@@ -125,12 +125,4 @@ export function strategy(days, history, rows, { from = '0000', to = '9999', map 
   });
   const total = sum(syms);
   return { groups, total: { ...total, other, net: total.pnl + other }, days: n, from: first, to: last ? last.date : null, benchMissing, fallbackDays, bench };
-}
-
-/* משפט אחד, במילים: מה הקבוצה עשתה מול המדד. */
-export function verdictText(g, bench = 'IVV', fmt = v => `$${Math.round(v).toLocaleString('en-US')}`) {
-  const side = g.pnl >= 0 ? `הרוויח ${fmt(g.pnl)}` : `הפסיד ${fmt(-g.pnl)}`;
-  const idx = g.bench >= 0 ? `מרוויח ${fmt(g.bench)}` : `מפסיד ${fmt(-g.bench)}`;
-  const gap = g.edge >= 0 ? `יתרון של ${fmt(g.edge)}` : `פער של ${fmt(-g.edge)} לטובת המדד`;
-  return `${side} אחרי עמלות. אותו כסף, באותם ימים, ב-${bench} היה ${idx}. ${gap}.`;
 }

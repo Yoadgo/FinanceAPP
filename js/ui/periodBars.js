@@ -26,10 +26,10 @@ function step(range, n = 5) {
 }
 
 /* items: [{ key, label, value, others: [value|null] }] · colors: צבע לכל השוואה
-   format(v) לציר · selected = key | null · scrollTo = מיקום הגלילה (null = החדשות) · onPick(key) · onHover(key | null) */
+   format(v) לציר · selected = key | null · scrollTo = מיקום הגלילה (null = החדשות) · onPick(key), לא חובה · onHover(key | null) */
 export function periodBars({ items, colors = [], format, selected = null, onPick, onHover, label, scrollTo = null }) {
   const scroll = h('div', { class: 'pb-scroll' });
-  const root = h('div', { class: `pb ${selected ? 'picked' : ''}`.trim() }, scroll);
+  const root = h('div', { class: `pb ${selected ? 'picked' : ''} ${onPick ? '' : 'still'}`.trim() }, scroll);
   const vals = items.flatMap(i => [i.value, ...i.others]).filter(v => v !== null);
   let hi = Math.max(0, ...vals), lo = Math.min(0, ...vals);
   if (hi === lo) hi = 1;
@@ -62,7 +62,7 @@ export function periodBars({ items, colors = [], format, selected = null, onPick
       if ((items.length - 1 - i) % every === 0 && x0 + slot / 2 > 14) {
         const t = s('text', { x: x0 + slot / 2, y: H - 6, 'text-anchor': 'middle' }); t.textContent = it.label; g.append(t);
       }
-      g.addEventListener('click', () => onPick(it.key));
+      if (onPick) g.addEventListener('click', () => onPick(it.key));
       g.addEventListener('pointerenter', () => onHover(it.key));
       svg.append(g);
     });
