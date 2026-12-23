@@ -14,12 +14,15 @@ import { toast } from '../../ui/toast.js';
 import * as live from '../../core/live.js';
 import { SESSION_LABEL } from '../../engines/marketHours.js';
 import { usd, day } from '../../core/format.js';
+import { withoutPrice } from '../../engines/priceCoverage.js';
+import { loadInvest } from '../invest/data.js';
 
-let unsub = null;
+let unsub = null, inv = null;
 
 export async function render(el) {
   mount(el, head(), loading('card'));
-  await live.ready();
+  /* התנועות — רק כדי לדעת אילו ניירות חסרים; בלעדיהן המסך עובד כרגיל */
+  [inv] = await Promise.all([loadInvest().catch(() => null), live.ready()]);
   if (unsub) unsub();
   unsub = live.subscribe(snap => {
     if (!el.isConnected) { unsub(); unsub = null; return; }
@@ -99,5 +102,11 @@ function draw(el, snap) {
       rows,
     })));
 
-  mount(el, head(), h('div', { class: 'grid cols-2' }, finnhub, sheet), list);
+  const gap = inv ? withoutPrice(inv.docs, d.prices, inv.positions.map(p => p.symbol)) : { held: [], sold: [] };
+  const missing = [
+    gap.held.length ? note(`מוחזקים בלי מחיר: ${gap.held.join(', ')}. הם מוצגים לפי מחיר הקנייה עד שיתווספו לגיליון המחירים.`, { kind: 'bad' }) : null,
+    gap.sold.length ? note(`נמכרו, ואין להם מחיר: ${gap.sold.join(', ')}. חסרים רק בגרפים של העבר.`, { kind: 'info' }) : null,
+  ];
+
+  mount(el, head(), ...missing, h('div', { class: 'grid cols-2' }, finnhub, sheet), list);
 }

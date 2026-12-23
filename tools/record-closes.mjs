@@ -3,7 +3,7 @@
    המקור: אותו גיליון מחירים שהאפליקציה קוראת. איזה יום זה — לפי זמן
    העסקה שבגיליון (closeTarget), לא לפי השעון. עותק ישן = מנסים שוב. */
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
-import { PRICES_URL } from '../js/config.js';
+import { PRICES_URL, PRICES_RANGE } from '../js/config.js';
 import { parseCsv } from '../js/ingest/csv.js';
 import { parsePricesSheet } from '../js/engines/pricesSheet.js';
 import { closeTarget, closesFrom, expectedTradeDate, addToFile } from '../js/engines/closes.js';
@@ -14,7 +14,7 @@ let p = null;
 for (let i = 0; i < TRIES; i++) {
   if (i) await new Promise(r => setTimeout(r, WAIT_MS));
   try {
-    const res = await fetch(`${PRICES_URL}&range=A1:BZ3&cb=${Date.now()}`);
+    const res = await fetch(`${PRICES_URL}&range=${PRICES_RANGE}&cb=${Date.now()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const q = parsePricesSheet(parseCsv(await res.text()));
     /* נייר יכול להיות "בטעינה" בניסיון אחד ומוכן בבא — מאחדים בתוך אותו יום */

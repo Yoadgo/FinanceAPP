@@ -28,6 +28,11 @@ export const HOUSEHOLD_ID = 'main';
    נבדק: נגיש מדפדפן מכל אתר (CORS), 1MB להיסטוריה המלאה, 1.3KB לשורות המחיר בלבד. */
 export const PRICES_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTeeVqldRo9zjBKCnO70WmQVoqKRVbqMVEr92z08j6gcJ5CEtAsMvRz10QT2BbWWlU7pwwylTWA44NH/pub?output=csv';
 
+/* שלוש השורות העליונות של כל הגיליון. רחב בכוונה (351 זוגות עמודות): הטווח הקודם,
+   A1:BZ3, נגמר בנייר ה-38, ונייר שנוסף אחריו לגיליון לא נקרא (23.12.2026). עמודות
+   ריקות לא חוזרות ב-CSV, אז אין לזה מחיר. */
+export const PRICES_RANGE = 'A1:ZZ3';
+
 /* היסטוריית הסגירות — טאב נפרד באותו גיליון, עם **ערכים קבועים** (לא נוסחאות).
    למה (30.9.2026): גוגל לא חושפת היסטוריית GOOGLEFINANCE בפרסום — ה-CSV המפורסם
    החזיר "Loading..." בכל עמודות ההיסטוריה. לכן ההיסטוריה עד 29.9.2026 הועתקה פעם
