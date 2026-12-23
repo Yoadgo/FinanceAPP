@@ -152,8 +152,9 @@ function main(el, ctx, data) {
       : `אין עדיין היסטוריית מחירים${autoHistoryError ? ` (המשיכה האוטומטית נכשלה: ${autoHistoryError})` : ''}, ולכן אין גרף.`, { kind: 'info' });
   let tc = null;
   const drawTrade = async () => {
-    /* מאז שבוע לפני הכניסה הראשונה — לא 2022 כולה בשביל נייר שנקנה אתמול */
-    const from = S.firstDate ? new Date(Date.parse(S.firstDate) - 30 * 86400000).toISOString().slice(0, 10) : '';
+    /* שנה לפני הכניסה הראשונה, כדי לראות באיזו מגמה נקנה הנייר (יועד, 23.12.2026:
+       "מספיק זמן אחורה"; קודם 30 יום) */
+    const from = S.firstDate ? new Date(Date.parse(S.firstDate) - 365 * 86400000).toISOString().slice(0, 10) : '';
     const cut = hist.filter(x => x.date >= from);
     const closes = cut.length > 1 ? cut : hist;
     const cmp = pickerS.selected();
