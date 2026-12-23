@@ -2,6 +2,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { section, ok, eq, info } from './lib.mjs';
 import { friction, itemsOf } from '../js/engines/friction.js';
+import { profitSplit, costMonths, costSymbols, openCredit } from '../js/engines/frictionView.js';
 import { Classifier } from '../js/engines/classifier.js';
 import { makeFxSeries } from '../js/engines/fx.js';
 import { analyzeTransactions, analyzeFx } from '../js/engines/migration.js';
@@ -40,6 +41,19 @@ section('חיכוך — דליים (סינתטי)');
   eq(y.realizedUsd, 500, 'רווח ממומש ברוטו (לפני עמלות)');
   eq(Math.round(y.shareOfProfit * 1000) / 1000, Math.round((576 / (1500 + 120)) * 1000) / 1000, 'אחוז מהרווח = חיכוך ÷ (רווח ממומש + הכנסות)');
 
+  /* התצוגה: כל חלק מתחבר לסכום של המנוע */
+  const add = o => Object.values(o).reduce((a, b) => a + b, 0);
+  const sp = profitSplit(y);
+  eq(add(sp.parts), y.frictionIls, 'חלקי הפס = עלות המסחר');
+  eq(add(sp.parts) + sp.left, y.profitBaseIls, 'עלויות + מה שנשאר = הרווח');
+  const ms = costMonths(y, '2026-06-15');
+  eq(ms.length, 6, 'השנה הנוכחית נגמרת בחודש של היום');
+  eq(costMonths(y, '2027-01-02').length, 12, 'שנה שעברה: 12 חודשים');
+  eq(ms.reduce((a, m) => a + m.total, 0), y.costs.commission.total + y.costs.debitInterest.total, 'החודשים = עמלות + ריבית, בלי מס');
+  const zs = costSymbols(y);
+  ok(zs.length === 1 && zs[0].net === 500 - 12, 'נייר: רווח שמומש פחות העמלות');
+  eq(openCredit(y).amount, 0, 'אין זיכוי פתוח כשהמס חיובי');
+
   const noFx = friction(rows, { fx: null }).years[0];
   eq(noFx.frictionIls, null, 'בלי שער — הסכום המשולב הוא מקף, לא ניחוש');
   eq(noFx.costs.commission.usd, 12, 'אבל הסכום במטבע המקורי נשאר');
@@ -47,6 +61,10 @@ section('חיכוך — דליים (סינתטי)');
   const loss = friction([...rows.slice(0, 2), R({ Date: '2026-07-01', Type: 'הפקדה', Name: 'מגן מס', Symbol: '9993983', Qty: 700, Currency: '₪' })], { fx }).years[0];
   eq(loss.costs.cgTax.total, 0, 'זיכוי גדול מהתשלום → מס 0, לא "הכנסה"');
   eq(loss.tax.unusedCredit, 700, 'והזיכוי שלא נוצל מוצג בנפרד');
+  ok(openCredit(loss).amount === 700 && openCredit(loss).by[0].portfolio === 'Y', 'והתיק שבו הוא יושב');
+  const lone = profitSplit(friction([rows[0], rows[6]], { fx }).years[0]);
+  ok(lone.left < 0 && lone.total === lone.cost, 'בלי רווח: הפס הוא העלויות בלבד');
+  ok(profitSplit(friction(rows, { fx: null }).years[0]) === null, 'בלי שער אין פס');
   /* ביקורת 30.9: מס רווח הון בדולר נכנס לדלי המס (לא רק לסך) */
   const usdTax = friction([R({ Date: '2026-08-01', Type: 'משיכת מס חול מטח', Name: 'מס רווח הון IVV', Symbol: '99028', TotalFX: -100 })], { fx }).years[0];
   eq(usdTax.costs.cgTax.total, 300, 'מס רווח הון בדולר מומר ונספר בדלי');

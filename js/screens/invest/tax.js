@@ -1,25 +1,33 @@
 /* ================================================================
-   TAX — "כמה עלה לי המסחר". (שלב 3, 30.9.2026)
+   TAX — "כמה עלה לי המסחר". (30.9.2026; נוקה 24.12.2026)
 
-   המספר הגדול: החיכוך של השנה בשקלים — עמלות, ריבית חובה, דמי
-   טיפול, מס רווח הון נטו ומס דיבידנד — וכמה זה מתוך הרווח. (יועד
-   בחר את השאלה הזו כראשית.) מתחת: כל דלי במטבע המקורי, לפי שנה,
-   לפי נייר ולפי תיק.
+     1. כמה עלה המסחר השנה, כמה זה מהרווח, וזיכוי המס הפתוח.
+     2. הרווח והעלויות על פס אחד: מה לקח כל סוג, וכמה נשאר.
+     3. עמלות וריבית לפי חודש (המס נכון רק לשנה שלמה).
+     4. עמלות לפי נייר, ליד הרווח שמומש בו.
+     5. שנה מול שנה. לחיצה מעבירה את כל המסך לשנה.
+   בלחיצה: לפי תיק, ואיך המס מחושב.
 
-   החישוב: engines/friction.js. כל מספר ניתן לפירוק (ממה מורכב).
+   החישוב: engines/friction.js, והתצוגה שלו: engines/frictionView.js.
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, kpi, table, note } from '../../ui/components.js';
-import { ils, usd, pct, day, todayIso } from '../../core/format.js';
+import { stackBars } from '../../ui/stackBars.js';
+import { ils, usd, pct, day, todayIso, dirClass } from '../../core/format.js';
 import { hrefOf, stockHref } from '../../core/routes.js';
 import { loadInvest, loadMarket } from './data.js';
 import { friction, COSTS } from '../../engines/friction.js';
+import { profitSplit, costMonths, costSymbols, openCredit } from '../../engines/frictionView.js';
 
-let portfolio = 'all';
-let year = null;
+const st = { portfolio: 'all', year: null, more: false, detail: false };
+const TOP = 8;
+const PART = { commission: ['עמלות', 'var(--accent)'], tax: ['מס רווח הון', '#f2b45c'], interest: ['ריבית לברוקר', '#8fb2f7'], other: ['מס דיבידנד ודמי טיפול', '#94a3b8'] };
+const MONTHS = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
+const ils0 = v => ils(v, { digits: 0 });
+const usd0 = (v, sign = false) => usd(v, { digits: 0, sign });
 
 export async function render(el, ctx) {
-  mount(el, head(), loading('kpis'), loading('table'));
+  mount(el, head(), loading('kpis'), loading('card'));
   let inv, market;
   try { [inv, market] = await Promise.all([loadInvest(), loadMarket()]); }
   catch (e) { mount(el, head(), errorState({ error: e, onRetry: () => render(el, ctx) })); return; }
@@ -37,126 +45,123 @@ function head(tools) {
 const seg = (label, items, current, onPick) => h('div', { class: 'seg', role: 'group', 'aria-label': label },
   items.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(current === v), onclick: () => onPick(v) }, t)));
 
-/* סכום במטבע המקורי: "$120" / "₪45" / "$1 + ₪300" */
-const orig = b => [b.usd ? usd(b.usd) : null, b.ils ? ils(b.ils) : null].filter(Boolean).join(' + ') || ils(0);
-
 function draw(el, inv, market) {
-  const rows = portfolio === 'all' ? inv.rows : inv.rows.filter(r => r.Portfolio === portfolio);
+  const set = patch => { Object.assign(st, patch); draw(el, inv, market); };
+  const rows = st.portfolio === 'all' ? inv.rows : inv.rows.filter(r => r.Portfolio === st.portfolio);
+  const portSeg = seg('תיק', [['all', 'כל התיקים'], ...inv.portfolios.map(p => [p, p])], st.portfolio, v => set({ portfolio: v }));
   let f;
   try { f = friction(rows, { fx: market.fx && market.fx.size ? market.fx : null }); }
-  catch (e) { mount(el, head(), errorState({ title: 'החישוב נכשל', error: e })); return; }
-  const redraw = () => draw(el, inv, market);
-  const portSeg = seg('תיק', [['all', 'כל התיקים'], ...inv.portfolios.map(p => [p, p])], portfolio, v => { portfolio = v; redraw(); });
+  catch (e) { mount(el, head(portSeg), errorState({ title: 'החישוב נכשל', error: e })); return; }
   if (!f.years.length) { mount(el, head(portSeg), emptyState({ title: 'אין תנועות בתיק הזה', text: '' })); return; }
 
-  const years = f.years.map(y => y.year);
-  const thisYear = todayIso().slice(0, 4);
-  if (!year || !years.includes(year)) year = years.includes(thisYear) ? thisYear : years[0];
-  const Y = f.years.find(y => y.year === year);
+  const years = f.years.map(y => y.year), today = todayIso();
+  if (!years.includes(st.year)) st.year = years[0];
+  const Y = f.years.find(y => y.year === st.year);
+  const missing = f.missingFx.filter(d => d.startsWith(Y.year));
+  const tools = h('div', { class: 'range-in' }, seg('שנה', years.map(y => [y, y]), Y.year, v => set({ year: v })), portSeg);
 
-  const tools = h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
-    seg('שנה', years.map(y => [y, y]), year, v => { year = v; redraw(); }), portSeg);
+  mount(el, head(tools), strip(Y, today),
+    missing.length ? note(`חסר שער דולר–שקל ל-${missing.length} ימים ב-${Y.year} (הראשון ${day(missing[0])}), ולכן סכומים בשקלים שתלויים בו לא מוצגים.`, { kind: 'attn' }) : null,
+    splitPanel(Y), monthsPanel(Y, today), symbolsPanel(Y, set), yearsPanel(f.years, set), details(Y));
+}
 
-  /* ── המספר הגדול ── */
-  const parts = Object.entries(COSTS).map(([k, label]) => {
-    const b = Y.costs[k];
-    const src = k === 'cgTax' ? `שולם ${ils(Y.tax.paid)} · זוכה ${ils(Y.tax.credit)}${Y.tax.unusedCredit > 0.005 ? ` · זיכוי פתוח ${ils(Y.tax.unusedCredit)}` : ''}` : `${b.n} שורות · ${orig(b)}`;
-    return { label, src, valueText: b.total === null ? '—' : ils(b.total) };
-  });
-  const partsSum = Object.keys(COSTS).reduce((s, k) => s + (Y.costs[k].total || 0), 0);
-  const share = Y.shareOfProfit;
-  const shareText = share !== null ? `${pct(share * 100, { sign: false, digits: 0 })} מהרווח (ממומש + דיבידנד)`
-    : Y.profitBaseIls !== null && Y.profitBaseIls <= 0 ? 'השנה אין רווח ממומש — החיכוך הוא הפסד נוסף' : '';
-  const hero = kpi({
-    label: `החיכוך ב-${year}`, value: Y.frictionIls === null ? '—' : ils(Y.frictionIls), ctx: shareText,
-    trace: {
-      title: `החיכוך ב-${year}`, total: Y.frictionIls ?? undefined, totalText: Y.frictionIls === null ? '—' : ils(Y.frictionIls),
-      formula: 'עמלות מסחר + ריבית חובה + דמי טיפול + מס רווח הון נטו + מס במקור על דיבידנד. כל סכום בדולר מומר לשקל לפי השער של יום השורה.',
-      parts, partsSum,
-      note: share !== null ? `הבסיס לאחוז: רווח ממומש ברוטו ${ils(Y.realizedIls)} + דיבידנדים וזיכויים ${ils(Y.incomeIls)} = ${ils(Y.profitBaseIls)}.` : null,
-    },
-  });
+/* ── 1. שלושה מספרים ── */
+function strip(Y, today) {
+  const cost = Y.frictionIls, base = Y.profitBaseIls, credit = openCredit(Y), now = today.slice(0, 4) === Y.year;
+  const known = Object.keys(COSTS).map(k => [COSTS[k], Y.costs[k].total]);
+  const names = credit.by.map(x => x.portfolio).join(', ');
+  return h('div', { class: 'strip lead' },
+    kpi({ label: `עלות המסחר ב-${Y.year}`, value: cost === null ? '—' : ils0(cost), ctx: 'עמלות, ריבית ומס',
+      trace: cost === null ? null : { title: `עלות המסחר ב-${Y.year}`, total: cost, totalText: ils(cost), partsSum: known.reduce((a, [, v]) => a + v, 0),
+        parts: known.map(([label, v]) => ({ label, valueText: ils(v) })), formula: 'סכום בדולרים מומר לשקלים לפי השער של אותו יום.' } }),
+    kpi({ label: 'מתוך הרווח', value: Y.shareOfProfit === null ? '—' : pct(Y.shareOfProfit * 100, { sign: false, digits: 0 }), size: 'sm',
+      ctx: base === null ? null : base > 0 ? ['הרווח לפני עלויות ', num(ils0(base))] : ['הפסד לפני עלויות ', num(ils0(Math.abs(base)))] }),
+    kpi({ label: now ? 'זיכוי מס פתוח' : 'זיכוי מס שלא נוצל', value: ils0(credit.amount), size: 'sm',
+      ctx: !credit.by.length ? 'אין' : now ? `${names}, עד 31.12` : names }));
+}
 
-  const c = Y.costs;
-  const perTrade = Y.trades ? c.commission.usd / Y.trades : null;
-  const strip = h('div', { class: 'strip' },
-    hero,
-    kpi({ label: 'עמלות מסחר', value: orig(c.commission), size: 'sm', ctx: `${Y.trades} עסקאות${perTrade ? ` · ${usd(perTrade, { digits: 2 })} לעסקה` : ''}` }),
-    kpi({ label: 'מס רווח הון (נטו)', value: c.cgTax.total === null ? '—' : ils(c.cgTax.total), size: 'sm', ctx: `שולם ${ils(Y.tax.paid)} · זוכה ${ils(Y.tax.credit)}`,
-      trace: { title: `מס רווח הון ${year}`, total: c.cgTax.total ?? undefined, totalText: c.cgTax.total === null ? '—' : ils(c.cgTax.total),
-        formula: 'לכל תיק: "מס לשלם" פחות זיכויי "מגן מס" — כמו שהברוקר מחשב (שווה לסכום אומדני המס על המכירות). תיק שיצא במינוס = זיכוי שלא נוצל: המס שלו 0, והזיכוי לא מקזז תיק אחר (מגן המס הוא לכל חשבון).',
-        parts: [
-          { label: 'מס ששולם ("מס לשלם")', valueText: ils(Y.tax.paid) },
-          { label: 'זיכויי מגן מס (הפסדים שקיזזו)', valueText: ils(-Y.tax.credit) },
-          ...(Y.tax.unusedCredit > 0.005 ? [{ label: 'זיכוי שלא נוצל (נשאר בתיק שלו)', valueText: ils(Y.tax.unusedCredit) }] : []),
-        ],
-        partsSum: Y.tax.paid - Y.tax.credit + Y.tax.unusedCredit } }),
-    kpi({ label: 'ריבית חובה', value: orig(c.debitInterest), size: 'sm', ctx: `${c.debitInterest.n} חיובים` }),
-    kpi({ label: 'מס במקור על דיבידנד', value: orig(c.divTax), size: 'sm', ctx: 'ארה"ב, 25%' }),
-    kpi({ label: 'דמי טיפול', value: orig(c.mgmtFee), size: 'sm' }));
+const dot = c => h('i', { style: { background: c } });
 
-  const notes = [];
-  const missY = f.missingFx.filter(d => d.startsWith(year));
-  if (missY.length) notes.push(note(`חסר שער דולר–שקל ל-${missY.length} ימים ב-${year} (הראשון ${day(missY[0])}), ולכן הסכום בשקלים לא מוצג. הסכומים במטבע המקורי נכונים. השערים נמשכים במסך המיגרציה ("משיכת היסטוריה").`, { kind: 'info' }));
-  if (Y.tax.unusedCredit > 0.5) notes.push(note(year === thisYear
-    ? `זיכוי מס פתוח ב-${year}: ${ils(Y.tax.unusedCredit)} — הפסדים שכבר מומשו השנה. הוא יקזז מס על רווחים עד סוף השנה; מה שלא ינוצל מתאפס ב-1 בינואר (ואפשר לקזז אותו בדוח השנתי למס הכנסה).`
-    : `זיכוי מס שלא נוצל ב-${year}: ${ils(Y.tax.unusedCredit)}. הברוקר איפס אותו בתחילת השנה הבאה — אפשר לקזז אותו בדוח השנתי למס הכנסה.`, { kind: 'info' }));
-  const inc = Y.income;
-  const incomeLine = h('p', { class: 'small muted' }, `מנגד ב-${year}: דיבידנד ברוטו ${orig(inc.dividend)}${inc.credit.n ? ` · זיכויים מהברוקר ${orig(inc.credit)}` : ''}${inc.creditInterest.n ? ` · ריבית זכות ${orig(inc.creditInterest)}` : ''}. אומדן הברוקר למס על המכירות השנה: ${ils(Y.estimatedTaxIls)}.`);
+/* ── 2. הרווח והעלויות ── */
+function splitPanel(Y) {
+  const S = profitSplit(Y);
+  if (!S || S.total <= 0) return null;
+  const list = Object.keys(PART).filter(k => S.parts[k] > 0.5).map(k => [PART[k][0], S.parts[k], PART[k][1]]);
+  if (S.left > 0) list.push(['נשאר', S.left, 'var(--line)', 'left']);
+  return h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'הרווח והעלויות'), h('span', { class: 'chart-note' }, 'רווח שמומש ודיבידנד')),
+    h('div', { class: 'panel-b' },
+      h('div', { class: 'fr-bar', 'aria-hidden': 'true' }, list.map(([, v, c, cls]) => h('i', { class: cls || '', style: { flexGrow: String(v), background: c } }, v / S.total > 0.13 ? num(ils0(v)) : null))),
+      h('div', { class: 'sb-read' }, list.map(([n, v, c]) => h('span', null, dot(c), n, ' ', num(ils0(v))))),
+      S.left < 0 ? h('p', { class: 'small muted' }, S.base > 0 ? ['העלויות גדולות מהרווח ב-', num(ils0(-S.left)), '.'] : ['לא היה רווח השנה, והעלויות נוספות להפסד של ', num(ils0(-S.base)), '.']) : null));
+}
 
-  /* ── לפי שנה ── */
-  const byYear = table({
+/* ── 3. עמלות וריבית לפי חודש ── */
+function monthsPanel(Y, today) {
+  const order = ['commission', 'interest'];
+  const months = costMonths(Y, today);
+  const items = months.map((m, i) => ({ ...m, key: m.month, label: MONTHS[i], name: `${MONTHS[i]} ${Y.year}` }));
+  const read = h('div', { class: 'sb-read' });
+  const show = key => {
+    const it = items.find(x => x.key === key);
+    read.replaceChildren(...(it ? [h('b', null, it.name)] : []), ...order.map(k => h('span', null, dot(PART[k][1]), k === 'interest' ? 'ריבית' : PART[k][0], it ? [' ', num(ils0(it.parts[k]))] : null)));
+  };
+  show(null);
+  return h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'עמלות וריבית לפי חודש'), read),
+    h('div', { class: 'panel-b fr-months' }, stackBars({ items, order, color: k => PART[k][1], format: ils0, onPick: show, onHover: show, label: 'עמלות וריבית לפי חודש', from: 'start' }),
+      months.some(m => m.missing) ? h('p', { class: 'small muted' }, 'בחלק מהחודשים חסר שער דולר, והעמודה שלהם חלקית.') : null));
+}
+
+const track = (v, max) => h('span', { class: 'fr-track', 'aria-hidden': 'true' }, h('i', { style: { width: `${max > 0 ? Math.max(0.8, (v / max) * 100) : 0}%` } }));
+
+/* ── 4. לפי נייר ── */
+function symbolsPanel(Y, set) {
+  const all = costSymbols(Y), list = st.more ? all : all.slice(0, TOP);
+  if (!all.length) return null;
+  const max = all[0].commission;
+  return h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'עמלות לפי נייר'), h('span', { class: 'chart-note' }, 'לחיצה פותחת את כרטיס הנייר')),
+    h('div', { class: 'panel-b' }, h('div', null,
+      h('div', { class: 'fr-r top' }, h('span'), h('span', { class: 'fr-w' }), h('span', null, 'עמלות'), h('span', null, 'רווח שמומש'), h('span', null, 'אחרי עמלות')),
+      list.map(s => h('a', { class: 'fr-r', href: stockHref(s.symbol) }, h('b', null, s.symbol), track(s.commission, max),
+        num(usd0(s.commission)), num(usd0(s.realized, true), 'muted'), num(usd0(s.net, true), dirClass(Math.round(s.net)))))),
+    all.length > list.length ? h('button', { type: 'button', class: 'btn sm fr-more', onclick: () => set({ more: true }) }, `להציג עוד ${all.length - list.length}`) : null,
+    h('p', { class: 'small muted' }, 'העמלות הן של כל הפעולות השנה, גם על קניות שעוד לא נמכרו.')));
+}
+
+/* ── 5. לפי שנה ── */
+function yearsPanel(years, set) {
+  if (years.length < 2) return null;
+  const max = Math.max(0, ...years.map(y => y.frictionIls || 0));
+  const share = y => (y.shareOfProfit !== null ? num(pct(y.shareOfProfit * 100, { sign: false, digits: 0 })) : h('span', null, y.profitBaseIls !== null ? 'שנת הפסד' : '—'));
+  return h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'לפי שנה'), h('span', { class: 'chart-note' }, 'לחיצה מעבירה את כל המסך לשנה')),
+    h('div', { class: 'panel-b' }, h('div', null,
+      h('div', { class: 'fr-r y top' }, h('span'), h('span', { class: 'fr-w' }), h('span', null, 'עלות המסחר'), h('span', null, 'מתוך הרווח')),
+      years.map(y => h('button', { type: 'button', class: 'fr-r y', 'aria-pressed': String(y.year === st.year), onclick: () => set({ year: y.year, more: false }) },
+        h('b', null, y.year), track(y.frictionIls || 0, max), num(y.frictionIls === null ? '—' : ils0(y.frictionIls)), share(y))))));
+}
+
+/* ── בלחיצה: לפי תיק, ואיך המס מחושב ── */
+function details(Y) {
+  const v = b => num(b.total === null ? '—' : ils0(b.total));
+  const byPort = Y.portfolios.length > 1 ? table({
     columns: [
-      { key: 'year', label: 'שנה', render: y => h('b', null, y.year) },
-      { key: 'trades', label: 'עסקאות', num: true, render: y => num(String(y.trades)) },
-      { key: 'comm', label: 'עמלות', num: true, render: y => num(orig(y.costs.commission)) },
-      { key: 'int', label: 'ריבית חובה', num: true, render: y => num(orig(y.costs.debitInterest)) },
-      { key: 'tax', label: 'מס רווח הון נטו', num: true, render: y => num(y.costs.cgTax.total === null ? '—' : ils(y.costs.cgTax.total)) },
-      { key: 'div', label: 'מס דיבידנד', num: true, render: y => num(orig(y.costs.divTax)) },
-      { key: 'total', label: 'חיכוך', num: true, render: y => num(y.frictionIls === null ? '—' : ils(y.frictionIls)) },
-      { key: 'share', label: 'מתוך הרווח', num: true, render: y => num(y.shareOfProfit === null ? (y.profitBaseIls !== null && y.profitBaseIls <= 0 ? 'שנת הפסד' : '—') : pct(y.shareOfProfit * 100, { sign: false, digits: 0 }), y.shareOfProfit > 0.5 ? 'down' : '') },
+      { key: 'portfolio', label: 'תיק' },
+      { key: 'comm', label: 'עמלות', num: true, render: p => v(p.commission) },
+      { key: 'int', label: 'ריבית', num: true, render: p => v(p.debitInterest) },
+      { key: 'tax', label: 'מס רווח הון', num: true, render: p => v(p.cgTax) },
+      { key: 'total', label: 'סך הכול', num: true, render: p => num(Y.costsComplete ? ils0(p.totalIls) : '—') },
     ],
-    rows: f.years.map(y => ({ ...y, id: y.year })),
-    onRow: y => { year = y.year; redraw(); },
-  });
-
-  /* ── לפי נייר (השנה שנבחרה) ── */
-  const bySym = table({
-    columns: [
-      { key: 'symbol', label: 'נייר', render: s => h('span', { class: 'sym' }, s.symbol) },
-      { key: 'trades', label: 'עסקאות', num: true, render: s => num(String(s.trades)) },
-      { key: 'comm', label: 'עמלות', num: true, render: s => num(usd(s.commissionUsd)) },
-      { key: 'real', label: 'רווח ממומש ברוטו', num: true, render: s => num(usd(s.realizedUsd, { sign: true }), s.realizedUsd > 0 ? 'up' : s.realizedUsd < 0 ? 'down' : '') },
-      { key: 'eat', label: 'עמלות מתוך הרווח', num: true, render: s => num(s.realizedUsd > 0 ? pct((s.commissionUsd / s.realizedUsd) * 100, { sign: false, digits: 0 }) : '—') },
-    ],
-    rows: Y.symbols.slice(0, 25).map(s => ({ ...s, id: s.symbol })),
-    onRow: s => { location.hash = stockHref(s.symbol); },
-  });
-
-  const byPort = portfolio === 'all' && Y.portfolios.length > 1 ? h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, `לפי תיק · ${year}`)),
-    h('div', { class: 'panel-b flush' }, table({
-      columns: [
-        { key: 'portfolio', label: 'תיק' },
-        { key: 'comm', label: 'עמלות', num: true, render: p => num(orig(p.commission)) },
-        { key: 'int', label: 'ריבית חובה', num: true, render: p => num(orig(p.debitInterest)) },
-        { key: 'tax', label: 'מס רווח הון נטו', num: true, render: p => num(p.cgTax.total === null ? '—' : ils(p.cgTax.total)) },
-        { key: 'total', label: 'סה"כ', num: true, render: p => num(Y.costsComplete ? ils(p.totalIls) : '—') },
-      ],
-      rows: Y.portfolios.map(p => ({ ...p, id: p.portfolio })),
-    }))) : null;
-
-  mount(el,
-    head(tools), strip, ...notes, incomeLine,
-    h('section', { class: 'panel' },
-      h('div', { class: 'panel-h' }, h('h2', null, 'לפי שנה'), h('span', { class: 'chart-note' }, 'לחיצה על שנה = הפירוט שלה')),
-      h('div', { class: 'panel-b flush' }, byYear)),
-    h('div', { class: byPort ? 'grid cols-2' : '' },
-      h('section', { class: 'panel' },
-        h('div', { class: 'panel-h' }, h('h2', null, `עמלות לפי נייר · ${year}`), h('span', { class: 'chart-note' }, `${Y.symbols.length} ניירות`)),
-        h('div', { class: 'panel-b flush' }, bySym)),
-      byPort),
-    h('p', { class: 'small muted' },
-      'עמלה היא עמודה על שורת העסקה, לא שורה משלה. מס רווח הון הוא נטו: הברוקר גובה מס על רווח ומחזיר ("מגן מס") כשהפסד מקזז אותו — ',
-      'נמדד על כל השורות שהתשלום פחות הזיכויים שווה בדיוק לאומדן שלו. באלטשולר הדיבידנד מדווח נטו, ולכן המס עליו (סכום קטן) לא מופיע כאן.'));
+    rows: Y.portfolios.map(p => ({ ...p, id: p.portfolio })),
+  }) : null;
+  const box = h('details', { class: 'fold', open: st.detail ? true : null },
+    h('summary', null, byPort ? 'לפי תיק, ואיך המס מחושב' : 'איך המס מחושב'), byPort,
+    h('div', { class: 'small muted fr-how' },
+      h('p', null, `ב-${Y.year} הברוקר גבה `, num(ils0(Y.tax.paid)), ' מס על רווחים, והחזיר ', num(ils0(Y.tax.credit)), ' כשהפסדים קיזזו אותו. המס כאן הוא ההפרש, לכל תיק בנפרד: זיכוי בתיק אחד לא מקטין מס בתיק אחר.'),
+      h('p', null, 'זיכוי שלא נוצל עד סוף השנה מתאפס אצל הברוקר. את ההפסד אפשר לדווח בדוח השנתי למס הכנסה.'),
+      h('p', null, 'באלטשולר הדיבידנד מדווח אחרי מס, ולכן המס עליו, סכום קטן, לא מופיע כאן.')));
+  box.addEventListener('toggle', () => { st.detail = box.open; });
+  return box;
 }
