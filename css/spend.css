@@ -55,7 +55,9 @@
 .sp-foot { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; padding-top: var(--s2); border-top: 1px dashed var(--grid); }
 .sp-foot .btn.primary { margin-inline-start: auto; }
 .sp-tag { min-width: 180px; }
-.sp-rule { display: inline-flex; gap: 6px; align-items: center; color: var(--fg-2); }
+.sp-tag[hidden] { display: none; }
+.sp-memo { white-space: normal; max-width: 44ch; }
+label.sp-rule { display: inline-flex; gap: 6px; align-items: center; color: var(--fg-2); }
 .sp-auto > div { flex-wrap: wrap; }
 .sp-auto-act { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 

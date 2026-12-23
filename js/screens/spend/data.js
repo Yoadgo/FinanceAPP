@@ -14,11 +14,11 @@ let cache = null;
 
 export async function loadSpend({ force = false } = {}) {
   if (cache && !force) return cache;
-  const [expenses, bank, categories, rules, loans] = await Promise.all([
-    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'),
+  const [expenses, bank, categories, rules, loans, oneOff] = await Promise.all([
+    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'),
   ]);
-  const rows = expenses.map(rowOf);
-  cache = { expenses, rows, bank, categories, rules, loans, cats: catMap(categories, rows) };
+  const rows = expenses.map(d => rowOf(d, oneOff));
+  cache = { expenses, rows, bank, categories, rules, loans, oneOff, cats: catMap(categories, rows) };
   return cache;
 }
 
@@ -31,5 +31,22 @@ export function applyLocal(coll, updates) {
   const list = cache[coll === 'expenses' ? 'expenses' : 'bank'];
   const byId = new Map(list.map(d => [d.id, d]));
   updates.forEach(u => { const d = byId.get(u.id); if (d) Object.assign(d, u.fields); });
-  if (coll === 'expenses') { cache.rows = cache.expenses.map(rowOf); cache.cats = catMap(cache.categories, cache.rows); }
+  if (coll === 'expenses') { cache.rows = cache.expenses.map(d => rowOf(d, cache.oneOff)); cache.cats = catMap(cache.categories, cache.rows); }
+}
+
+/* ── סימון חד-פעמי ── items = [{ id, note }] · note === null מסיר.
+   נשמר ב-settings/oneOff ולא בשורה עצמה: רשימת השדות של expenses סגורה
+   בכללי Firestore, וכך גם קליטה חוזרת לא יכולה לדרוס את ההערה. כתיבה לפי
+   נתיב שדה — סימון של דרי לא מוחק סימון של יועד. מחזיר את המצב הקודם. */
+export async function markOneOff(data, items) {
+  if (!data.oneOff) {
+    data.oneOff = await store.get('settings', 'oneOff');
+    if (!data.oneOff) { await store.put('settings', 'oneOff', { items: {} }); data.oneOff = { id: 'oneOff', items: {} }; }
+  }
+  const cur = data.oneOff.items || (data.oneOff.items = {});
+  const before = items.map(({ id }) => ({ id, note: cur[id] ? cur[id].note || '' : null }));
+  await store.patch('settings', 'oneOff', Object.fromEntries(items.map(({ id, note }) => [`items.${id}`, note === null ? null : { note }])));
+  items.forEach(({ id, note }) => { cur[id] = note === null ? null : { note }; });
+  applyLocal('expenses', []);
+  return before;
 }
