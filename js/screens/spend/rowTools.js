@@ -12,9 +12,8 @@ import { applyLocal, markOneOff, setOffset } from './data.js';
 import { catPicker, ensureCategory, monthName, dm } from './common.js';
 
 /* הגדולות קודם, לפי מה שנספר (אחרי קיזוז). */
-export function rowsTable(list, data, redraw) {
+export function rowsTable(list, data, redraw, { max: MAX = 60 } = {}) {
   const rows = list.slice().sort((a, b) => S.net(b) - S.net(a));
-  const MAX = 60;
   return h('div', { class: 'sp-drill' },
     table({
       columns: [
@@ -110,6 +109,9 @@ function offsetControl(r, data, redraw) {
       incoming.map(b => h('option', { value: `bank:${b.id}` }, `עו"ש ${dm(b.date)} · ${b.desc} · ${ils(b.left)}`)),
       credits.map(c => h('option', { value: `card:${c.id}` }, `זיכוי בכרטיס ${dm(c.date)} · ${c.norm} · ${ils(c.charge)}`)));
     if (r.backSrc) src.value = `bank:${r.backSrc}`;
+    /* כסף שנכנס בדיוק בסכום הזה — נבחר מראש. עדיין צריך ללחוץ "קזז" */
+    const exact = !r.back && incoming[0] && Math.abs(incoming[0].left - r.charge) < 0.01 ? incoming[0] : null;
+    if (exact) src.value = `bank:${exact.id}`;
     const amt = h('input', { type: 'number', class: 'btn sm sp-amt', min: '0', step: '0.01', max: String(r.charge), value: String(r.back || r.charge), 'aria-label': 'סכום ההחזר' });
     const memo = h('input', { class: 'btn sm sp-new', placeholder: 'הערה (לא חובה)', value: r.backNote, 'aria-label': 'הערה לקיזוז' });
     src.addEventListener('change', () => {
