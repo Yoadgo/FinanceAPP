@@ -35,6 +35,7 @@ export const token = name => getComputedStyle(document.documentElement).getPrope
 
 /* גרף סדרות זמן.
    series: [{ name, color: '--s-1', data: [{ time: 'YYYY-MM-DD', value }], kind: 'area'|'line', dashed,
+              title (השם נכתב בקצה הקו, במקום מקרא),
               scale: 'left' (ציר שמאלי משלו — קו השוואה באחוזים), format (לסדרה הזו),
               markers: [{ time, position, color, shape, text }] (חצי הפקדה/משיכה) }]
    format: v => טקסט לציר ולתווית                                       */
@@ -53,13 +54,13 @@ export async function timeChart(el, { series, format = v => v.toFixed(0), height
     crosshair: { mode: 0, vertLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') }, horzLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') } },
     /* בלי priceFormatter גלובלי: הוא דורס את הפורמט של כל ציר, וקו השוואה באחוזים
        על הציר השמאלי היה מקבל "$-11". כל סדרה נושאת priceFormat משלה. */
-    localization: { locale: 'en-US' },
+    localization: { locale: 'he-IL' },
     handleScale: { axisPressedMouseMove: false, mouseWheel: wheel },
     handleScroll: { mouseWheel: wheel },
   });
   series.forEach(s => {
     const color = s.color.startsWith('--') ? token(s.color) : s.color;
-    const opts = { color, lineColor: color, lineWidth: s.kind === 'area' ? 2 : 2, priceLineVisible: false, lastValueVisible: true, lineStyle: s.dashed ? 2 : 0,
+    const opts = { color, lineColor: color, lineWidth: s.kind === 'area' ? 2 : 2, priceLineVisible: false, lastValueVisible: true, title: s.title || '', lineStyle: s.dashed ? 2 : 0,
       priceFormat: { type: 'custom', formatter: s.format || format }, ...(s.scale === 'left' ? { priceScaleId: 'left' } : {}) };
     const ser = s.kind === 'area'
       ? chart.addSeries(L.AreaSeries, { ...opts, topColor: hexA(color, .22), bottomColor: hexA(color, 0) })
@@ -91,7 +92,7 @@ export async function pnlChart(el, { pnl, hwm, dd, markers = [], overlays = [], 
     leftPriceScale: { visible: overlays.length > 0, borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.06 } },
     timeScale: { borderColor: grid, timeVisible: false, rightOffset: 2 },
     crosshair: { mode: 0, vertLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') }, horzLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') } },
-    localization: { locale: 'en-US' },                // בלי priceFormatter גלובלי — ר' timeChart
+    localization: { locale: 'he-IL' },                // בלי priceFormatter גלובלי — ר' timeChart
     handleScale: { axisPressedMouseMove: false },
   });
   const blue = token('--s-1'), down = token('--down');
@@ -148,7 +149,7 @@ export async function tradeChart(el, { closes, markers = [], avgCost = null, hei
     rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.1, bottom: 0.08 } },
     timeScale: { borderColor: grid, timeVisible: false, rightOffset: 4 },
     crosshair: { mode: 0, vertLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') }, horzLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') } },
-    localization: { priceFormatter: fmt, locale: 'en-US' },
+    localization: { priceFormatter: fmt, locale: 'he-IL' },
     handleScale: { axisPressedMouseMove: false },
   });
   const line = token('--s-1') || '#2563eb';
@@ -188,7 +189,7 @@ export async function barChart(el, { bars, format = v => v.toFixed(0), height = 
     rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.08 } },
     timeScale: { borderColor: grid, timeVisible: false, rightOffset: 1 },
     crosshair: { mode: 0, vertLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') }, horzLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') } },
-    localization: { priceFormatter: format, locale: 'en-US' },
+    localization: { priceFormatter: format, locale: 'he-IL' },
     handleScale: { axisPressedMouseMove: false },
   });
   const up = token('--up'), down = token('--down');
