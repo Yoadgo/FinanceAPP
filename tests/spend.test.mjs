@@ -45,6 +45,23 @@ section('הוצאות — מנוע (סינתטי)');
   const linked = rows.map(r => (r.id === 'e' ? { ...r, status: 'ok' } : r));
   eq(S.progress(linked).ok, 4, 'זיכוי מקושר נספר כמוכרע');
   ok(!S.decisions(linked).singles.concat(S.decisions(linked).groups.flatMap(g => g.members)).some(m => m.ids.includes('e')), 'זיכוי מקושר לא מופיע בכרטיסי "לסיווג"');
+  /* חד-פעמי (23.12.2026): נספר בצריכה, לא בהמתנה, קטגוריה לא חובה */
+  {
+    const marks = { items: { i: { note: 'אירוע' }, d: { note: '' }, h: null } };
+    const docs = rows.map(r => R(r.id, { merchantNorm: r.norm, charge: r.charge, category: r.cat, subcategory: r.sub, date: r.date, card: r.card, offsetOf: r.offsetOf, status: r.status }));
+    const marked = docs.map(r => ({ ...r, ...(({ oneOff, memo }) => ({ oneOff, memo }))(S.rowOf({ id: r.id }, marks)) }));
+    const m = S.summarize(marked, { washPairs: w });
+    eq(m.spend, s.spend, 'סימון חד-פעמי לא משנה את סך הצריכה');
+    eq(m.byCat.find(c => c.cat === S.ONEOFF).sum, 30, 'חד-פעמי בלי קטגוריה מוצג תחת "חד-פעמי"');
+    eq(m.byCat.find(c => c.cat === 'קניות').sum, 250, 'חד-פעמי עם קטגוריה נשאר בקטגוריה שלו');
+    eq(m.oneOff, 30 + 400 - 150, 'סך החד-פעמי, כולל הזיכוי שקושר אליו');
+    eq(m.regular, Math.round((s.spend - 280) * 100) / 100, 'צריכה בלי החד-פעמיות');
+    eq(m.pending, -80, 'חד-פעמי יוצא מ"בהמתנה"; סימון שהוסר (null) לא נחשב');
+    m.byCat.forEach(c => eq(sum(S.rowsIn(marked, { cat: c.cat, washPairs: w })), c.sum, `rowsIn = summarize עם חד-פעמי · ${c.cat}`));
+    eq(S.progress(marked).ok, 4, 'חד-פעמי בלי קטגוריה נספר כמוכרע');
+    ok(!S.decisions(marked).singles.some(x => x.ids.includes('i')), 'חד-פעמי לא מופיע ב"לסיווג"');
+    eq(marked.find(r => r.id === 'i').memo, 'אירוע', 'ההערה מגיעה לשורה');
+  }
   /* תת-קטגוריה: הרשימה = הסכום, גם כשזיכוי יורש את התת של ההוצאה */
   const sm2 = S.summarize(rows, { washPairs: w });
   sm2.bySub.forEach(x => eq(sum(S.rowsIn(rows, { washPairs: w, cat: x.cat, sub: x.sub })), x.sum, `rowsIn(sub) = bySub · ${x.cat}·${x.sub || '—'}`));

@@ -17,8 +17,8 @@ import { ils } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
 import * as store from '../../core/store.js';
 import { docId } from '../../engines/hash.js';
-import { decisions, autoReview, progress, PENDING } from '../../engines/spend.js';
-import { loadSpend, applyLocal } from './data.js';
+import { decisions, autoReview, progress, undecided, ONEOFF, PENDING } from '../../engines/spend.js';
+import { loadSpend, applyLocal, markOneOff } from './data.js';
 import { head, seg, catPicker, ensureCategory, dm, catColor } from './common.js';
 
 const ui = { tab: 'pending', open: new Set(), shown: 30, busy: new Set(), sel: new Map() };
@@ -44,7 +44,7 @@ function draw(el, ctx, data) {
   const g = decisions(rows);
   const auto = autoReview(rows);
   const p = progress(rows);
-  const pendingSum = rows.filter(r => !r.cat && !r.offsetOf).reduce((a, r) => a + r.charge, 0);
+  const pendingSum = rows.filter(undecided).reduce((a, r) => a + r.charge, 0);
   const nDec = g.groups.length + g.singles.length;
 
   const tabs = seg([['pending', `ממתינות · ${nDec}`], ['auto', `אוטומטיות לסקירה · ${auto.reduce((a, x) => a + x.rows.length, 0)}`]], ui.tab, v => { ui.tab = v; ui.shown = 30; redraw(); }, 'תצוגה');
@@ -92,7 +92,7 @@ function card(it, data, redraw) {
   const isOpen = ui.open.has(it.key);
   const preChecked = solo || it.confident;
   /* מקור האמת לבחירה: קבוצת מזהי השורות. תיבת סוחר היא קיצור. */
-  const rowsOfMember = m => data.rows.filter(r => r.norm === m.norm && !r.cat && !r.offsetOf);
+  const rowsOfMember = m => data.rows.filter(r => r.norm === m.norm && undecided(r));
   /* הבחירה נשמרת בין ציורים (פתיחת כרטיס אחר לא מסמנת מחדש מה שביטלת) */
   if (!ui.sel.has(it.key)) ui.sel.set(it.key, new Set(preChecked ? members.flatMap(m => rowsOfMember(m).map(r => r.id)) : []));
   const sel = ui.sel.get(it.key);
@@ -154,18 +154,22 @@ function card(it, data, redraw) {
   const ruleCb = h('input', { type: 'checkbox' });
   ruleCb.checked = solo || it.confident;
   const pattern = solo ? it.norm : it.token;
+  /* חד-פעמי: הקטגוריה הופכת לא חובה, ואין טעם בכלל לעתיד */
+  const onceCb = h('input', { type: 'checkbox' });
+  const memo = h('input', { class: 'btn sm sp-tag', placeholder: 'הערה — על מה זה היה', hidden: true, 'aria-label': 'הערה להוצאה חד-פעמית' });
+  onceCb.addEventListener('change', () => { memo.hidden = !onceCb.checked; if (onceCb.checked) { ruleCb.checked = false; memo.focus(); } });
 
   approveBtn.addEventListener('click', async () => {
     const { cat, sub } = picker.value();
-    if (!cat) { toast('בחר קטגוריה לפני האישור.'); return; }
+    if (!cat && !onceCb.checked) { toast('בחר קטגוריה, או סמן כהוצאה חד-פעמית.'); return; }
     ui.busy.add(it.key); refreshBtn();
     try {
       /* כלל לעתיד רק כשכל הקבוצה אושרה. אם הורדת סוחר מהקבוצה, כלל על
          המילה היה תופס גם אותו בקליטה הבאה. */
       const whole = allIds.every(id => sel.has(id));
-      const rule = ruleCb.checked && whole ? pattern : null;
-      if (ruleCb.checked && !whole) toast(`לא נוצר כלל: "${pattern}" היה תופס גם את השורות שהורדת. אפשר ליצור כלל מדויק במסך הכללים.`, { ms: 9000 });
-      const ok = await approve({ data, ids: [...sel], cat, sub, tag: tag.value.trim(), rule });
+      const rule = cat && ruleCb.checked && whole ? pattern : null;
+      if (cat && ruleCb.checked && !whole) toast(`לא נוצר כלל: "${pattern}" היה תופס גם את השורות שהורדת. אפשר ליצור כלל מדויק במסך הכללים.`, { ms: 9000 });
+      const ok = await approve({ data, ids: [...sel], cat, sub, tag: tag.value.trim(), rule, once: onceCb.checked ? memo.value.trim() : null });
       if (ok) { ui.open.delete(it.key); ui.sel.delete(it.key); }
     } finally { ui.busy.delete(it.key); }
     redraw();
@@ -176,18 +180,20 @@ function card(it, data, redraw) {
     h('p', { class: `small ${!solo && !it.confident ? 'sp-warn' : 'muted'}` }, why),
     memList, detailBtn, rowsBox,
     h('div', { class: 'sp-foot' }, picker.el, tag,
+      h('label', { class: 'small sp-rule', title: 'נספרת בצריכה כרגיל. קטגוריה לא חובה.' }, onceCb, ' הוצאה חד-פעמית'), memo,
       h('label', { class: 'small sp-rule', title: `כלל: שם הסוחר מכיל "${pattern}". חל רק על קליטות עתידיות.` }, ruleCb, ` צור כלל לעתיד ("${pattern}")`),
       approveBtn)));
   return box;
 }
 
 /* ── הכתיבה: שורות → קטגוריה, ואופציונלית כלל לעתיד. עם ביטול. ── */
-async function approve({ data, ids, cat, sub, tag, rule }) {
+async function approve({ data, ids, cat, sub, tag, rule, once = null }) {
   const before = data.expenses.filter(d => ids.includes(d.id)).map(d => ({ id: d.id, fields: { category: d.category || '', subcategory: d.subcategory || '', tag: d.tag || '', status: d.status || 'pending', ruleId: d.ruleId || '' } }));
-  let ruleId = '', ruleCreated = false;
+  let ruleId = '', ruleCreated = false, marksBefore = null;
   try {
     await ensureCategory(data, cat, sub);
-    const fields = { category: cat, subcategory: sub, status: 'ok' };
+    /* חד-פעמי בלי קטגוריה: השורה עצמה לא משתנה, רק הסימון (והתג) */
+    const fields = cat ? { category: cat, subcategory: sub, status: 'ok' } : {};
     if (tag) fields.tag = tag;
     if (rule) {
       ruleId = await docId('r', `${rule.toUpperCase()}|${cat}|${sub}`);
@@ -195,8 +201,9 @@ async function approve({ data, ids, cat, sub, tag, rule }) {
     }
     /* קודם השורות, אחר כך הכלל — כך כישלון בשורות לא משאיר כלל יתום */
     const items = ids.map(id => ({ id, fields }));
-    await store.patchMany('expenses', items);
+    if (Object.keys(fields).length) await store.patchMany('expenses', items);
     applyLocal('expenses', items);
+    if (once !== null) marksBefore = await markOneOff(data, ids.map(id => ({ id, note: once })));
     if (rule) {
       const existing = data.rules.find(r => r.id === ruleId && !r.voided && r.active !== false);
       if (!existing) {
@@ -206,9 +213,10 @@ async function approve({ data, ids, cat, sub, tag, rule }) {
         ruleCreated = true;
       }
     }
-    toast(`${ids.length} שורות → ${cat}${sub ? ' · ' + sub : ''}${ruleCreated ? ` · נוצר כלל "${rule}"` : ''}`, {
+    toast(`${ids.length} שורות → ${cat || ONEOFF}${sub ? ' · ' + sub : ''}${cat && once !== null ? ` · ${ONEOFF}` : ''}${ruleCreated ? ` · נוצר כלל "${rule}"` : ''}`, {
       onUndo: async () => {
         try {
+          if (marksBefore) await markOneOff(data, marksBefore);
           await store.patchMany('expenses', before);
           applyLocal('expenses', before);
           /* מבטלים רק כלל שנוצר באישור הזה — לא כלל שהיה קיים קודם */
