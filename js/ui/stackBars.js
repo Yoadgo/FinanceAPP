@@ -26,7 +26,8 @@ export function stackBars({ items, order, color, format, selected = null, line =
     'aria-label': `${it.name}: ${format(it.total)}`, onclick: () => onPick(it.key),
     onpointerenter: () => onHover(it.key), onfocus: () => onHover(it.key),
   }, h('span', { class: 'sb-area' },
-    h('span', { class: 'sb-total', style: { bottom: at(sums[i]) } }, format(it.total)),
+    /* קו ההכנסה קרוב מדי מעל העמודה → הסכום עולה מעליו, במקום לכסות אותו */
+    h('span', { class: 'sb-total', style: { bottom: at(it.mark > sums[i] && it.mark - sums[i] < top * 0.15 ? it.mark : sums[i]) } }, format(it.total)),
     h('span', { class: 'sb-stack', style: { height: at(sums[i]) } },
       order.filter(k => (it.parts[k] || 0) > 0).map(k => h('i', { style: { flexGrow: String(it.parts[k]), background: color(k) } })).reverse()),
     it.mark ? h('span', { class: 'sb-mark', style: { bottom: at(it.mark) } }) : null),

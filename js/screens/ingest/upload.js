@@ -162,7 +162,7 @@ export async function render(el) {
 
 function sourcesPanel(src) {
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'עד מתי הנתונים מעודכנים')),
+    h('div', { class: 'panel-h' }, h('h2', null, 'עד מתי הנתונים מעודכנים'), h('span', { class: 'chart-note' }, 'לפי מה שנקלט')),
     h('div', { class: 'panel-b flush auto' }, src.length ? src.map(r => h('div', { class: 'ig-src' },
       h('b', null, r.label),
       r.month ? h('span', null, 'חיוב ', num(`${r.month.slice(5)}/${r.month.slice(2, 4)}`)) : num(day(r.until)),
