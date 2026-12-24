@@ -17,7 +17,7 @@ const s = (tag, attrs, ...kids) => {
   el.append(...kids);
   return el;
 };
-const H = 270, TOP = 10, BOTTOM = 26, AXIS = 46, MIN_SLOT = 9;
+const TOP = 10, BOTTOM = 26, AXIS = 46, MIN_SLOT = 9, READ = 34;
 
 /* קפיצות עגולות לציר: 1, 2, 5, 10, 20… */
 function step(range, n = 5) {
@@ -35,13 +35,18 @@ export function periodBars({ items, colors = [], format, selected = null, onPick
   if (hi === lo) hi = 1;
   const st = step(hi - lo);
   hi = Math.ceil(hi / st - 1e-9) * st; lo = Math.floor(lo / st + 1e-9) * st;
+  /* הגובה: 270, ובתוך חלק שגובהו נקבע מהחלון (.fit) — כל מה שיש, פחות שורת הקריאה */
+  let H = 270;
   const y = v => TOP + ((hi - v) * (H - TOP - BOTTOM)) / (hi - lo);
   const ticks = [];
   for (let i = Math.round(lo / st); i <= Math.round(hi / st); i++) ticks.push(i * st);
 
   let drawn = 0;
   function draw(width) {
-    if (width < 20 || width === drawn) return;
+    const host = root.closest('.fit'), fixed = host && getComputedStyle(host).containerType === 'size';
+    const height = fixed ? Math.max(90, Math.floor(host.clientHeight - 32 - READ)) : 270;
+    if (width < 20 || (width === drawn && height === H)) return;
+    H = height; drawAxis();
     const first = !drawn, kept = drawn ? scroll.scrollLeft / Math.max(1, scroll.scrollWidth - scroll.clientWidth) : 1;
     drawn = width;
     /* מקום בקצה, שהתווית האחרונה לא תיחתך כשהעמודות צפופות */
@@ -70,9 +75,15 @@ export function periodBars({ items, colors = [], format, selected = null, onPick
     scroll.replaceChildren(svg);
     scroll.scrollLeft = first && scrollTo !== null ? scrollTo : kept * (scroll.scrollWidth - scroll.clientWidth);
   }
-  const axis = s('svg', { class: 'axis', width: AXIS, height: H, 'aria-hidden': 'true' }, ...ticks.map(t => {
-    const el = s('text', { x: AXIS - 6, y: y(t) + 4, 'text-anchor': 'end', direction: 'ltr' }); el.textContent = format(t); return el; }));
+  const axis = s('svg', { class: 'axis', width: AXIS, 'aria-hidden': 'true' });
+  function drawAxis() {
+    axis.setAttribute('height', H);
+    axis.replaceChildren(...ticks.map(t => {
+      const el = s('text', { x: AXIS - 6, y: y(t) + 4, 'text-anchor': 'end', direction: 'ltr' }); el.textContent = format(t); return el; }));
+  }
   root.append(axis);
-  new ResizeObserver(e => draw(Math.floor(e[0].contentRect.width))).observe(scroll);
+  const ro = new ResizeObserver(() => draw(Math.floor(scroll.getBoundingClientRect().width)));
+  ro.observe(scroll);
+  requestAnimationFrame(() => { const host = root.closest('.fit'); if (host) ro.observe(host); });
   return root;
 }

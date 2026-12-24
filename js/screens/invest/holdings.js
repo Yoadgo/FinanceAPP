@@ -81,12 +81,12 @@ function draw(el, inv, market, live) {
   mount(el,
     h('div', { class: 'world-head' }, h('h1', null, 'אחזקות'), filters),
     strip, warn,
-    h('div', { class: 'grid main-side' },
+    h('div', { class: 'one one-hold' },
       holdingsChart({ series, error, hasPrices: hasHistory(market) }),
-      h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, 'חלוקת התיק')), h('div', { class: 'panel-b' }, ring))),
-    h('section', { class: 'panel' },
+      h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, 'חלוקת התיק')), h('div', { class: 'panel-b' }, ring)),
+      h('section', { class: 'panel' },
       h('div', { class: 'panel-h' }, h('h2', null, `הניירות · ${list.length}`), h('span', { class: 'chart-note' }, `תנועות עד ${day(inv.lastDate)}`)),
-      h('div', { class: 'panel-b flush' }, holdingsTable(list))));
+      h('div', { class: 'panel-b flush' }, holdingsTable(list)))));
 
   /* מחירים חיים: כל עדכון מחליף רק את המספרים למעלה ואת התאים — הגרף
      והטבלה לא נבנים מחדש, ושורה פתוחה נשארת פתוחה. */

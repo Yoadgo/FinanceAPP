@@ -52,8 +52,8 @@ function draw(el) {
     h('div', { class: 'range-in' }, seg('טווח', RANGES, st.range, v => set('range', v)),
       h('span', { class: 'small muted upto' }, 'נקלט עד:', lastByPortfolio(inv.rawRows).filter(x => inPortfolio(x.portfolio)).map(x => h('span', null, `${x.portfolio} `, num(day(x.date)))))),
     unknown ? note(`${unknown} תנועות שהמערכת לא זיהתה. הן לא נספרות בחישובים.`, { action: h('button', { type: 'button', class: 'btn sm', onclick: () => set('tab', 'all') }, 'להצגה') }) : null,
-    changesPanel(holdingChanges(inv.rows.filter(r => inPortfolio(r.Portfolio)), from)),
-    listPanel(from, set));
+    h('div', { class: 'one one-tx' }, changesPanel(holdingChanges(inv.rows.filter(r => inPortfolio(r.Portfolio)), from)),
+      listPanel(from, set)));
 }
 
 /* ── 1. מה השתנה באחזקות ── */

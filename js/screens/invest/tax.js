@@ -62,7 +62,7 @@ function draw(el, inv, market) {
 
   mount(el, head(tools), strip(Y, today),
     missing.length ? note(`חסר שער דולר–שקל ל-${missing.length} ימים ב-${Y.year} (הראשון ${day(missing[0])}), ולכן סכומים בשקלים שתלויים בו לא מוצגים.`, { kind: 'attn' }) : null,
-    splitPanel(Y), monthsPanel(Y, today), symbolsPanel(Y, set), yearsPanel(f.years, set), details(Y));
+    h('div', { class: 'one one-tax' }, splitPanel(Y), monthsPanel(Y, today), symbolsPanel(Y, set), yearsPanel(f.years, set)), details(Y));
 }
 
 /* ── 1. שלושה מספרים ── */
@@ -109,7 +109,7 @@ function monthsPanel(Y, today) {
   show(null);
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'עמלות וריבית לפי חודש'), read),
-    h('div', { class: 'panel-b fr-months' }, stackBars({ items, order, color: k => PART[k][1], format: ils0, onPick: show, onHover: show, label: 'עמלות וריבית לפי חודש', from: 'start' }),
+    h('div', { class: 'panel-b fit fr-months' }, stackBars({ items, order, color: k => PART[k][1], format: ils0, onPick: show, onHover: show, label: 'עמלות וריבית לפי חודש', from: 'start' }),
       months.some(m => m.missing) ? h('p', { class: 'small muted' }, 'בחלק מהחודשים חסר שער דולר, והעמודה שלהם חלקית.') : null));
 }
 
@@ -156,7 +156,7 @@ function details(Y) {
     ],
     rows: Y.portfolios.map(p => ({ ...p, id: p.portfolio })),
   }) : null;
-  const box = h('details', { class: 'fold', open: st.detail ? true : null },
+  const box = h('details', { class: 'fold foot', open: st.detail ? true : null },
     h('summary', null, byPort ? 'לפי תיק, ואיך המס מחושב' : 'איך המס מחושב'), byPort,
     h('div', { class: 'small muted fr-how' },
       h('p', null, `ב-${Y.year} הברוקר גבה `, num(ils0(Y.tax.paid)), ' מס על רווחים, והחזיר ', num(ils0(Y.tax.credit)), ' כשהפסדים קיזזו אותו. המס כאן הוא ההפרש, לכל תיק בנפרד: זיכוי בתיק אחד לא מקטין מס בתיק אחר.'),

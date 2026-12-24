@@ -22,7 +22,7 @@ let view = 'ret', range = 'YTD';                      // נשמר כשמחליפ
 
 /* S = investSeries(...) · deposits = depositsUsd(...) · error = למה לא חושב */
 export function performanceChart({ S, deposits, history, error }) {
-  const body = h('div', { class: 'panel-b' });
+  const body = h('div', { class: 'panel-b fit' });
   const panel = tools => h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, 'תשואה לאורך זמן'), tools), body);
   if (error || !S || !S.days.length) {
     mount(body, error ? errorState({ title: 'הגרף לא חושב', error }) : emptyState({ title: 'אין נתונים לגרף' }));
