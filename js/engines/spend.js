@@ -487,11 +487,11 @@ export function cashflow(effRows) {
 }
 
 /* שורות עו"ש שעוד לא החליטו עליהן — מקובצות לפי "חתימת" תיאור. */
+export const bankSig = d => String(d || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
 export function bankPending(bank) {
-  const sig = d => String(d || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
   const m = {};
   bank.filter(r => r.status === 'pending' || !r.bucket).forEach(r => {
-    const k = sig(r.desc);
+    const k = bankSig(r.desc);
     const o = m[k] = m[k] || { sig: k, sample: r.desc, rows: [], total: 0 };
     o.rows.push(r); o.total = round2(o.total + r.amount);
   });

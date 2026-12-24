@@ -48,5 +48,9 @@ section('תזרים — ממוצעים ומקורות');
   const src = F.incomeSources(flows);
   eq(src.reduce((s, g) => s + g.sum, 0), flows.reduce((s, f) => s + f.income, 0), 'המקורות מסתכמים להכנסות');
   eq(F.incomeSources(flows, 1).length, 1, 'מקורות קטנים מתאחדים לשורה אחת');
+  const out = F.outTypes(flows), moved = F.movedTypes(flows), bankOut = eff.filter(r => r.effBucket === 'צריכה').reduce((a, r) => a - r.amount, 0);
+  eq(out.reduce((a, g) => a + g.sum, 0), bankOut, 'הוצאות העו"ש לפי סוג מסתכמות להוצאות מהחשבון');
+  eq(moved.reduce((a, g) => a + g.sum, 0), -2000, 'כסף שזז מופיע בנפרד, עם הכיוון');
+  ok([...src, ...out, ...moved].every(g => g.rows.length), 'לכל סוג התנועות שלו');
   eq(F.nextMonth('2026-12'), '2027-01', 'החודש הבא חוצה שנה');
 }
