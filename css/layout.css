@@ -131,6 +131,8 @@
   .one-strat > :nth-child(1) .panel-b { flex-basis: auto; }
   .one-tx { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); }
   .one-tx .moves { grid-template-columns: minmax(0, 1fr); }
+  .one-div { grid-template: "years pays" minmax(0, 1fr) "symbols pays" minmax(0, 1fr) / minmax(0, 1.25fr) minmax(0, 1fr); }
+  .one-div > :nth-child(1) { grid-area: years; } .one-div > :nth-child(2) { grid-area: symbols; } .one-div > :nth-child(3) { grid-area: pays; }
   .one-tax { grid-template: "split years" auto "months symbols" minmax(0, 1fr) / minmax(0, 1.25fr) minmax(0, 1fr); }
   .one-tax > :nth-child(1) { grid-area: split; } .one-tax > :nth-child(2) { grid-area: months; } .one-tax > :nth-child(3) { grid-area: symbols; } .one-tax > :nth-child(4) { grid-area: years; }
   .one-tax > :is(:nth-child(1), :nth-child(4)) .panel-b { flex-basis: auto; }

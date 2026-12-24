@@ -33,6 +33,8 @@ import { friction } from '../../engines/friction.js';
 import { compareSymbols, rebasePct } from '../../engines/compare.js';
 import { BENCHMARK } from '../../config.js';
 import { thesisPanel, clearDraft } from './stockThesis.js';
+import { paymentsTable } from './dividends.js';
+import { dividends, dividendYears, sumDividends } from '../../engines/dividends.js';
 
 const YEAR = 365 * 86400000;
 const usd = (v, o = {}) => money(v, { digits: 0, ...o });                      // סכומים בלי סנטים; מחיר למניה עם
@@ -82,7 +84,8 @@ function card(data, sym) {
   const quote = priceFrom(live && live.data && live.data.prices ? live.data.prices[sym] : null, closes), price = quote ? quote.price : null;
   const S = stockSummary(sym, inv.rows, { price, creditsUsd: data.creditsUsd }), T = stockTrades(sym, inv.rows, closes, { price, asOf: quote && quote.asOf, bench: market.history[BENCHMARK] || [] });
   const found = eff && eff.bySymbol.find(x => x.symbol === sym), lots = openBuys(sym, inv.rows, price);
-  return (data.cards[sym] = { sym, quote, price, S, trades: T.trades, stats: tradeStats(T.trades), bars: closes.length > 20 ? stockBars(closes, T.days) : null, actions: T.trades.flatMap(t => t.actions), lots,
+  data.div = data.div || dividends(inv.rows).list;
+  return (data.cards[sym] = { div: data.div.filter(x => x.symbol === sym), sym, quote, price, S, trades: T.trades, stats: tradeStats(T.trades), bars: closes.length > 20 ? stockBars(closes, T.days) : null, actions: T.trades.flatMap(t => t.actions), lots,
     cost: costView(S.avgCost, lots, price), bench: found && !found.incomplete ? found.benchPnl : null, held: S.qty > 1e-9, unpriced: S.qty > 1e-9 && S.unrealized === null });
 }
 
@@ -126,9 +129,10 @@ function strip(X) {
   return h('div', { class: 'strip st-strip' },
     cell('כמה הרווחתי על הנייר', ['כל הרווח וההפסד מהקנייה הראשונה ועד היום, אחרי שמורידים את העמלות. לפני מס.',
       h('table', null, h('tbody', null, [['ממכירות שכבר עשיתי', S.realized], ['על מה שאני מחזיק עכשיו, לפי המחיר היום', S.unrealized], ['עמלות ששילמתי', -S.commissions], ['ביחד', S.net]].filter(r => r[1] !== null).map(([l, v]) => h('tr', null, h('td', null, l), h('td', { class: 'num' }, cents(v)))))),
-      'הרווח על מה שמוחזק עוד לא בכיס: הוא משתנה עם המחיר עד שמוכרים.'],
+      'הרווח על מה שמוחזק עוד לא בכיס: הוא משתנה עם המחיר עד שמוכרים.', 'הדיבידנד מוצג אחרי מס, ולא נכלל במספר הגדול, כי גם מחירי המדד שמולו נמדד הנייר הם בלי דיבידנד.'],
       num(dash ? '—' : usd(S.net, { sign: true }), `st-big ${dash ? '' : dirClass(S.net)}`),
-      h('div', { class: 'st-parts' }, part('ממכירות שעשיתי', S.realized), held ? part('על מה שמוחזק', S.unrealized) : null, part('עמלות', -S.commissions))),
+      h('div', { class: 'st-parts' }, part('ממכירות שעשיתי', S.realized), held ? part('על מה שמוחזק', S.unrealized) : null, part('עמלות', -S.commissions)),
+      X.div.length ? h('small', null, 'ובנוסף, דיבידנד אחרי מס ', gain(sumDividends(X.div).net)) : null),
     cell(`מול ${BENCHMARK}`, [`כמה הייתי מרוויח אם בכל קנייה הייתי שם את אותו כסף ב-${BENCHMARK} (מדד S&P 500), ומוכר אותו באותו יום שבו מכרתי את ${sym}.`, 'המספר הגדול הוא ההפרש: ירוק = הנייר הרוויח יותר מהמדד, אדום = פחות.'],
       num(edge === null ? '—' : usd(edge, { sign: true }), `st-mid ${dirClass(edge)}`),
       edge === null ? h('small', null, !X.trades.length ? 'אין עדיין מה למדוד' : X.data.eff ? 'חסרים מחירים לחלק מהימים' : 'אין עדיין היסטוריית מחירים') : h('div', { class: 'st-vs' }, bar(sym, S.net, 'var(--s-1)'), bar(BENCHMARK, bench, 'var(--s-2)'))),
@@ -195,7 +199,7 @@ function chartPanel(X) {
 
 /* ── החלק שליד הגרף ── */
 function sidePanel(X) {
-  const { view, S, T, trades } = X, tabs = [view === 'trades' ? ['trade', 'הטרייד', tradeView] : ['sum', 'לפי שנה', yearsView], ['acts', 'כל הפעולות', actionsView], S.sellNow ? ['sell', 'אם אמכור עכשיו', sellView] : null].filter(Boolean);
+  const { view, S, T, trades } = X, tabs = [view === 'trades' ? ['trade', 'הטרייד', tradeView] : ['sum', 'לפי שנה', yearsView], ['acts', 'כל הפעולות', actionsView], X.div.length ? ['div', 'דיבידנד', dividendView] : null, S.sellNow ? ['sell', 'אם אמכור עכשיו', sellView] : null].filter(Boolean);
   const cur = tabs.find(t => t[0] === tab[view]) || tabs[0], step = (d, l) => h('button', { type: 'button', class: 'btn sm', disabled: !trades.some(t => t.n === T.n + d), onclick: () => X.pick(T.n + d) }, l);
   return h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('div', { class: 'st-tabs', role: 'group', 'aria-label': 'פירוט' }, tabs.map(t => h('button', { type: 'button', 'aria-pressed': String(t === cur), onclick: () => { tab[view] = t[0]; X.redraw(); } }, t[1]))),
     cur[0] === 'trade' && trades.length > 1 ? h('div', { class: 'tools' }, step(-1, 'הקודם'), step(1, 'הבא')) : null), h('div', { class: 'panel-b' }, cur[2](X)));
@@ -239,6 +243,14 @@ function actionsView({ sym, S, data }) {
   return [h('table', { class: 'dense' }, h('thead', null, h('tr', null, ['תאריך', 'פעולה', 'מניות', 'מחיר', 'רווח'].map((t, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : '' }, t)))),
     h('tbody', null, T.map(t => h('tr', null, h('td', null, num(day(t.date))), h('td', null, t.side === 'buy' ? 'קנייה' : 'מכירה', many ? h('small', { class: 'muted' }, ` ${t.portfolio}`) : null), h('td', { class: 'num' }, num(share(t.qty))), h('td', { class: 'num' }, px2(t.price)), h('td', { class: 'num' }, t.pnl !== null && t.side === 'sell' ? gain(t.pnl) : ''))))),
   h('p', { class: 'small muted' }, 'הרווח בכל מכירה הוא לפני עמלות. כמה ביצועים באותו יום הם שורה אחת. הכמות והמחיר כפי שנרשמו אצל הברוקר, לפני פיצולים.')];
+}
+
+function dividendView({ div, S }) {
+  const Y = dividendYears(div).filter(y => y.n).reverse(), T = sumDividends(div), row = (l, y, cls) => h('tr', { class: cls }, h('td', null, l), h('td', { class: 'num' }, num(usd(y.gross))), h('td', { class: 'num' }, num(y.tax ? usd(-y.tax) : '—')), h('td', { class: 'num' }, gain(y.net)));
+  return [h('table', { class: 'dense st-years' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'שנה'), ['לפני מס', 'מס', 'נכנס'].map(t => h('th', { scope: 'col', class: 'num' }, t)))),
+    h('tbody', null, Y.map(y => row(num(y.key), y)), Y.length > 1 ? row('ביחד', T, 'total') : null)),
+  h('h3', { class: 'st-h' }, 'כל התשלומים'), paymentsTable(div, { portfolio: S.portfolios.length > 1 }),
+  h('p', { class: 'small muted' }, 'באלטשולר הדיבידנד נרשם אחרי מס. ', h('a', { href: hrefOf('invest', 'dividends') }, 'כל הדיבידנדים'))];
 }
 
 function sellView({ data, S }) {
