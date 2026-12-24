@@ -424,38 +424,3 @@ label.vs-sel { display: inline-flex; align-items: center; gap: 6px; }
 .fn-dep .sb-total { font-size: 11px; padding: 0 1px; }
 .fn-dep .sb-label { white-space: nowrap; font-size: 11px; }
 @media (max-width: 760px) { .fn-head { flex-wrap: wrap; } .fn-head h3 { flex-basis: 100%; } }
-
-/* כרטיס נייר */
-.st-pick { min-width: 150px; font-family: var(--mono); font-weight: 600; }
-.st-read { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; font-size: 12.5px; min-height: 20px; }
-.st-read i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 6px; }
-.st-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s3); }
-.st-tile { font: inherit; color: inherit; text-align: start; cursor: pointer; display: grid; gap: 1px; justify-items: start; padding: 10px var(--s4); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); }
-.st-tile:hover { border-color: var(--line-strong); }
-.st-tile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.st-tile .label, .st-tile small { font-size: 12px; color: var(--muted); }
-.st-tile > .num, .st-tile > b { font-size: 17px; font-weight: 600; }
-.st-notes { padding: 0 var(--s4); border-top: 1px solid var(--grid); }
-.st-h { margin: var(--s2) 0 0; font-size: 12.5px; font-weight: 600; color: var(--muted); }
-.st-years .total td { font-weight: 600; border-top: 1px solid var(--line-strong); }
-.st-kvs { display: grid; gap: 0; }
-.st-kvs .kv { padding: 8px 0; border-top: 1px solid var(--grid); }
-.st-bar { display: grid; grid-template-columns: 170px minmax(0, 1fr) 84px; gap: var(--s3); align-items: center; font-size: 13px; }
-.st-bar .num { text-align: end; }
-.st-bar i { display: block; height: 14px; border-radius: 2px; min-width: 2px; }
-.st-bar i.up { background: var(--up); }
-.st-bar i.down { background: var(--down); }
-.st-form { display: grid; gap: var(--s3); }
-.st-form label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
-.st-form textarea, .st-form input { font: inherit; font-size: 13.5px; color: var(--fg); background: var(--card); border: 1px solid var(--line-strong); border-radius: var(--r-chip); padding: 8px 10px; width: 100%; resize: vertical; }
-.st-form .btn { justify-self: start; }
-.st-two { display: grid; grid-template-columns: 1fr 1.6fr; gap: var(--s3); }
-.st-note { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
-.st-note input[type=text] { flex: 1 1 180px; text-align: start; }
-.st-entry { padding: 8px 0; border-top: 1px solid var(--grid); }
-.st-entry > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-@media (max-width: 1099px) {
-  .st-tiles { grid-auto-flow: row; grid-template-columns: 1fr 1fr; order: 1; }
-  .one-stock > :nth-child(2) { order: 2; }
-  .st-bar { grid-template-columns: 120px minmax(0, 1fr) 74px; }
-}
