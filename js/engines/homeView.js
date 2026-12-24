@@ -6,7 +6,7 @@
    ומוסיף לו את מה שעוד צפוי עד סוף החודש. כסף נזיל = התיק אחרי החוב
    לברוקר + קופות שאפשר למשוך היום. פנסיה מוצגת לבד, לא בסכום.
    ================================================================ */
-import { averages, nextMonth, partialMonth } from './flowView.js';
+import { averages, catOf, nextMonth } from './flowView.js';
 import { fundGroups } from './fundsView.js';
 
 const r2 = v => Math.round(v * 100) / 100;
@@ -37,24 +37,23 @@ export function plannedItems(doc) {
   return Object.entries((doc && doc.items) || {}).filter(([, v]) => v).map(([id, v]) => ({ id, month: v.month, label: v.label || '', amount: Number(v.amount) || 0 }))
     .sort((a, b) => a.month.localeCompare(b.month) || b.amount - a.amount);
 }
-export function nextView({ flows, bank, planned, month }) {
-  const cut = partialMonth(bank);
-  const full = flows.filter(x => x.month !== month && !(cut && x.month === cut.month));
-  const avg = averages(full.length ? full : flows), next = nextMonth(month), all = plannedItems(planned);
+/* full = flowView.fullMonths, אותם חודשים כמו בעו"ש ובתחזית. */
+export function nextView({ full, planned, month }) {
+  const avg = averages(full), next = nextMonth(month), all = plannedItems(planned);
   const items = all.filter(x => x.month === next), later = all.filter(x => x.month > next);
   const income = avg ? avg.income : null, running = avg ? avg.running : null, extra = sum(items, x => x.amount);
   return { month: next, income, running, avg, items, later, planned: extra, left: income === null || running === null ? null : r2(income - running - extra) };
 }
 
-/* ההוצאות השוטפות לפי קטגוריה, מול הממוצע של החודשים המלאים שלפניו.
+/* ההוצאות השוטפות לפי קטגוריה, מול הממוצע של החודשים שלפניו. חודש בלי
+   פירוט אשראי לא בממוצע: כל הקניות בו הן סכום אחד בלי קטגוריה.
    מסתכם להוצאות השוטפות של החודש: מה שלא ברשימה נמצא ב"כל השאר". */
 export function byCategory(flows, month, max = 6) {
-  const cat = x => (x.credit ? x.row.cat : x.row.category) || 'עוד לא סווג';
-  const f = flows.find(x => x.month === month), before = flows.filter(x => x.month < month);
+  const f = flows.find(x => x.month === month), before = flows.filter(x => x.month < month && x.creditKnown !== false);
   if (!f) return { rows: [], months: 0 };
   const by = new Map(), at = k => by.get(k) || by.set(k, { cat: k, now: 0, avg: 0 }).get(k);
-  f.runningRows.forEach(x => { at(cat(x)).now += x.v; });
-  before.forEach(b => b.runningRows.forEach(x => { at(cat(x)).avg += x.v / before.length; }));
+  f.runningRows.forEach(x => { at(catOf(x)).now += x.v; });
+  before.forEach(b => b.runningRows.forEach(x => { at(catOf(x)).avg += x.v / before.length; }));
   const all = [...by.values()].map(g => ({ cat: g.cat, now: r2(g.now), avg: before.length ? r2(g.avg) : null })).sort((a, b) => b.now - a.now || b.avg - a.avg);
   const cut = all.length > max ? max - 1 : max, rest = all.slice(cut);
   const rows = all.slice(0, cut);

@@ -10,7 +10,7 @@
    ================================================================ */
 import { creditBucket } from './ingestPlan.js';
 import { monthSavings } from './savings.js';
-import { net, BUCKET } from './spend.js';
+import { net, bankEffective, BUCKET, PENDING } from './spend.js';
 
 const r2 = v => Math.round(v * 100) / 100;
 const add = (list, f) => r2(list.reduce((a, x) => a + f(x), 0));
@@ -49,6 +49,50 @@ export function partialMonth(bank) {
   return Number(last.slice(8, 10)) < new Date(Date.UTC(y, m, 0)).getUTCDate() ? { month: last.slice(0, 7), until: last } : null;
 }
 
+/* ── החודשים של כל המסכים ── data = מה ש-loadSpend מחזיר. הבית, העו"ש
+   והתחזית בונים את החודשים כאן בלבד, ולא כל אחד לבד. */
+export function flowsOf(data, upTo = null) {
+  const eff = bankEffective(data.bank, data.expenses, data.loans, data.offsets);
+  const months = flowMonths(data.bank).filter(m => !upTo || m <= upTo);
+  return { eff, flows: months.map(month => monthFlow({ month, bank: eff, rows: data.rows, oneOff: data.oneOff })) };
+}
+
+/* "חודש ממוצע" בכל המסכים: החודשים המלאים, עד 12 האחרונים. בלי החודש
+   הנוכחי ובלי חודש שנקלט חלקית. today = 'YYYY-MM-DD'. */
+export function fullMonths(flows, bank, today) {
+  const cut = partialMonth(bank), now = today.slice(0, 7);
+  return flows.filter(f => f.month < now && !(cut && f.month === cut.month)).slice(-12);
+}
+
+/* כסף שסומן כהחזר על הוצאה ועוד לא קוזז מולה: לא הכנסה, וההוצאה עדיין
+   נספרת במלואה. עד שמקזזים, החיסכון נראה נמוך ממה שהיה באמת. */
+export const REFUND = 'כסף שחוזר אליי';
+export function looseRefunds(eff) {
+  const rows = eff.filter(r => r.amount > 0 && r.effBucket === BUCKET.transfer && r.category === REFUND)
+    .map(row => ({ row, left: r2(row.amount - (row.offsetUsed || 0)) })).filter(x => x.left > 0.005);
+  return { rows, n: rows.length, sum: add(rows, x => x.left) };
+}
+
+/* שם אחד לקטגוריה של הוצאה, בכל מסך: שורת אשראי או תנועת עו"ש. */
+export const CARD_LUMP = 'כרטיס בלי פירוט';
+export const INTEREST = 'ריבית על הלוואות';
+const bankCat = row => (row.rec ? CARD_LUMP : row.category === 'החזר הלוואה' ? INTEREST : row.category || PENDING);
+export const catOf = x => (x.credit ? x.row.cat || PENDING : bankCat(x.row));
+
+/* מה ששולם ישר מהחשבון, באותו מבנה כמו spend.consumeRows, כדי ש"על מה
+   הוצאנו" יכלול גם אותו. לפי קנייה, חיוב כרטיס בלי פירוט שייך לחודש שלפניו,
+   כמו כל שאר הקניות בכרטיס. r.bank = התנועה המקורית. */
+export const prevMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; };
+export function bankConsume(eff, { basis = 'billing', oneOff = null, notes = null } = {}) {
+  const at = (doc, id) => (doc && doc.items && doc.items[id]) || null;
+  return eff.filter(r => r.effBucket === BUCKET.consume).map(b => {
+    const mark = at(oneOff, b.id), note = at(notes, b.id), paid = String(b.date).slice(0, 7), v = r2(-b.amount), cat = bankCat(b), sub = b.rec ? '' : b.subcategory || '';
+    const r = { id: b.id, bank: b, date: b.date, card: 'עו"ש', billing: paid, merchant: String(b.desc || ''), norm: String(b.desc || '').replace(/\s*\d{3,}\s*$/, '').trim() || cat,
+      charge: v, back: 0, cat, sub, tag: '', oneOff: !!mark, memo: (mark && mark.note) || (note && note.note) || '' };
+    return { r, month: basis === 'date' && b.rec ? prevMonth(paid) : paid, v, cat, sub, tag: '', kind: mark ? 'oneoff' : 'regular' };
+  });
+}
+
 export const flowMonths = bank => [...new Set(bank.map(r => String(r.date).slice(0, 7)))].sort();
 
 /* ממוצע לחודש שלם. אין אף חודש שלם → null, לא 0. */
@@ -72,9 +116,8 @@ export function incomeSources(flows, max = 6) {
    חיובי כרטיס לא כאן: הפירוט שלהם ב"על מה הוצאנו". כרטיס בלי פירוט הוא
    הוצאה מרוכזת, ולכן כן נספר ב-out. */
 const plain = row => { const key = row.category || row.effBucket || 'אחר'; return { key, label: key }; };
-export const CARD_LUMP = 'כרטיס בלי פירוט';
 export function outTypes(flows, max = 9) {
-  return typeTable(flows, f => [...f.runningRows, ...f.specialRows].filter(x => !x.credit), max, 'סוגים', row => (row.rec ? { key: CARD_LUMP, label: CARD_LUMP } : plain(row)));
+  return typeTable(flows, f => [...f.runningRows, ...f.specialRows].filter(x => !x.credit), max, 'סוגים', row => { const key = bankCat(row); return { key, label: key }; });
 }
 export function movedTypes(flows, max = 12) {
   return typeTable(flows, f => f.movedRows.filter(r => !r.rec).map(row => ({ row, v: row.amount })), max, 'סוגים', plain);
@@ -99,7 +142,7 @@ export function compact(list) {
   const out = [], by = new Map();
   list.forEach(x => {
     if (!x.credit) { out.push({ kind: 'bank', row: x.row, v: x.v }); return; }
-    const k = x.special ? x.row.tag || x.row.memo || x.row.norm : x.row.cat || 'בלי קטגוריה';
+    const k = x.special ? x.row.tag || x.row.memo || x.row.norm : catOf(x);
     if (!by.has(k)) { const g = { kind: 'credit', label: k, v: 0, n: 0 }; by.set(k, g); out.push(g); }
     const g = by.get(k); g.v = r2(g.v + x.v); g.n++;
   });

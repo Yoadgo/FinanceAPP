@@ -16,7 +16,7 @@
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, kpi, chip, table } from '../../ui/components.js';
 import { stackBars } from '../../ui/stackBars.js';
-import { ils } from '../../core/format.js';
+import { ils, todayIso } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
 import * as S from '../../engines/spend.js';
 import * as F from '../../engines/flowView.js';
@@ -45,26 +45,29 @@ export async function render(el, ctx) {
     }));
     return;
   }
+  /* קישור לחודש: #/spend/cashflow/2026-11 */
+  const m = String(location.hash).split('/')[3];
+  if (/^\d{4}-\d{2}$/.test(m || '')) Object.assign(ui, { month: m, type: null, line: 'all', range: F.flowMonths(data.bank).slice(-6).includes(m) ? ui.range : 0 });
   draw(el, data);
 }
 
 function draw(el, data) {
   const set = patch => { Object.assign(ui, patch); draw(el, data); };
-  const eff = S.bankEffective(data.bank, data.expenses, data.loans, data.offsets);
-  const every = F.flowMonths(data.bank), months = ui.range && ui.range < every.length ? every.slice(-ui.range) : every;
+  const { eff, flows: all } = F.flowsOf(data), every = all.map(f => f.month);
+  const flows = ui.range && ui.range < every.length ? all.slice(-ui.range) : all, months = flows.map(f => f.month);
   if (!months.includes(ui.month)) ui.month = months[months.length - 1];
-  const flows = months.map(month => F.monthFlow({ month, bank: eff, rows: data.rows, oneOff: data.oneOff }));
-  const partial = F.partialMonth(data.bank), avg = F.averages(flows, partial);
+  const partial = F.partialMonth(data.bank), avg = F.averages(F.fullMonths(all, data.bank, todayIso())), back = F.looseRefunds(eff);
   const f = flows.find(x => x.month === ui.month);
   const open = S.bankPending(data.bank).reduce((a, g) => a + g.rows.length, 0);
   const span = avg && (avg.n === 1 ? monthName(avg.from) : `${monthName(avg.from)} עד ${monthName(avg.to)}`);
 
   mount(el,
     head('עו"ש ותזרים', null, every.length > 6 ? seg([[6, '6 חודשים'], [0, 'הכול']], ui.range, v => set({ range: v }), 'טווח') : null),
-    h('div', { class: 'strip lead' },
+    h('div', { class: `strip lead${back.n ? ' four' : ''}` },
       kpi({ label: 'נשאר בחודש ממוצע', value: avg ? signed(avg.left) : '—', cls: avg ? dir(avg.left) : '', ctx: span || 'אין עדיין חודש שלם' }),
       kpi({ label: 'בלי הוצאות חד-פעמיות', value: avg ? signed(avg.leftRunning) : '—', cls: avg ? dir(avg.leftRunning) : '', size: 'sm', ctx: avg ? ['חד-פעמיות: ', num(ils0(avg.special)), ' בחודש ממוצע'] : null }),
-      kpi({ label: 'תנועות שעוד לא סווגו', value: String(open), size: 'sm', cls: open ? 'attn' : '', ctx: open ? ['לא נספרות עד שמחליטים. ', h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')] : 'הכול סווג' })),
+      kpi({ label: 'תנועות שעוד לא סווגו', value: String(open), size: 'sm', cls: open ? 'attn' : '', ctx: open ? ['לא נספרות עד שמחליטים. ', h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')] : 'הכול סווג' }),
+      back.n ? kpi({ label: 'החזרים שעוד לא קוזזו', value: ils0(back.sum), size: 'sm', cls: 'attn', ctx: ['ההוצאה שלהם נספרת במלואה. ', h('button', { type: 'button', class: 'linkish', onclick: () => set({ dir: 'moved', type: F.REFUND, range: 0 }) }, 'להציג')] }) : null),
     h('div', { class: 'one one-flow' },
       chartPanel(flows, partial, set), monthPanel(f, partial, set), typesPanel(flows, set), rowsPanel(f, flows, data, set, () => draw(el, data))),
     h('div', { class: 'feet' }, movedPanel(eff, every), cardsPanel(eff)));
@@ -119,7 +122,7 @@ function typesPanel(flows, set) {
         { key: 'sum', label: 'סה"כ', num: true, render: g => h('b', null, num(show(g.sum))) }],
       rows: list, rowKey: g => g.key, onRow: g => set({ type: ui.type === g.key ? null : g.key }),
     }) : h('p', { class: 'small muted', style: { padding: '12px 16px' } }, none)),
-    ui.dir === 'out' ? h('p', { class: 'small muted sb-note' }, 'בלי חיובי הכרטיס: הם ב"על מה הוצאנו".') : null);
+    ui.dir === 'out' ? h('p', { class: 'small muted sb-note' }, 'בלי חיובי הכרטיס. הכול יחד, לפי קטגוריה: ב"על מה הוצאנו".') : null);
 }
 
 /* ── התנועות של החודש ── */
@@ -142,7 +145,7 @@ function rowsPanel(f, flows, data, set, redraw) {
     h('div', { class: 'panel-h' }, h('h2', null, type ? `התנועות, ${type.label}` : `התנועות, ${monthName(f.month)}`), h('div', { class: 'tools' }, type
       ? h('button', { type: 'button', class: 'btn sm', onclick: () => set({ type: null }) }, `חזרה ל${monthName(f.month)}`) : seg(LINES, ui.line, v => set({ line: v }), 'מה מוצג'))),
     h('div', { class: 'panel-b flush' }, rows.length ? table({ columns: ui.line === 'all' && !type ? [col.date, col.desc, col.v, col.b] : [col.date, col.desc, col.v], rows,
-      onRow: (r, tr) => (r.bank ? editRow(r.bank, tr, data, redraw) : (location.hash = hrefOf('spend', 'breakdown').slice(1))) })
+      onRow: (r, tr) => (r.bank ? editRow(r.bank, tr, data, redraw) : (location.hash = `${hrefOf('spend', 'breakdown').slice(1)}/${f.month}`)) })
       : h('p', { class: 'small muted', style: { padding: '12px 16px' } }, 'אין תנועות כאלה בחודש הזה.')),
     h('p', { class: 'small muted sb-note' }, credit ? 'לחיצה על תנועת עו"ש פותחת תיקון. שורות אשראי מתקנים ב"על מה הוצאנו".' : 'לחיצה על תנועה פותחת תיקון: סוג, הערה, קיזוז וחד-פעמית.'));
 }

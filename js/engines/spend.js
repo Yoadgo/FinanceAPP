@@ -24,11 +24,11 @@ import { reconcile } from './bankRules.js';
 import { rowLoanIds } from './loans.js';
 
 export const BUCKET = { income: 'הכנסה', consume: 'צריכה', transfer: 'העברה', capital: 'הון' };
-export const PENDING = 'בהמתנה';
+export const PENDING = 'עוד לא סווג';
 
 /* הוצאה חד-פעמית (יועד, 23.12.2026): סימון עם הערה, לא קטגוריה. היא
    נספרת בצריכה כרגיל. יש לה קטגוריה — נשארת בה; אין לה — מוצגת תחת
-   "חד-פעמי" ולא "בהמתנה", כי ההחלטה כבר התקבלה.
+   "חד-פעמי" ולא "עוד לא סווג", כי ההחלטה כבר התקבלה.
    marks = settings/oneOff ‏{ items: { [מזהה הוצאה]: { note } } }. */
 export const ONEOFF = 'חד-פעמי';
 /* "לא זוכר": השורה נסגרת ונספרת בצריכה, ולא משמשת הצעה לשורות אחרות */
@@ -298,7 +298,9 @@ function effCat(r, byId) {
 function filterFn(opts, byId) {
   const basis = opts.basis === 'date' ? 'date' : 'billing';
   const wash = new Set();
-  (opts.washPairs || []).forEach(p => { wash.add(p.credit.id); wash.add(p.debit.id); });
+  /* לפי חיוב, זוג שירד בחודש אחד וחזר בחודש אחר לא מתקזז: כך באמת זז הכסף
+     בחשבון, וכך הוא נספר ב"עו"ש ותזרים" ובבית. */
+  (opts.washPairs || []).forEach(p => { if (basis === 'date' || p.credit.billing === p.debit.billing) { wash.add(p.credit.id); wash.add(p.debit.id); } });
   return {
     basis, wash,
     keep: r => {

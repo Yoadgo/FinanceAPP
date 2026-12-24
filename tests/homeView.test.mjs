@@ -10,7 +10,7 @@ const flows = [
   flow('2026-11', { income: 1000, runningRows: [c('מזון', 400), c('בריאות', 50)] }),
   flow('2026-12', { income: 700, expIncome: 300, expSpend: 40, special: 900, fixedIncome: 1000, runningRows: [c('מזון', 100), b('דיור', 100), c('קניות', 30), c('', 5)] }),
 ];
-const bank = [{ date: '2026-12-20' }];
+const full = flows.slice(0, 2);
 
 section('בית — החודש והחודש הבא');
 {
@@ -21,12 +21,10 @@ section('בית — החודש והחודש הבא');
   const bars = H.savingBars(flows, '2026-12');
   eq(`${bars[2].left}|${bars[2].expected}|${bars[0].left}|${bars[0].expected}`, '-175|true|700|false', 'העמודה של החודש זהה למספר הראשי');
   const planned = { items: { a: { month: '2027-01', label: 'ביטוח', amount: 80 }, z: { month: '2027-03', label: 'טיול', amount: 500 }, gone: null } };
-  const n = H.nextView({ flows, bank, planned, month: '2026-12' });
+  const n = H.nextView({ full, planned, month: '2026-12' });
   eq(`${n.month}|${n.income}|${n.running}|${n.planned}|${n.left}`, '2027-01|1000|375|80|545', 'הכנסה ממוצעת פחות חודש ממוצע פחות מה שתוכנן');
-  const bonus = flows.map(f => f.month === '2026-12' ? { ...f, income: 9000, fixedIncome: 9000 } : f);
-  eq(H.nextView({ flows: bonus, bank, planned, month: '2026-12' }).income, 1000, 'בונוס החודש לא נחשב הכנסה של החודש הבא');
   eq(`${n.items.length}|${n.later.length}`, '1|1', 'מה שתוכנן לחודש אחר לא נספר, ומה שהוסר נעלם');
-  eq(H.nextView({ flows: [], bank: [], planned: null, month: '2026-12' }).left, null, 'בלי נתונים: לא 0');
+  eq(H.nextView({ full: [], planned: null, month: '2026-12' }).left, null, 'בלי נתונים: לא 0');
 }
 
 section('בית — קטגוריות');
@@ -36,6 +34,7 @@ section('בית — קטגוריות');
   eq(V.rows.map(r => r.cat).join('|'), `מזון|דיור|${H.OTHER}`, 'מעל הגבול: כל השאר');
   eq(V.rows[0].avg, 300, 'הממוצע לפי כל החודשים שלפניו');
   eq(V.rows.reduce((a, r) => a + r.avg, 0), 375, 'גם הממוצע מסתכם');
+  eq(H.byCategory([{ ...flows[0], creditKnown: false }, ...flows.slice(1)], '2026-12').rows[0].avg, 400, 'חודש בלי פירוט אשראי לא בממוצע של הקטגוריות');
   eq(H.byCategory(flows, '2026-10').rows[0].avg, null, 'בלי חודשים קודמים אין ממוצע');
 }
 

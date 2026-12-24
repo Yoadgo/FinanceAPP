@@ -4,7 +4,9 @@
    (3) טבלה אחת להשוואה: חודש מול הממוצע, 3 חודשים מול 3, או כל
    התקופה; (4) הקטגוריה שנבחרה, בחלק משלה.
 
-   כל המספרים מאותה רשימה (S.consumeRows → engines/spendView.js). הטבלה
+   כל המספרים מאותה רשימה: שורות האשראי (S.consumeRows) ומה ששולם ישר
+   מהחשבון (F.bankConsume). לפי חיוב, כל חודש שווה להוצאות ב"עו"ש ותזרים"
+   (בדיקה). רק חודשים שיש להם פירוט אשראי. הטבלה
    נפתחת על ההוצאות הרגילות, כדי שטיול לא יסתיר את השוטף.
 
    לא נספרים: העברות, הון, זוג עסקה וביטול. סילוק כרטיס — הפירוט הוא
@@ -19,6 +21,7 @@ import { hrefOf } from '../../core/routes.js';
 import * as store from '../../core/store.js';
 import * as S from '../../engines/spend.js';
 import * as V from '../../engines/spendView.js';
+import * as F from '../../engines/flowView.js';
 import { loadSpend, applyLocal } from './data.js';
 import { head, seg, catColor, monthName, monthShort, dm, bar } from './common.js';
 import { rowsTable } from './rowTools.js';
@@ -42,6 +45,9 @@ export async function render(el, ctx) {
     }));
     return;
   }
+  /* קישור מהבית ומהעו"ש: #/spend/breakdown/2026-12 = החודש הזה לפי חיוב, כמו שם */
+  const m = String(location.hash).split('/')[3];
+  if (/^\d{4}-\d{2}$/.test(m || '')) Object.assign(ui, { basis: 'billing', month: m, view: 'month', slice: 'cat', kind: 'regular', open: undefined, range: S.months(data.rows).slice(-12).includes(m) ? ui.range : 0 });
   draw(el, data);
 }
 
@@ -54,7 +60,8 @@ function draw(el, data) {
   const months = V.lastMonths(every, range);
   if (!months.includes(ui.month)) ui.month = months[months.length - 1];
   if (ui.view === 'recent' && months.length < 4) ui.view = 'month';
-  const all = S.consumeRows(data.rows, { basis: ui.basis, washPairs: wash }).filter(x => months.includes(x.month));
+  const eff = S.bankEffective(data.bank, data.expenses, data.loans, data.offsets);
+  const all = [...S.consumeRows(data.rows, { basis: ui.basis, washPairs: wash }), ...F.bankConsume(eff, { basis: ui.basis, oneOff: data.oneOff, notes: data.bankNotes })].filter(x => months.includes(x.month));
   /* לפי טיול אין משמעות ל"רגיל": כל ההוצאות שם הן טיולים */
   const list = ui.slice === 'trip' ? all : all.filter(V.KINDS[ui.kind]);
   const span = V.span(months, ui.view, ui.month);
@@ -81,9 +88,9 @@ function strip(hl, months, list) {
   const name = monthName(ui.month), n = `${months.length} חודשים`;
   const by = (kind, key, m) => V.groups(list.filter(V.KINDS[kind]), months, key, m).map(g => ({ label: g.key, valueText: ils(g.sum) }));
   const trace = (title, total, parts) => ({ title, total, totalText: ils(total), parts, partsSum: total,
-    formula: 'סכום שורות האשראי, אחרי קיזוז החזרים. לא כולל העברות, הון, וזוגות של עסקה וביטול.' });
+    formula: 'שורות האשראי ומה ששולם ישר מהחשבון, אחרי קיזוז החזרים. לא כולל העברות, הון, וזוגות של עסקה וביטול.' });
   return h('div', { class: 'strip lead' },
-    kpi({ label: 'הוצאות שוטפות, חודש ממוצע', value: ils0(hl.regularAvg), ctx: 'בלי טיולים והוצאות חד-פעמיות' }),
+    kpi({ label: 'הוצאות שוטפות, חודש ממוצע', value: ils0(hl.regularAvg), ctx: `${spanName(months)}, ${ui.basis === 'date' ? 'לפי קנייה' : 'לפי חיוב'}` }),
     kpi({ label: `${name}, שוטפות`, value: ils0(hl.month.regular), size: 'sm', ctx: `סך הכול ${ils0(hl.month.total)}`, trace: trace(`${name}, שוטפות`, hl.month.regular, by('regular', V.SLICES.cat, ui.month)) }),
     kpi({ label: `טיולים וחד-פעמיות, ${n}`, value: ils0(hl.special), size: 'sm', ctx: `מתוך ${ils0(hl.total)}`, trace: trace(`טיולים וחד-פעמיות, ${n}`, hl.special, by('special', x => (x.kind === 'trip' ? x.tag : S.ONEOFF))) }));
 }
@@ -103,7 +110,7 @@ function monthsPanel({ list, months, set }) {
     h('div', { class: 'panel-b fit' }, stackBars({ items, order, color: k => KIND[k][1], format: short, selected: ui.month,
       line: items.length > 1 ? { value: Math.max(0, V.headline(list, months).regularAvg), label: 'שוטפות בממוצע' } : null,
       onPick: k => set({ month: k, view: 'month' }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש' }),
-    h('p', { class: 'small muted sb-note' }, ui.basis === 'date' ? 'כל חודש הוא החודש שבו קנינו. הכסף יורד מהחשבון בחודש שאחריו.' : 'כל חודש הוא החודש שבו הכסף ירד מהחשבון. רוב הקניות הן מהחודש שלפניו.')));
+    h('p', { class: 'small muted sb-note' }, ui.basis === 'date' ? 'כל חודש הוא החודש שבו קנינו. הכסף יורד מהחשבון בחודש שאחריו.' : 'כל חודש הוא החודש שבו הכסף ירד מהחשבון, כמו בבית וב"עו"ש ותזרים". רוב הקניות הן מהחודש שלפניו.')));
 }
 
 const spanName = ms => (ms.length === 1 ? monthName(ms[0]) : `${monthShort(ms[0])} עד ${monthShort(ms[ms.length - 1])}`);
