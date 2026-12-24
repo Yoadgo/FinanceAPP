@@ -76,6 +76,11 @@ export function workbookToSheets(XLSX, data) {
 
 /* File (מגרירה או מבחירה) → { name, size, hash, sheets } */
 export async function readWorkbookFile(file) {
+  /* דוח Flex של IBKR הוא XML, טקסט ולא גיליון: בלי SheetJS */
+  if (/\.xml$/i.test(file.name)) {
+    const raw = new Uint8Array(await file.arrayBuffer());
+    return { name: file.name, size: file.size, hash: await sha256Hex(raw), sheets: [], text: new TextDecoder().decode(raw) };
+  }
   const XLSX = await loadSheetJS();
   const buf = new Uint8Array(await file.arrayBuffer());
   const hash = await sha256Hex(buf);
