@@ -210,4 +210,8 @@ section('IBKR — התיק הנכון');
   eq(empty.status, 'ok', 'חשבון עם מזומן בלבד. ' + why(empty));
   eq(freshness({ transactions: [], imports: [{ kind: 'ibkr', status: 'ok', portfolio: 'IBKR-יועד', range: { from: '2027-01-01', to: '2027-01-15' } }], today: '2027-01-16' })[0].until, '2027-01-15', 'עדכניות לפי סוף הדוח');
   eq(reconcile([], { cash: {}, positions: {} }).every(c => c.ok), true, 'חשבון ריק מתיישב');
+  const src = x => parseIbkr(flex('2027-01-01', '2027-01-15', { trades: [trade('7', '2027-01-05', 'BUY', 'NVDA', 1, 100, -1, x)], report: [bal('USD', 0)] })).rows.find(r => r.doc.symbol === 'NVDA').doc.source;
+  const o = src({ orderType: 'STP', orderTime: '20270104;101500' });
+  eq([o.orderType, o.orderTime].join('|'), 'STP|2027-01-04 10:15:00', 'סוג ההוראה ומתי ניתנה נשמרים, ליומן המסחר');
+  eq([src({}).orderType, src({}).orderTime].join('|'), '|', 'דוח בלי השדות: ריק, לא שגיאה');
 }
