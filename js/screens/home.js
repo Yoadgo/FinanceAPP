@@ -114,7 +114,7 @@ function nextPanel(D, flows, month, redraw) {
   const goal = D.goals && Number(D.goals.monthly) > 0 ? Number(D.goals.monthly) : null;
   const body = h('div', { class: 'panel-b hm-next' });
   const main = () => mount(body,
-    row('הכנסות קבועות', null, N.income === null ? '—' : signed(N.income)),
+    row('הכנסה ממוצעת', null, N.income === null ? '—' : signed(N.income)),
     row('חודש שוטף', N.avg ? `ממוצע ${nameOf(N.avg.from)}${N.avg.n > 1 ? ` עד ${nameOf(N.avg.to)}` : ''}, כולל מנויים ותשלומים` : 'אין עדיין חודש שלם', N.running === null ? '—' : signed(-N.running)),
     h('div', { class: 'hm-line' }, h('b', null, 'הוצאות מתוכננות'), h('button', { class: 'btn sm ghost', type: 'button', onclick: () => mount(body, plannedForm(D, N, main, redraw)) }, '+ הוספה')),
     N.items.map(x => plannedRow(D, x, redraw)),

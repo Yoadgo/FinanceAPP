@@ -30,17 +30,19 @@ export function savingBars(flows, month) {
   return flows.map(f => { const o = f.month === month ? outlook(f) : f; return { month: f.month, left: o.left, leftRunning: o.leftRunning, expected: f.month === month && !!o.expected }; });
 }
 
-/* "מה צפוי": הכנסות קבועות − חודש שוטף ממוצע − מה שתוכנן. */
+/* "מה צפוי": הכנסה ממוצעת − חודש שוטף ממוצע − מה שתוכנן. שני הממוצעים מאותם
+   חודשים, ולכן בלי תוכניות זה "נשאר בלי חד-פעמיות" של העו"ש. לא ההכנסה של
+   החודש הנוכחי: בונוס במשכורת אחת היה נספר כאילו הוא חוזר כל חודש. */
 export function plannedItems(doc) {
   return Object.entries((doc && doc.items) || {}).filter(([, v]) => v).map(([id, v]) => ({ id, month: v.month, label: v.label || '', amount: Number(v.amount) || 0 }))
     .sort((a, b) => a.month.localeCompare(b.month) || b.amount - a.amount);
 }
 export function nextView({ flows, bank, planned, month }) {
-  const f = flows.find(x => x.month === month), cut = partialMonth(bank);
+  const cut = partialMonth(bank);
   const full = flows.filter(x => x.month !== month && !(cut && x.month === cut.month));
   const avg = averages(full.length ? full : flows), next = nextMonth(month), all = plannedItems(planned);
   const items = all.filter(x => x.month === next), later = all.filter(x => x.month > next);
-  const income = f ? f.fixedIncome : null, running = avg ? avg.running : null, extra = sum(items, x => x.amount);
+  const income = avg ? avg.income : null, running = avg ? avg.running : null, extra = sum(items, x => x.amount);
   return { month: next, income, running, avg, items, later, planned: extra, left: income === null || running === null ? null : r2(income - running - extra) };
 }
 
