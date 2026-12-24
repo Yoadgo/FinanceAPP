@@ -8,7 +8,7 @@
 }
 .fc-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .fc-tools .seg { margin-inline-start: 6px; }
-@media (min-width: 761px) { .strip.fc-strip { grid-template-columns: 1.15fr 1fr 1.25fr 1fr; } }
+@media (min-width: 761px) { .strip.fc-strip { grid-template-columns: 1.15fr 1fr 1.25fr 1fr 1fr; } }
 .fc-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); padding: 0 var(--s4) 6px; }
 .fc-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 5px; }
 .fc-key i + i { margin-inline-start: -3px; }
@@ -51,3 +51,16 @@
 .fc-name { max-width: 100%; }
 .fc-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fc-f input[type=number], .fc-new input[type=number], .fc-target input { direction: ltr; text-align: end; font-family: var(--mono); }
+.fc-new.known { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fc-new.known > input[type=text] { grid-column: span 1; }
+.fc-new.known.pay { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (max-width: 520px) { .fc-new.known, .fc-new.known.pay { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fc-events small .num, .fc-ev small .num { font-size: 12px; }
+.fc-ev > span:nth-child(2) { text-align: end; }
+.fc-ev > span small, .fc-pay small { display: block; font-size: 12px; font-weight: 400; }
+.fc-ev input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+.fc-warn { color: var(--attn); font-weight: 600; }
+.fc-line { margin: 0; padding: 6px var(--s4); border-top: 1px solid var(--grid); }
+.fc-need > .num { font-size: 28px; font-weight: 600; }
+.fc-need > small { margin-inline-start: 8px; color: var(--muted); font-size: 13px; }
+@media (max-width: 760px) { .strip.fc-strip > .kpi:last-child { grid-column: 1 / -1; } }

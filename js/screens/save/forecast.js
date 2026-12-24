@@ -6,7 +6,8 @@
    למעלה: כמה נשאר בחודש בלי חד-פעמיות, כמה נשאר בפועל, הטווח של התרחיש
    שנבחר, והפער מול "ממשיכים כמו היום".
    (1) יכולת החיסכון לפי חודש · (2) התרחישים לאורך השנים ·
-   (3) רשימת התרחישים · (4) מה שונה בתרחיש שנבחר · (5) בכל נקודת זמן.
+   (3) רשימת התרחישים · (4) מה שונה בתרחיש שנבחר, או "ידוע מראש" ·
+   (5) נקודות זמן, התשלומים, או כמה צריך לחסוך (forecastKnown.js).
 
    החישוב: engines/forecastView.js. יכולת החיסכון = engines/flowView.js,
    אותם מספרים כמו בבית. הפנסיה לא כאן: היא בכרטיס הקופה.
@@ -14,25 +15,29 @@
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, kpi, note, table } from '../../ui/components.js';
 import { toast } from '../../ui/toast.js';
+import { explain } from '../../ui/explain.js';
 import { periodBars } from '../../ui/periodBars.js';
 import { timeChart, PALETTE } from '../../ui/charts.js';
 import { hrefOf } from '../../core/routes.js';
 import { ils, todayIso } from '../../core/format.js';
 import * as F from '../../engines/flowView.js';
 import * as V from '../../engines/forecastView.js';
+import { knownOf, loansKnown } from '../../engines/forecastKnown.js';
+import { loansView } from '../../engines/loans.js';
 import { fundGroups } from '../../engines/fundsView.js';
 import { effectiveMonthly } from '../../engines/harel.js';
 import { loadSpend } from '../spend/data.js';
 import { MONTHS } from '../spend/common.js';
+import { knownBody, paymentsBody, requiredBody, monthName } from './forecastKnown.js';
 import { loadForecast, loadPortfolio, setScenario, setTarget } from './forecastData.js';
 
 const HORIZONS = [[5, '5 שנים'], [10, '10 שנים'], [20, '20 שנה']];
 const BASE_COLOR = '#94a3b8';
 const OWN_COLORS = [PALETTE[1], PALETTE[2], PALETTE[3], PALETTE[4], PALETTE[7], PALETTE[8]];
-const KEY = { port: 'forecast:portfolio', hide: 'forecast:hidden', years: 'forecast:years' };
+const KEY = { port: 'forecast:portfolio', hide: 'forecast:hidden', years: 'forecast:years', tabs: 'forecast:tabs' };
 const remember = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* מצב פרטי: לא נזכר */ } };
 const recall = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } };
-const st = { sel: 'regular', years: recall(KEY.years, 10), port: !!recall(KEY.port, false), hidden: new Set(recall(KEY.hide, [])) };
+const st = { sel: 'regular', years: recall(KEY.years, 10), port: !!recall(KEY.port, false), hidden: new Set(recall(KEY.hide, [])), tabs: { edit: 'known', points: 'points', ...recall(KEY.tabs, {}) } };
 
 const ils0 = v => ils(v, { digits: 0 });
 const signed = v => ils(v, { digits: 0, sign: true });
@@ -40,10 +45,11 @@ const short = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return a >= 
 const shortSigned = v => (v > 0 ? `+${short(v)}` : short(v));
 const kBar = v => (Math.abs(v) >= 1000 ? `${v < 0 ? '−' : '+'}${(Math.abs(v) / 1000).toFixed(1)}K` : `${v < 0 ? '−' : '+'}${Math.abs(Math.round(v))}`);
 const dir = v => (v > 0 ? 'up' : v < 0 ? 'down' : '');
-const monthName = m => `${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 const shortMonth = m => { const n = MONTHS[Number(m.slice(5, 7)) - 1]; return n.length > 4 ? `${n.slice(0, 3)}׳` : n; };
 const panel = (title, tools, ...body) => h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, title), tools || null), ...body);
 const inYears = y => (y === 20 ? 'בעוד 20 שנה' : `בעוד ${y} שנים`);
+const tabs = (key, options, redraw) => h('div', { class: 'seg', role: 'group' }, options.map(([v, l]) =>
+  h('button', { type: 'button', 'aria-pressed': String(st.tabs[key] === v), onclick: () => { st.tabs[key] = v; remember(KEY.tabs, st.tabs); redraw(); } }, l)));
 const noteText = t => h('span', { class: 'chart-note' }, t);
 
 export async function render(el) {
@@ -77,7 +83,8 @@ function draw(D) {
   const G = fundGroups(fc.pots.filter(p => !p.voided), today);
   const funds = [...G.liquid, ...G.later].map(p => ({ ...p, monthly: effectiveMonthly(p).value }));
   const portOn = st.port && D.portLoaded && D.portfolio !== null;
-  const ctx = { cap, funds, portfolio: portOn ? D.portfolio : null, start };
+  const ctx = { cap, funds, portfolio: portOn ? D.portfolio : null, start,
+    known: knownOf({ doc: fc.doc, planned: spend.planned, loans: loansKnown(loansView(spend.bank, spend.loans, today), cap.months.map(m => m.month), start), start }) };
   const target = fc.doc && fc.doc.target > 0 ? fc.doc.target : V.DEFAULT_TARGET;
   const list = V.scenarioList(fc.doc), res = V.compareScenarios(list, ctx, { target });
   res.forEach((r, i) => { r.color = i === 0 ? BASE_COLOR : i === 1 ? PALETTE[0] : OWN_COLORS[(i - 2) % OWN_COLORS.length]; });
@@ -107,6 +114,7 @@ function draw(D) {
 
 /* ── למעלה ── */
 function strip({ cap, sel, base }) {
+  const L = sel.levels ? V.lowPoint(sel, st.years) : null;
   const y = st.years, at = sel.levels ? sel.at[y] : null, ret = V.INTO[sel.sc.into].returns;
   const d = sel.levels && base.levels ? sel.delta[y] : null;
   return h('div', { class: 'strip lead fc-strip' },
@@ -116,6 +124,8 @@ function strip({ cap, sel, base }) {
       ctx: cap.special === null ? null : ['חד-פעמיות: ', num(ils0(cap.special)), ' בחודש'] }),
     kpi({ label: `${inYears(y)} · ${sel.sc.name}`, value: at ? `${short(at.low)}–${short(at.high)}` : '—', size: 'sm',
       ctx: `תשואה של ${ret[0]}% עד ${ret[2]}% בשנה, אחרי אינפלציה` }),
+    kpi({ label: ['הנקודה הנמוכה ', explain('הנקודה הנמוכה', 'החודש שבו יהיה הכי מעט כסף נזיל לאורך הטווח שנבחר, אחרי התשלומים וכל מה שידוע מראש. מינוס אומר שבאותו חודש חסר כסף.')], value: L ? short(L.total) : '—', cls: L && L.total < 0 ? 'down' : '', size: 'sm',
+      ctx: !L ? null : L.index ? monthName(L.month) : 'היום. מכאן הסכום רק עולה' }),
     kpi({ label: `מול "${base.sc.name}"`, value: sel === base || d === null ? '—' : shortSigned(d), cls: sel === base || d === null ? '' : dir(d), size: 'sm',
       ctx: sel === base ? 'זה הבסיס להשוואה' : `${inYears(y)}, בתשואה של ${ret[1]}% בשנה` }));
 }
@@ -133,18 +143,37 @@ function capacityPanel({ cap, open }) {
 }
 
 /* ── (2) הגרף ── */
-function chartPanel({ shown, sel }) {
+function chartPanel({ shown, sel, ctx }) {
   const y = st.years, box = h('div', { class: 'chart' });
   const pts = (rows) => rows.slice(0, y * 12 + 1).map(r => ({ time: `${r.month}-01`, value: r.total }));
   const series = [];
   if (sel.levels) [0, 2].forEach(l => series.push({ name: '', color: sel.color, soft: true, data: pts(sel.levels[l].rows) }));
+  const marks = sel.levels ? markersOf(sel, ctx.known, y) : [];
   shown.forEach(r => series.push({ name: r.sc.name, title: r.sc.name.length > 20 ? `${r.sc.name.slice(0, 19)}…` : r.sc.name, color: r.color, kind: 'line', data: pts(r.levels[1].rows),
-    markers: r === sel ? (r.sc.events || []).filter(e => e.month > r.levels[1].rows[0].month && e.month <= r.levels[1].rows[y * 12].month)
-      .map(e => ({ time: `${e.month}-01`, position: e.amount < 0 ? 'aboveBar' : 'belowBar', shape: e.amount < 0 ? 'arrowDown' : 'arrowUp', color: r.color, text: e.label || '' })) : [] }));
+    markers: r === sel ? marks : [] }));
   if (series.length) timeChart(box, { series, format: v => short(v), wheel: false }).catch(e => mount(box, errorState({ title: 'הגרף לא נטען', error: e })));
   const ret = V.INTO[sel.sc.into].returns;
   return panel('התרחישים לאורך השנים', noteText(`הקו: ${ret[1]}% בשנה · הקווים הדקים: הטווח של התרחיש שנבחר`),
     h('div', { class: 'panel-b fit' }, series.length ? box : emptyState({ title: 'אין עדיין תרחיש לחשב', text: 'מוסיפים קופה במסך הקופות, או בונים תרחיש עם סכום קבוע.' })));
+}
+
+/* סימנים על הקו שנבחר: אירועי התרחיש, מה שידוע מראש, והנקודה הנמוכה. שם
+   נכתב רק כשיש לו מקום: אחרת חץ בלבד, והפירוט ברשימה של "ידוע מראש". */
+function markersOf(sel, known, years) {
+  const rows = sel.levels[1].rows, from = rows[0].month, to = rows[years * 12].month, low = V.lowPoint(sel, years);
+  const end = l => V.addMonths(l.end, 1), at = m => (Number(m.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(m.slice(5)) - Number(from.slice(5));
+  const gap = years * 1.7, seen = new Set(), taken = { up: low.index ? [low.index] : [], down: [] };
+  const place = e => { const side = taken[e.up ? 'up' : 'down'], x = at(e.month); if (!e.text || seen.has(e.text) || x < gap / 3 || side.some(t => Math.abs(t - x) < gap)) return ''; seen.add(e.text); side.push(x); return e.text; };
+  const list = [
+    ...(sel.sc.events || []).map(e => ({ month: e.month, up: e.amount > 0, text: e.label })),
+    ...known.steps.map(s => ({ month: s.from, up: s.amount > 0, text: s.label })),
+    ...known.pays.map(p => ({ month: p.month, up: false, text: p.label })),
+    ...known.planned.map(p => ({ month: p.month, up: false, text: p.label })),
+    ...known.loans.filter(l => l.end && l.payment).map(l => ({ month: end(l), up: true, text: l.name ? `סוף ${l.name}` : 'סוף הלוואה' })),
+  ].filter(e => e.month > from && e.month <= to).sort((a, b) => a.month.localeCompare(b.month))
+    .map(e => ({ time: `${e.month}-01`, position: e.up ? 'belowBar' : 'aboveBar', shape: e.up ? 'arrowUp' : 'arrowDown', color: sel.color, text: place(e) }));
+  if (low.index) list.push({ time: `${low.month}-01`, position: 'belowBar', shape: 'circle', color: '--attn', text: 'הנקודה הנמוכה' });
+  return list.sort((a, b) => a.time.localeCompare(b.time));
 }
 
 /* ── (3) התרחישים ── */
@@ -158,18 +187,18 @@ function scenariosPanel(X) {
   };
   const row = r => {
     const on = r === sel, visible = X.shown.includes(r), d = r.levels && base.levels ? r.delta[y] : null;
-    const sub = r.monthly === null ? 'מחכה לנתוני העו"ש' : [num(signed(r.monthly)), ' בחודש', (r.sc.events || []).length ? ` · ${r.sc.events.length} אירועים` : '', r.sc.funds === 'stop' ? ' · בלי הפקדות לקופות' : ''];
+    const sub = r.monthly === null ? 'מחכה לנתוני העו"ש' : [num(signed(r.monthly)), ' בחודש', (r.sc.events || []).length ? (r.sc.events.length === 1 ? ' · אירוע אחד' : ` · ${r.sc.events.length} אירועים`) : '', r.sc.funds === 'stop' ? ' · בלי הפקדות לקופות' : ''];
     return h('div', { class: `fc-sc ${on ? 'on' : ''}`.trim(), role: 'button', tabindex: '0', 'aria-pressed': String(on),
       onclick: () => { st.sel = r.sc.id; redraw(); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); st.sel = r.sc.id; redraw(); } } },
     h('button', { class: `fc-dot ${visible ? '' : 'off'}`.trim(), type: 'button', style: `--c: ${r.color}`, disabled: !r.levels || on ? true : null,
       title: visible ? 'להסתיר מהגרף' : 'להציג בגרף', 'aria-label': `${visible ? 'להסתיר' : 'להציג'} את ${r.sc.name} בגרף`, onclick: e => toggle(r, e) }),
-    h('div', null, h('b', null, r.sc.name), h('small', null, sub), r.short ? h('small', { class: 'fc-warn' }, 'המשיכה גדולה ממה שיהיה') : null),
+    h('div', null, h('b', null, r.sc.name), h('small', null, sub), r.short ? h('small', { class: 'fc-warn' }, 'חסר כסף באחד החודשים') : null),
     h('div', { class: 'fc-v' }, num(r.levels ? short(r.at[y].mid) : '—'), h('small', null, r === base ? 'הבסיס להשוואה' : d === null ? '' : num(shortSigned(d), dir(d)))));
   };
   const add = h('button', { class: 'btn sm fc-add', type: 'button', onclick: async () => {
     const id = `sc-${Date.now().toString(36)}`, from = sel.sc;
     const entry = { name: 'תרחיש חדש', base: from.base, delta: from.delta || 0, amount: from.amount || 0, into: from.into, funds: from.funds, events: (from.events || []).map(e => ({ ...e })), at: new Date().toISOString() };
-    try { await setScenario(D.fc, id, entry); st.sel = id; st.hidden.delete(id); redraw(); } catch (e) { toast(`השמירה נכשלה: ${e.message || e}`); }
+    try { await setScenario(D.fc, id, entry); st.sel = id; st.hidden.delete(id); st.tabs.edit = 'scenario'; redraw(); } catch (e) { toast(`השמירה נכשלה: ${e.message || e}`); }
   } }, '+ תרחיש חדש');
   return panel('תרחישים', noteText(`${inYears(y)} · מול הבסיס`), h('div', { class: 'panel-b fc-list' }, res.map(row), add));
 }
@@ -177,9 +206,12 @@ function scenariosPanel(X) {
 /* ── (4) מה שונה בתרחיש ── */
 function editPanel(X) {
   const { sel, cap, D, redraw } = X, sc = sel.sc;
-  const title = `מה שונה ב"${sc.name}"`;
+  const pick = tabs('edit', [['known', 'ידוע מראש'], ['scenario', 'התרחיש']], redraw);
+  if (st.tabs.edit === 'known') return panel('ידוע מראש, בכל התרחישים', pick, knownBody(X));
+  const title = 'מה שונה בתרחיש';
   if (sc.builtIn) {
-    return panel(title, null, h('div', { class: 'panel-b fc-edit' },
+    return panel(title, pick, h('div', { class: 'panel-b fc-edit' },
+      h('b', null, sc.name),
       h('p', { class: 'small' }, sc.id === 'base'
         ? ['החיסכון החודשי כמו בממוצע החודשים האחרונים, ', num(cap.actual === null ? '—' : signed(cap.actual)), ', כולל ההוצאות החד-פעמיות. זה הבסיס שכל תרחיש נמדד מולו.']
         : ['בלי הוצאות חד-פעמיות, ', num(cap.regular === null ? '—' : signed(cap.regular)), ': כאילו הן לא קיימות בכלל. זו התקרה של יכולת החיסכון, לא תוכנית.']),
@@ -217,20 +249,24 @@ function editPanel(X) {
     try { await setScenario(D.fc, sc.id, null); st.sel = 'regular'; redraw(); } catch (e) { toast(`ההסרה נכשלה: ${e.message || e}`); }
   } }, 'הסרת התרחיש');
 
-  return panel(title, del, h('div', { class: 'panel-b fc-edit' },
+  return panel(title, pick, h('div', { class: 'panel-b fc-edit' },
     h('div', { class: 'fc-grid' },
       field('שם', name),
       field('חיסכון חודשי', h('div', { class: 'fc-pair' }, baseSel, amount), fixed ? 'סכום קבוע בחודש' : ['תוספת או הפחתה. יוצא ', num(sel.monthly === null ? '—' : signed(sel.monthly)), ' בחודש']),
       field('לאן הולך החיסכון', select(sc.into, Object.entries(V.INTO).map(([k, o]) => [k, `${o.label} · ${o.returns[0]}% עד ${o.returns[2]}%`]), v => save({ into: v }))),
       field('הקופות', select(sc.funds, [['keep', 'ממשיכים להפקיד'], ['stop', 'מפסיקים להפקיד']], v => save({ funds: v })))),
     h('div', { class: 'fc-events' }, h('small', null, 'אירועים חד-פעמיים'), events,
-      h('div', { class: 'fc-new' }, eMonth, eKind, eAmount, eLabel, addEvent))));
+      h('div', { class: 'fc-new' }, eMonth, eKind, eAmount, eLabel, addEvent)), h('div', null, del)));
 }
 
-/* ── (5) בכל נקודת זמן ── */
-function pointsPanel({ shown, sel, target }) {
+/* ── (5) נקודות זמן · תשלומים · כמה לחסוך ── */
+function pointsPanel(X) {
+  const { shown, sel, target, redraw } = X;
+  const pick = tabs('points', [['points', 'נקודות זמן'], ['pays', 'תשלומים'], ['need', 'כמה לחסוך']], redraw);
+  if (st.tabs.points === 'pays') return panel('האם יש מספיק בכל תשלום', pick, ...[paymentsBody(X)].flat());
+  if (st.tabs.points === 'need') return panel('כמה צריך לחסוך', pick, requiredBody({ ...X, select: id => { st.sel = id; st.hidden.delete(id); } }));
   const cell = y => ({ key: `y${y}`, label: inYears(y), num: true, render: r => num(ils0(r.at[y].mid)) });
-  return panel('בכל נקודת זמן', h('span', { class: 'chart-note' }, `בתשואה של ${V.INTO[sel.sc.into].returns[1]}% בשנה · היעד `, num(short(target))),
+  return panel('בכל נקודת זמן', pick,
     h('div', { class: 'panel-b flush' }, table({
       columns: [
         { key: 'name', label: 'תרחיש', render: r => h('span', { class: r === sel ? 'fc-name on' : 'fc-name' }, h('i', { style: { background: r.color } }), h('span', { title: r.sc.name }, r.sc.name)) },
@@ -238,18 +274,19 @@ function pointsPanel({ shown, sel, target }) {
         { key: 'reach', label: 'מגיע ליעד', num: true, render: r => (r.reach ? num(r.reach === r.levels[1].rows[0].month ? 'כבר שם' : r.reach.slice(0, 4)) : h('span', { class: 'muted' }, 'לא בטווח')) },
       ],
       rows: shown, rowKey: r => r.sc.id,
-    })));
+    })), h('p', { class: 'small muted fc-line' }, `בתשואה של ${V.INTO[sel.sc.into].returns[1]}% בשנה. היעד `, num(short(target)), ', ומשנים אותו ב"ההנחות".'));
 }
 
 /* ── בתחתית, בלחיצה ── */
-function assumptions({ funds, target, D, redraw, portOn }) {
+function assumptions({ funds, target, D, redraw, portOn, ctx }) {
   const t = h('input', { type: 'number', step: '50000', min: '0', value: String(target), 'aria-label': 'יעד בשקלים' });
   t.addEventListener('change', async () => { const v = Number(t.value) || 0; if (v <= 0) return; try { await setTarget(D.fc, v); redraw(); } catch (e) { toast(`השמירה נכשלה: ${e.message || e}`); } });
   const li = (...c) => h('li', null, ...c);
   return h('details', { class: 'fold foot' }, h('summary', null, 'ההנחות: תשואה, דמי ניהול, אינפלציה ויעד'),
     h('ul', { class: 'small fc-notes' },
       li('כל הסכומים בשקלים של היום: התשואה היא אחרי אינפלציה. זו תחזית, לא נתון מדוד.'),
-      li('החיסכון החודשי מתחיל מ-0 היום ומצטבר. הוא לא סופר כסף שכבר נמצא בעו"ש.'),
+      li(ctx.known.cash ? ['החיסכון מתחיל מ-', num(ils0(ctx.known.cash)), ' שכבר בצד, ומצטבר.'] : 'החיסכון החודשי מתחיל מ-0 היום ומצטבר. כסף שכבר בעו"ש מוסיפים ב"ידוע מראש".'),
+      li('מה שידוע מראש נכנס לכל התרחישים: שינויים קבועים, תשלומים, סיום הלוואות והוצאות מתוכננות. התשלומים כמו שהוקלדו, בלי הצמדה למדד.'),
       li(Object.values(V.INTO).map(o => `${o.label}: ${o.returns[0]}% עד ${o.returns[2]}% בשנה`).join(' · '), '. הקו בגרף הוא האמצע.'),
       funds.length ? li('הקופות: ', funds.map(p => `${p.name}, הפקדה ${ils0(p.monthly)} בחודש, דמי ניהול ${Number(p.feeBalancePct) || 0}%`).join(' · '), '.') : li('אין קופה נזילה בתחזית. מוסיפים במסך הקופות.'),
       li(portOn ? 'תיק ההשקעות בפנים: השווי של היום אחרי החוב לברוקר, גדל באותה תשואה, בלי הפקדות נוספות.' : 'תיק ההשקעות לא בפנים. "+ תיק ההשקעות" למעלה מצרף אותו.'),
@@ -271,6 +308,7 @@ function byYear({ sel, funds, portOn }) {
   ].filter(Boolean);
   return h('details', { class: 'fold foot' }, h('summary', null, `"${sel.sc.name}" לפי שנה: הפקדות, רווח ויתרה`),
     h('p', { class: 'small' }, `${inYears(y)}: `, num(ils0(B.total)), ' = היום ', num(ils0(B.today)), ' + הפקדות לקופות ', num(ils0(B.deposits)), ' + חיסכון ', num(ils0(B.saving)),
-      B.events ? [' + אירועים ', num(signed(B.events))] : null, ' + רווח ', num(signed(B.growth)), '.'),
+      Math.abs(B.changes) >= 1 ? [' + שינויים קבועים והלוואות ', num(signed(B.changes))] : null,
+      B.events ? [' + תשלומים ואירועים ', num(signed(B.events))] : null, ' + רווח ', num(signed(B.growth)), '.'),
     table({ columns: cols, rows: V.yearly(sel, y), rowKey: r => r.year }));
 }
