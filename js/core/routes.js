@@ -44,6 +44,7 @@ export const WORLDS = [
     question: 'כמה צברנו, כמה נכנס כל חודש, ולאן זה מגיע',
     subs: [
       { id: 'funds', label: 'קופות', stage: 6, load: () => import('../screens/save/funds.js') },
+      { id: 'house', label: 'הדירה', stage: 6, load: () => import('../screens/save/house.js') },
       { id: 'forecast', label: 'תחזית', stage: 6, load: () => import('../screens/save/forecast.js') },
     ],
   },

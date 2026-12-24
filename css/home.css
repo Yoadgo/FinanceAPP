@@ -21,6 +21,7 @@
 .panel-b.hm-next, .panel-b.hm-list, .panel-b.hm-waits { gap: 0; }
 .hm-line { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding: 7px 0; border-top: 1px solid var(--grid); font-size: 13.5px; color: inherit; text-decoration: none; min-width: 0; }
 .hm-next > .hm-line:first-child { border-top: 0; padding-top: 0; }
+.hm-house { margin-inline: var(--s4); }
 a.hm-line:hover { color: var(--accent); }
 .hm-line small, .hm-sum small, .hm-wait small, .hm-big small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); font-family: var(--sans); }
 .hm-line.muted, .hm-line.muted .num { color: var(--muted); }

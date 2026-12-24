@@ -17,12 +17,32 @@ import * as live from '../../core/live.js';
 import { investSeries } from '../../engines/series.js';
 import { priceFrom, valuePositions, summarizeHoldings } from '../../engines/holdingsSummary.js';
 import { assets } from '../../engines/homeView.js';
+import * as F from '../../engines/flowView.js';
+import { capacity } from '../../engines/forecastView.js';
+import { knownOf, loansKnown } from '../../engines/forecastKnown.js';
+import { loansView } from '../../engines/loans.js';
+import { houseView, mortgagePlan, houseKnown } from '../../engines/house.js';
+import { fundGroups } from '../../engines/fundsView.js';
+import { effectiveMonthly } from '../../engines/harel.js';
 import { BENCHMARK } from '../../config.js';
 import { loadInvest, loadMarket } from '../invest/data.js';
 
 export async function loadForecast() {
   const [pots, doc] = await Promise.all([store.list('pots'), store.get('settings', 'forecast')]);
   return { pots, doc: doc || null };
+}
+
+/* ── מה שכל חישוב קדימה צריך ── משותף לתחזית, לדירה, לקופות ולבית, כדי
+   שאותו מספר ייצא זהה בכולם. יכולת החיסכון: חודשים מלאים בלבד. */
+export function outlookOf({ spend, pots, doc, today, portfolio = null }) {
+  const start = today.slice(0, 7), { eff, flows } = F.flowsOf(spend, start), cap = capacity(F.fullMonths(flows, spend.bank, today));
+  const G = fundGroups(pots.filter(p => !p.voided), today), funds = [...G.liquid, ...G.later].map(p => ({ ...p, monthly: effectiveMonthly(p).value }));
+  const loans = loansView(spend.bank, spend.loans, today), LK = loansKnown(loans, cap.months.map(m => m.month), start);
+  const house = houseView({ doc: spend.house, bank: spend.bank, loans, today }), plan = house ? mortgagePlan(house, spend.house) : null;
+  const known = knownOf({ doc, planned: spend.planned, loans: LK, start, house: houseKnown(house, plan, start) });
+  /* ההכנסה לפני ההחזרים שמנוכים מהשכר */
+  const inAvg = LK.items.reduce((a, l) => a + l.inAvg, 0);
+  return { start, eff, flows, cap, funds, loans, house, plan, inAvg, income: cap.income === null ? null : cap.income + inAvg, ctx: { cap, funds, portfolio, start, known } };
 }
 
 async function ensure(data) {

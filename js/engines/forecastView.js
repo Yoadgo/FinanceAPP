@@ -84,10 +84,11 @@ export function scenarioList(doc) {
    נשאר כמינוס בחיסכון (short).
    בכל שורה: changes / events = מה שנצבר עד אז משינויים קבועים ומסכומים
    חד-פעמיים, ו-took = כמה ירד באותו חודש מהקופות ומהתיק. */
-export function projectScenario(sc, { cap, funds = [], portfolio = null, start, years = MAX_YEARS, level = 1, known = null }) {
+export function projectScenario(sc, { cap, funds = [], portfolio = null, start, years = MAX_YEARS, level = 1, known = null, flat = false }) {
   const monthly = monthlyOf(sc, cap);
   if (monthly === null) return null;
-  const mr = pct => Math.pow(1 + pct / 100, 1 / 12) - 1;
+  /* flat = בלי תשואה בכלל, למבחן קיצון */
+  const mr = pct => (flat ? 0 : Math.pow(1 + pct / 100, 1 / 12) - 1);
   const rSave = mr((INTO[sc.into] || INTO.invest).returns[level]), rPort = mr(INTO.invest.returns[level]);
   const F = funds.map(p => ({
     r: mr((p.returns || DEFAULT_RETURNS[p.kind] || DEFAULT_RETURNS.other)[level]), fee: (Number(p.feeBalancePct) || 0) / 100 / 12,
@@ -152,11 +153,16 @@ export function lowPoint(res, years) {
   return { index, month: rows[index].month, total: rows[index].total };
 }
 
-/* ── לוח התשלומים ── לכל תשלום: כמה ירד מהקופות ומהתיק באותו חודש, כמה חסר
+/* ── לוח התשלומים ── תשלומים מאותו חודש הם שורה אחת: הכסף יורד פעם אחת
+   בחודש, ואי אפשר לומר איזה מהם ירד מאיפה. לכל שורה: כמה ירד מהקופות ומהתיק באותו חודש, כמה חסר
    (המינוס המצטבר עד אז), ומה נשאר אחריו. */
 export function paymentCheck(res, known) {
-  const rows = res.levels[1].rows;
-  return known.pays.map(p => {
+  const rows = res.levels[1].rows, months = new Map();
+  known.pays.forEach(p => {
+    const m = months.get(p.month);
+    if (!m) months.set(p.month, { ...p }); else { m.amount = r2(m.amount + p.amount); m.label = [...new Set([m.label, p.label].filter(Boolean))].join(', '); }
+  });
+  return [...months.values()].map(p => {
     const r = rows.find(x => x.month === p.month && x !== rows[0]);
     return r ? { ...p, funds: r.took.funds, portfolio: r.took.portfolio, missing: r.saved < -0.005 ? r2(-r.saved) : 0, left: r.total } : { ...p, outside: true };
   });

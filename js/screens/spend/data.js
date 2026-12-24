@@ -14,11 +14,11 @@ let cache = null;
 
 export async function loadSpend({ force = false } = {}) {
   if (cache && !force) return cache;
-  const [expenses, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes] = await Promise.all([
-    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'), store.get('settings', 'bankNotes'),
+  const [expenses, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house] = await Promise.all([
+    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'), store.get('settings', 'bankNotes'), store.get('settings', 'house'),
   ]);
   const rows = expenses.map(d => rowOf(d, oneOff, offsets));
-  cache = { expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, cats: catMap(categories, rows) };
+  cache = { expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, cats: catMap(categories, rows) };
   return cache;
 }
 
@@ -106,5 +106,22 @@ export async function setLoan(data, id, entry) {
   const before = cur[id] || null;
   await store.patch('settings', 'loans', { [`items.${id}`]: entry });
   cur[id] = entry;
+  return before;
+}
+
+/* ── רכישת הדירה ── fields = { 'deal.permit': …, 'links.<bankId>': … }, לפי
+   המבנה שב-engines/house.js. null = הוסר. מחזיר את הקודם, לביטול. */
+export async function setHouse(data, fields) {
+  if (!data.house) {
+    data.house = await store.get('settings', 'house');
+    if (!data.house) { await store.put('settings', 'house', { deal: {} }); data.house = { id: 'house', deal: {} }; }
+  }
+  const at = path => path.split('.').reduce((o, k) => (o ? o[k] : undefined), data.house);
+  const before = Object.fromEntries(Object.keys(fields).map(p => [p, at(p) ?? null]));
+  await store.patch('settings', 'house', fields);
+  Object.entries(fields).forEach(([path, v]) => {
+    const keys = path.split('.'), last = keys.pop();
+    keys.reduce((o, k) => o[k] || (o[k] = {}), data.house)[last] = v;
+  });
   return before;
 }
