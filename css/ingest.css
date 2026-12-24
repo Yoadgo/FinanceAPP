@@ -1,0 +1,43 @@
+/* ================================================================
+   INGEST — מסך הקליטה. קידומת .ig-. רק טוקנים.
+   ================================================================ */
+.ig-files[hidden] { display: none; }
+.ig-side { display: grid; gap: var(--s4); align-content: start; }
+.ig-file { border-top: 1px solid var(--grid); }
+.ig-file:first-child { border-top: 0; }
+.ig-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) minmax(110px, 1fr) minmax(0, 1.5fr) auto auto; gap: var(--s3); align-items: center; padding: 8px var(--s4); font-size: 13.5px; }
+.ig-name, .ig-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ig-name { text-align: right; }
+.ig-files .panel-b, .ig-side .panel-b { gap: 0; }
+dl.kv { display: grid; align-items: start; justify-content: start; grid-template-columns: auto minmax(0, 1fr); }
+.ig-acts { display: flex; gap: 4px; }
+.ig-detail { padding: 0 var(--s4) var(--s4); display: grid; gap: var(--s3); min-width: 0; }
+.ig-src { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 96px; gap: var(--s3); align-items: center; padding: 8px var(--s4); border-top: 1px solid var(--grid); font-size: 13.5px; }
+.ig-src:first-child { border-top: 0; }
+.ig-src > :last-child { justify-self: end; }
+.ig-recent .ig-src { grid-template-columns: 90px minmax(0, 1fr) auto auto; }
+.ig-more { display: flex; gap: var(--s4); flex-wrap: wrap; }
+
+@media (min-width: 1100px) and (min-height: 680px) {
+  .one-ingest { grid-template: "drop side" minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr); }
+  .one-ingest.has-files { grid-template: "drop side" auto "files side" minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr); }
+  .one-ingest > .dropzone { grid-area: drop; align-content: center; }
+  .one-ingest.has-files > .dropzone { padding: var(--s4); }
+  .one-ingest > .ig-files { grid-area: files; }
+  .one-ingest > .ig-side { grid-area: side; display: flex; flex-direction: column; gap: var(--s3); }
+  .one-ingest .ig-side > .panel { flex: 0 0 auto; }
+  .one-ingest .ig-side > .ig-recent { flex: 0 1 auto; min-height: 120px; }
+  .ig-recent .panel-b { flex: 0 1 auto; }
+  .one-prices { grid-template: "live list" auto "sheet list" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); }
+  .one-prices > :nth-child(1) { grid-area: live; } .one-prices > :nth-child(2) { grid-area: sheet; } .one-prices > :nth-child(3) { grid-area: list; }
+  .one-prices > :nth-child(1) .panel-b { flex-basis: auto; }
+}
+@media (min-width: 1100px) and (max-height: 880px) { .ig-src { padding-block: 5px; } }
+@media (max-width: 760px) {
+  .ig-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px var(--s3); }
+  .ig-row > .chip { grid-row: 1; grid-column: 2; }
+  .ig-row > .ig-text { grid-column: 1 / -1; white-space: normal; }
+  .ig-row > .ig-acts { grid-column: 1 / -1; }
+  .ig-src { grid-template-columns: minmax(0, 1.3fr) auto auto; }
+  .ig-src > .small.muted { display: none; }
+}

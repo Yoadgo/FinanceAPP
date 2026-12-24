@@ -1,70 +1,200 @@
 /* ================================================================
-   UPLOAD — גרירה → זיהוי → תצוגה מקדימה → אישור → כתיבה.
-   (אפיון, "קליטת קבצים". שלב 4.)
+   קליטה — מסך אחד: גרירה ← לאישור ← כתיבה, ולידם עד מתי כל מקור
+   מעודכן, מה דורש בדיקה, והקליטות האחרונות.
 
-   הקובץ נקרא בדפדפן בלבד. לפני שמשהו נכתב, המסך מראה בדיוק מה
-   ייכתב: כמה שורות, אילו כרטיסים, אילו מקטעים ואם הם מאוזנים, כמה
-   כפולות ידולגו, כמה יסווגו אוטומטית וכמה ימתינו. רק אז "אישור".
+   אפשר לגרור כמה קבצים יחד. כל קובץ נקרא בדפדפן, מזוהה ומקבל שורה
+   משלו; "פירוט" פותח בדיוק מה ייכתב: כרטיסים, מקטעים ואם הם מאוזנים,
+   כפולות שידולגו, וכמה יסווגו לבד. דבר לא נכתב בלי אישור, וקובץ
+   שלא מתאזן נעצר לבד בלי לעצור את האחרים.
+
+   הקבצים נכתבים זה אחרי זה. אחרי כל כתיבה, קובץ אחר מאותו מקור נבדק
+   מחדש מול המסד: שני קבצים שחופפים בתאריכים לא ישכפלו שורות.
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
 import { errorState, table, chip, note, loading } from '../../ui/components.js';
 import { toast } from '../../ui/toast.js';
-import { ils, day } from '../../core/format.js';
+import { ils, day, todayIso } from '../../core/format.js';
 import { readWorkbookFile } from '../../ingest/readFile.js';
 import { planImport, importRecord } from '../../engines/ingestPlan.js';
+import { freshness, ageText } from '../../engines/freshness.js';
+import { withoutPrice } from '../../engines/priceCoverage.js';
 import * as store from '../../core/store.js';
-import { clearSpendCache } from '../spend/data.js';
+import * as live from '../../core/live.js';
+import { loadSpend, clearSpendCache } from '../spend/data.js';
+import { loadInvest } from '../invest/data.js';
+import { loadImports, importDay, importKind, importPeriod, canUndo, undoButton, voidImport } from './log.js';
 import { hrefOf } from '../../core/routes.js';
 import { isIbiSheet } from '../../engines/ibiImport.js';
 import { isHarelSheet } from '../../engines/harel.js';
 
-export async function render(el, ctx) {
-  const status = h('div');
-  const input = h('input', { id: 'up-file', type: 'file', accept: '.xls,.xlsx' });
+const RECENT = 5;
+const STATE = { load: ['קורא…', ''], ready: ['מוכן', 'accent'], check: ['לבדוק', 'attn'], none: ['אין מה להוסיף', ''], bad: ['נעצר', 'down'], busy: ['כותב…', ''], done: ['נקלט', 'up'] };
+
+export async function render(el) {
+  /* entry = { name, hash, wb, state, type, text, run, group, open, keep, slot } */
+  const entries = [];
+  let work = Promise.resolve(), approving = false;
+
+  const input = h('input', { id: 'up-file', type: 'file', accept: '.xls,.xlsx', multiple: true });
   const zone = h('label', { class: 'dropzone', for: 'up-file' },
-    h('b', null, 'לגרור לכאן קובץ, או ללחוץ לבחירה'),
-    h('span', { class: 'small muted' }, 'פירוט אשראי של הבינלאומי (xls), דוח תנועות עו"ש (xlsx), ייצוא תנועות מאיביאי (data N.xlsx), או אקסל הפקדות מהראל (השתלמות / פנסיה). הקובץ נקרא בדפדפן בלבד.'),
+    h('b', null, 'לגרור לכאן קבצים, גם כמה יחד, או ללחוץ לבחירה'),
+    h('span', { class: 'small muted' }, 'פירוט אשראי ועו"ש של הבינלאומי, תנועות מאיביאי, הפקדות מהראל. המערכת מזהה לבד. הקובץ נקרא בדפדפן בלבד.'),
     input);
   /* איפוס הבחירה: אותו קובץ פעמיים ברצף (קליטה חוזרת לבדיקה) עדיין מפעיל change. */
-  const go = f => { if (f) handle(f, status); input.value = ''; };
-  input.addEventListener('change', () => go(input.files[0]));
+  const take = list => { const files = [...list]; input.value = ''; files.forEach(f => { work = work.then(() => addFile(f, files.length === 1)); }); };
+  input.addEventListener('change', () => take(input.files));
   zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('over'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('over'));
-  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('over'); go(e.dataTransfer.files[0]); });
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('over'); take(e.dataTransfer.files); });
 
-  mount(el,
-    h('div', { class: 'world-head' }, h('h1', null, 'קליטת קובץ'), h('span', { class: 'question' }, ctx.world.question)),
-    h('div', { class: 'steps-inline' }, h('span', { 'aria-current': 'step' }, 'גרירה'), '←', h('span', null, 'זיהוי'), '←', h('span', null, 'תצוגה מקדימה'), '←', h('span', null, 'אישור'), '←', h('span', null, 'כתיבה')),
-    zone, status);
-}
+  const files = h('section', { class: 'panel ig-files', hidden: true }), side = h('div', { class: 'ig-side' }, loading('card'));
+  const board = h('div', { class: 'one one-ingest' }, zone, files, side);
+  mount(el, h('div', { class: 'world-head' }, h('h1', null, 'קליטה')), board, h('div', { class: 'ig-more small' },
+    h('a', { href: hrefOf('ingest', 'log') }, 'כל הקליטות'),
+    h('a', { href: hrefOf('ingest', 'prices') }, 'מקורות מחיר וזמן אמת'),
+    h('a', { href: hrefOf('ingest', 'migrate') }, 'העברה מהגיליון ומשיכת היסטוריה')));
 
-async function handle(file, status) {
-  mount(status, loading('card'));
-  let wb, ctxData;
-  try { wb = await readWorkbookFile(file); }
-  catch (e) { mount(status, errorState({ title: 'הקובץ לא נקרא', error: e })); return; }
-
-  /* ייצוא איביאי — זרימה נפרדת (בחירת תיק, השוואה לתנועות הקיימות). */
-  const ibi = wb.sheets.find(sh => isIbiSheet(sh.values));
-  if (ibi) { const { showIbi } = await import('./ibi.js'); await showIbi(status, wb, ibi.values); return; }
-
-  /* אקסל הפקדות מהראל (השתלמות או פנסיה) — זרימה נפרדת: בחירת קופה. */
-  const harel = wb.sheets.find(sh => isHarelSheet(sh.values));
-  if (harel) { const { showHarel } = await import('./harel.js'); await showHarel(status, wb, harel.values); return; }
-
-  try { ctxData = await loadContext(); }
-  catch (e) { mount(status, errorState({ title: 'הנתונים הקיימים לא נקראו', error: e })); return; }
-
-  /* הגיליון הראשון שמזוהה. בקבצי הבינלאומי יש גיליון אחד. */
-  let plan = null;
-  for (const sh of wb.sheets) {
-    const p = await planImport(sh.values, { fileName: wb.name, hash: wb.hash, ...ctxData });
-    if (p.kind !== 'unknown' || !plan) plan = p;
-    if (p.kind !== 'unknown') break;
+  /* ── קבצים ── */
+  async function addFile(file, open) {
+    const e = { name: file.name, state: 'load', type: '', text: '', open, keep: {}, slot: h('div', { class: 'ig-detail' }) };
+    entries.push(e); draw();
+    try { e.wb = await readWorkbookFile(file); }
+    catch (err) { mount(e.slot, errorState({ title: 'הקובץ לא נקרא', error: err })); set(e, { state: 'bad', text: 'הקובץ לא נקרא' }); return; }
+    if (entries.some(x => x !== e && x.wb && x.wb.hash === e.wb.hash && x.state !== 'done')) {
+      entries.splice(entries.indexOf(e), 1); draw();
+      toast(`${file.name}: אותו קובץ כבר ברשימה`);
+      return;
+    }
+    await analyze(e);
   }
-  mount(status, preview(plan, status));
+
+  /* שינוי מצב מהזרימה של הקובץ. אחרי כתיבה: בדיקה מחדש של קבצים מאותו מקור. */
+  function set(e, patch) {
+    Object.assign(e, { run: null, warn: false }, patch);
+    draw();
+    if (patch.state === 'done' || patch.undone) changed(e);
+  }
+  function changed(e) {
+    if (e.group) {
+      work = work.then(async () => {
+        for (const x of entries) if (x !== e && x.group && x.group === e.group && ['ready', 'check', 'none'].includes(x.state)) await analyze(x);
+      });
+    }
+    refresh();
+  }
+
+  async function analyze(e) {
+    const report = patch => set(e, patch);
+    mount(e.slot, loading('card'));
+    try {
+      /* ייצוא איביאי — זרימה נפרדת (בחירת תיק, השוואה לתנועות הקיימות). */
+      const ibi = e.wb.sheets.find(sh => isIbiSheet(sh.values));
+      if (ibi) { const { showIbi } = await import('./ibi.js'); await showIbi(e.slot, e.wb, ibi.values, report, e.keep); return; }
+      /* אקסל הפקדות מהראל (השתלמות או פנסיה) — זרימה נפרדת: בחירת קופה. */
+      const harel = e.wb.sheets.find(sh => isHarelSheet(sh.values));
+      if (harel) { const { showHarel } = await import('./harel.js'); await showHarel(e.slot, e.wb, harel.values, report, e.keep); return; }
+
+      const data = await loadContext();
+      /* הגיליון הראשון שמזוהה. בקבצי הבינלאומי יש גיליון אחד. */
+      let plan = null;
+      for (const sh of e.wb.sheets) {
+        const p = await planImport(sh.values, { fileName: e.wb.name, hash: e.wb.hash, ...data });
+        if (p.kind !== 'unknown' || !plan) plan = p;
+        if (p.kind !== 'unknown') break;
+      }
+      if (!plan) throw new Error('אין גיליון בקובץ');
+      mount(e.slot, preview(plan, e.slot, report));
+    } catch (err) {
+      mount(e.slot, errorState({ title: 'הקובץ לא נבדק', error: err, onRetry: () => analyze(e) }));
+      set(e, { state: 'bad', text: 'הקובץ לא נבדק' });
+    }
+  }
+
+  /* הראל אחרון: הביטול שלו קיים רק בהודעה שאחרי השמירה, ולכן שלא תוחלף. */
+  const nextReady = () => entries.filter(e => e.state === 'ready').sort((a, b) => /^pot-/.test(a.group) - /^pot-/.test(b.group))[0];
+  async function approveAll() {
+    approving = true; draw();
+    for (let e = nextReady(); e; e = nextReady()) {
+      await e.run();
+      await work;
+      if (e.state === 'ready' || e.state === 'busy') break;      // לא התקדם: לא להיכנס ללולאה
+    }
+    approving = false; draw();
+  }
+
+  function draw() {
+    files.hidden = !entries.length;
+    board.classList.toggle('has-files', !!entries.length);
+    const ready = entries.filter(e => e.state === 'ready').length;
+    mount(files,
+      h('div', { class: 'panel-h' }, h('h2', null, 'לאישור'), h('div', { class: 'tools' },
+        ready ? h('button', { class: 'btn primary sm', type: 'button', disabled: approving ? true : null, onclick: approveAll }, approving ? 'כותב…' : ready === 1 ? 'לאשר את הקובץ' : `לאשר ${ready} קבצים`) : null)),
+      h('div', { class: 'panel-b flush' }, entries.map(fileRow)));
+  }
+  function fileRow(e) {
+    const [label, kind] = STATE[e.state];
+    return h('div', { class: 'ig-file' },
+      h('div', { class: 'ig-row' },
+        h('b', { class: 'ig-name', dir: 'auto', title: e.name }, e.name),
+        h('span', null, e.type),
+        h('span', { class: 'ig-text', title: e.text }, e.text),
+        chip(e.warn ? 'לפתוח פירוט' : label, e.warn ? 'attn' : kind),
+        h('span', { class: 'ig-acts' },
+          h('button', { class: 'btn sm', type: 'button', 'aria-expanded': String(!!e.open), onclick: () => { e.open = !e.open; draw(); } }, e.open ? 'סגירה' : 'פירוט'),
+          e.state === 'busy' || e.state === 'load' || approving ? null : h('button', { class: 'btn sm ghost', type: 'button', 'aria-label': `הסרת ${e.name} מהרשימה`, onclick: () => { entries.splice(entries.indexOf(e), 1); draw(); } }, 'הסרה'))),
+      e.open ? e.slot : null);
+  }
+
+  /* ── הצד: עדכניות, מה דורש בדיקה, אחרונות ── */
+  let seq = 0;
+  async function refresh() {
+    const my = ++seq;
+    try {
+      const [spend, inv, pots, imports] = await Promise.all([loadSpend(), loadInvest(), store.list('pots'), loadImports(), live.ready()]);
+      if (my !== seq || !el.isConnected) return;
+      const snap = live.snapshot(), latest = snap.data;
+      const src = freshness({ transactions: inv.docs, imports, expenses: spend.expenses, bank: spend.bank, pots, latest, today: todayIso() });
+      mount(side, sourcesPanel(src), issuesPanel(inv, snap), recentPanel(imports, () => { entries.filter(x => x.state === 'done').forEach(x => entries.splice(entries.indexOf(x), 1)); draw(); entries.forEach(x => { if (['ready', 'check', 'none'].includes(x.state)) work = work.then(() => analyze(x)); }); refresh(); }));
+    } catch (e) { if (my === seq) mount(side, errorState({ title: 'מצב הנתונים לא נקרא', error: e, onRetry: refresh })); }
+  }
+  await refresh();
 }
 
+function sourcesPanel(src) {
+  return h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'עד מתי הנתונים מעודכנים')),
+    h('div', { class: 'panel-b flush auto' }, src.length ? src.map(r => h('div', { class: 'ig-src' },
+      h('b', null, r.label),
+      r.month ? h('span', null, 'חיוב ', num(`${r.month.slice(5)}/${r.month.slice(2, 4)}`)) : num(day(r.until)),
+      h('span', { class: 'muted small' }, r.kind === 'prices' ? 'אוטומטי' : ageText(r.age)),
+      chip(r.stale ? 'כדאי לעדכן' : 'מעודכן', r.stale ? 'attn' : '')))
+      : h('p', { class: 'small muted', style: { padding: '12px 16px' } }, 'עוד אין נתונים. גוררים קובץ, והמקור שלו יופיע כאן.')));
+}
+
+/* מופיע רק כשיש מה לבדוק. */
+function issuesPanel(inv, snap) {
+  const gap = withoutPrice(inv.docs, snap.data && snap.data.prices, inv.positions.map(p => p.symbol));
+  const items = [];
+  const add = (main, sub, btn) => items.push(h('div', null, h('span', null, main, h('span', { class: 'small muted', style: { display: 'block' } }, sub)), h('a', { class: 'btn sm', href: hrefOf('ingest', 'prices') }, btn)));
+  if (gap.held.length) add(h('b', null, gap.held.join(', ')), 'מוחזק בלי מחיר, ונספר לפי העלות. צריך להתווסף לגיליון המחירים, וההיסטוריה שלו תושלם לבד.', 'למחירים');
+  if (gap.sold.length) add(h('b', null, gap.sold.join(', ')), 'נמכר, ואין לו מחיר. חסר רק בגרפים של העבר.', 'למחירים');
+  if (snap.refreshError) add(h('b', null, 'המחירים לא התעדכנו'), snap.refreshError, 'לפרטים');
+  if (snap.status === 'bad-key') add(h('b', null, 'מפתח המחירים בזמן אמת נדחה'), 'המחירים מגיעים בינתיים מהגיליון.', 'לתיקון');
+  return items.length ? h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'מה דורש בדיקה')), h('div', { class: 'actionlist' }, items)) : null;
+}
+
+function recentPanel(rows, onDone) {
+  return h('section', { class: 'panel ig-recent' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'קליטות אחרונות'), rows.length > RECENT ? h('a', { class: 'small', href: hrefOf('ingest', 'log') }, `כל ${rows.length} הקליטות`) : null),
+    h('div', { class: 'panel-b flush' }, rows.length ? rows.slice(0, RECENT).map(r => h('div', { class: 'ig-src' },
+      num(importDay(r)), h('span', { title: r.fileName }, h('b', null, importKind(r)), h('span', { class: 'small muted' }, ` ${importPeriod(r)}`)),
+      h('span', { class: 'muted small' }, `${r.added ?? 0} שורות`),
+      r.voided ? chip('בוטלה', 'down') : canUndo(r) ? undoButton(r, onDone) : chip('לא נקלט', 'attn')))
+      : h('p', { class: 'small muted', style: { padding: '12px 16px' } }, 'עוד לא נקלט אף קובץ.')));
+}
+
+/* ── אשראי ועו"ש ── */
 async function loadContext() {
   const [imports, expenses, bank, rules] = await Promise.all([
     store.list('imports', { includeVoided: true }), store.list('expenses'), store.list('bank'), store.list('rules'),
@@ -76,7 +206,7 @@ async function loadContext() {
   };
 }
 
-function preview(plan, status) {
+function preview(plan, slot, report) {
   const kindLabel = { credit: 'פירוט אשראי', bank: 'דוח עו"ש', unknown: 'לא מזוהה' }[plan.kind];
   const good = plan.status === 'ok' && plan.add.length > 0;
   const parts = [
@@ -107,27 +237,38 @@ function preview(plan, status) {
 
   const btn = h('button', { class: 'btn primary', disabled: good ? null : true }, good ? `אישור — לכתוב ${plan.add.length} שורות` : 'אין מה לכתוב');
   const progress = h('span', { class: 'small muted' });
-  btn.addEventListener('click', () => commit(plan, btn, progress, status));
+  const run = () => commit(plan, btn, progress, slot, report);
+  btn.addEventListener('click', run);
   parts.push(h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center' } }, btn, progress));
+
+  const type = plan.kind === 'credit' ? `אשראי${plan.billingMonth ? `, חיוב ${plan.billingMonth}` : ''}` : plan.kind === 'bank' ? `עו"ש${plan.range ? `, עד ${day(plan.range.to)}` : ''}` : 'לא מזוהה';
+  const text = `חדשות: ${plan.add.length} · קיימות: ${plan.skipped}`;
+  report(plan.status === 'duplicate-file' ? { state: 'none', type, text: 'הקובץ הזה כבר נקלט' }
+    : plan.status !== 'ok' ? { state: 'bad', type, text: plan.warnings[plan.warnings.length - 1] || 'הקובץ נעצר' }
+      : good ? { state: 'ready', type, text, run, group: plan.kind } : { state: 'none', type, text, group: plan.kind });
   return h('div', { class: 'card', style: { display: 'grid', gap: '12px' } }, parts);
 }
 
-async function commit(plan, btn, progress, status) {
+async function commit(plan, btn, progress, slot, report) {
   btn.disabled = true;
+  report({ state: 'busy' });
   const coll = plan.kind === 'credit' ? 'expenses' : 'bank';
   try {
     await store.putMany(coll, plan.add, { onProgress: (d, t) => { progress.textContent = `${d} / ${t}`; } });
     clearSpendCache();
     await store.put('imports', plan.importId, importRecord(plan));
     progress.textContent = '';
-    mount(status, note(`נקלטו ${plan.add.length} שורות מ-${plan.fileName}.`, { kind: 'good', action: h('a', { class: 'btn sm', href: hrefOf('ingest', 'log') }, 'ליומן הקליטות') }));
-    toast(`נקלטו ${plan.add.length} שורות`, { onUndo: async () => {
-      const { voidImport } = await import('./log.js');
+    const n = plan.add.length, said = n === 1 ? 'נקלטה שורה אחת' : `נקלטו ${n} שורות`;
+    mount(slot, note(`${said} מ-${plan.fileName}.`, { kind: 'good', action: plan.totals && plan.totals.pending ? h('a', { class: 'btn sm', href: hrefOf('spend', 'pending') }, `לסיווג (${plan.totals.pending})`) : null }));
+    report({ state: 'done', text: said });
+    toast(said, { onUndo: async () => {
       await voidImport(plan.importId);
+      report({ state: 'bad', text: 'הקליטה בוטלה', undone: true });
       toast('הקליטה בוטלה — השורות סומנו כמבוטלות.');
     } });
   } catch (e) {
     btn.disabled = false; progress.textContent = '';
+    report({ state: 'bad', text: 'הכתיבה נעצרה. אפשר לאשר שוב מהפירוט.' });
     toast(`הכתיבה נעצרה: ${e.message || e}. קליטה חוזרת של אותו קובץ תשלים בלי כפילויות.`, { ms: 15000 });
   }
 }

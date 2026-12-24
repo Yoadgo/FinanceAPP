@@ -18,6 +18,7 @@ import { ils, usd, qty as fq, day } from '../../core/format.js';
 import { planIbi, ibiImportRecord } from '../../engines/ibiImport.js';
 import { withoutPrice } from '../../engines/priceCoverage.js';
 import * as store from '../../core/store.js';
+import { ibiLabel } from './log.js';
 import { clearInvestCache } from '../invest/data.js';
 import { hrefOf } from '../../core/routes.js';
 
@@ -29,14 +30,16 @@ async function loadContext() {
   return { existing, imports };
 }
 
-export async function showIbi(status, wb, values) {
+/* report — עדכון שורת הקובץ ברשימה "לאישור" (upload.js). keep — מה שנבחר
+   בקובץ הזה קודם (התיק), כשהתוכנית נבנית מחדש אחרי שקובץ אחר נקלט. */
+export async function showIbi(status, wb, values, report = () => {}, keep = {}) {
   mount(status, loading('card'));
   let data;
   try { data = await loadContext(); }
-  catch (e) { mount(status, errorState({ title: 'לא ניתן לקרוא את התנועות הקיימות', error: e })); return; }
+  catch (e) { mount(status, errorState({ title: 'לא ניתן לקרוא את התנועות הקיימות', error: e })); report({ state: 'bad', type: 'איביאי', text: 'הנתונים הקיימים לא נקראו' }); return; }
   const ctx = { fileName: wb.name, hash: wb.hash, ...data };
   const first = await planIbi(values, ctx);
-  if (first.status !== 'needs-portfolio') { mount(status, card(first, [], null)); return; }
+  if (first.status !== 'needs-portfolio') { mount(status, card(first, [], null)); reportPlan(first, report); return; }
 
   const out = h('div');
   let seq = 0;                       // לחיצה מהירה על שני תיקים: רק התוכנית האחרונה מוצגת
@@ -45,7 +48,9 @@ export async function showIbi(status, wb, values) {
     picker.querySelectorAll('button[data-p]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.p === p)));
     mount(out, loading('card'));
     const plan = await planIbi(values, { ...ctx, portfolio: p });
-    if (my === seq) mount(out, card(plan, values, ctx));
+    if (my !== seq) return;
+    keep.portfolio = p;
+    mount(out, card(plan, values, ctx, report));
   };
   /* תיק שעוד אין בו תנועות (חשבון חדש). בדיקת ההתאמה עדיין רצה:
      אם השורות כבר קיימות בתיק אחר — נעצר. */
@@ -60,10 +65,26 @@ export async function showIbi(status, wb, values) {
     h('div', null, `${first.parsed} תנועות · ${day(first.range.from)} → ${day(first.range.to)}`),
     note('בקובץ אין עמודת תיק. לבחור לאיזה תיק הוא שייך. ליד כל תיק: כמה משורות הקובץ כבר נמצאות בו באותה תקופה — התיק הנכון הוא זה שהשורות שלו תואמות.', { kind: 'info' }),
     picker), out);
-  /* אותו קובץ כבר נקלט בעבר → בוחרים מיד את התיק של אז, והתוכנית
-     אומרת אם יש עוד משהו לעשות (בדרך כלל: "אין מה להוסיף"). */
+  /* אותו קובץ כבר נקלט בעבר → התיק של אז. אחרת, כשרוב השורות של התקופה
+     כבר נמצאות בתיק אחד → הוא נבחר מראש. התיק כתוב בשורה, אפשר להחליף,
+     ושום דבר לא נכתב בלי אישור. */
   const prev = data.imports.find(i => i.hash === wb.hash && i.status === 'ok' && !i.voided && i.portfolio);
-  if (prev) pick(prev.portfolio);
+  const top = first.portfolioCheck[0];
+  const auto = keep.portfolio || (prev && prev.portfolio) || (first.suggested && top.matched * 2 >= top.existingInRange ? first.suggested : '');
+  if (auto) await pick(auto);
+  else report({ state: 'check', type: 'איביאי', text: 'לבחור תיק' });
+}
+
+/* מה כתוב בשורת הקובץ. run קיים רק כשאפשר לאשר בלי לפתוח את הפירוט. */
+function reportPlan(plan, report, { run = null, confirmed = true } = {}) {
+  const type = ibiLabel(plan.portfolio);
+  if (plan.status !== 'ok') { report({ state: 'bad', type, text: plan.warnings[0] || 'הקובץ נעצר' }); return; }
+  const work = plan.add.length + plan.updates.length;
+  const text = `חדשות: ${plan.add.length} · קיימות: ${plan.skipped}${plan.updates.length ? ` · יתעדכנו: ${plan.updates.length}` : ''}`;
+  const group = `ibi-${plan.portfolio}`;
+  if (!work) report({ state: 'none', type, text, group });
+  else if (!confirmed) report({ state: 'check', type, text: `${text} · לבדיקה: ${plan.attention.length}`, group });
+  else report({ state: 'ready', type, text, run, group });
 }
 
 const total = d => (d.totalFx ? usd(d.totalFx, { digits: 2 }) : ils(d.amountIls ?? d.totalIls, { digits: 2 }));
@@ -76,12 +97,12 @@ const rowCols = [
   { key: 'total', label: 'סכום', num: true, render: d => num(total(d)) },
 ];
 
-function card(plan, values, ctx) {
+function card(plan, values, ctx, report = () => {}) {
   const parts = [h('div', { class: 'card-title' }, plan.fileName, chip('ייצוא איביאי', 'accent'), plan.portfolio ? chip(plan.portfolio) : null)];
   if (plan.range) parts.push(h('div', null, `${day(plan.range.from)} → ${day(plan.range.to)}`));
   plan.warnings.forEach(w => parts.push(note(w, { kind: plan.status === 'ok' ? '' : 'bad' })));
   if (plan.problems.length) parts.push(table({ columns: [{ key: 'row', label: 'שורה', num: true }, { key: 'text', label: 'בעיה' }], rows: plan.problems.map(p => ({ ...p, id: p.row })) }));
-  if (plan.status !== 'ok') return h('div', { class: 'card', style: { display: 'grid', gap: '12px' } }, parts);
+  if (plan.status !== 'ok') { reportPlan(plan, report); return h('div', { class: 'card', style: { display: 'grid', gap: '12px' } }, parts); }
 
   const facts = [
     chip(`${plan.parsed} שורות בקובץ`),
@@ -131,12 +152,16 @@ function card(plan, values, ctx) {
   const work = plan.add.length + plan.updates.length;
   const btn = h('button', { class: 'btn primary', disabled: true },
     work ? `אישור — ${plan.add.length} חדשות${plan.updates.length ? ` · ${plan.updates.length} עדכונים` : ''}` : 'אין מה לכתוב — המסד כבר תואם לקובץ');
-  const sync = () => { btn.disabled = !work || (confirm && !confirm.checked); };
-  if (confirm) confirm.addEventListener('change', sync);
-  sync();
   const progress = h('span', { class: 'small muted' });
   const result = h('div');
-  btn.addEventListener('click', () => commit(plan, values, ctx, btn, progress, result));
+  const run = () => commit(plan, values, ctx, btn, progress, result, report);
+  const sync = () => {
+    btn.disabled = !work || (confirm && !confirm.checked);
+    reportPlan(plan, report, { run, confirmed: !confirm || confirm.checked });
+  };
+  if (confirm) confirm.addEventListener('change', sync);
+  sync();
+  btn.addEventListener('click', run);
   parts.push(h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center' } }, btn, progress), result);
   return h('div', { class: 'card', style: { display: 'grid', gap: '12px' } }, parts);
 }
@@ -160,8 +185,9 @@ function gapsBlock(plan) {
     table({ columns: [...rowCols, { key: 'act', label: '', render: voidBtn }], rows: plan.gaps }));
 }
 
-async function commit(plan, values, ctx, btn, progress, result) {
+async function commit(plan, values, ctx, btn, progress, result, report) {
   btn.disabled = true;
+  report({ state: 'busy' });
   try {
     if (plan.add.length) await store.putMany('transactions', plan.add, { onProgress: (d, t) => { progress.textContent = `חדשות ${d} / ${t}`; } });
     if (plan.updates.length) await store.patchMany('transactions', plan.updates.map(u => ({ id: u.id, fields: u.fields })), { onProgress: (d, t) => { progress.textContent = `עדכונים ${d} / ${t}`; } });
@@ -171,14 +197,16 @@ async function commit(plan, values, ctx, btn, progress, result) {
   } catch (e) {
     btn.disabled = false; progress.textContent = '';
     toast(`הכתיבה נעצרה: ${e.message || e}. קליטה חוזרת של אותו קובץ תשלים בלי כפילויות.`, { ms: 15000 });
+    report({ state: 'bad', text: 'הכתיבה נעצרה. אפשר לאשר שוב מהפירוט.' });
     return;
   }
   /* אימות אחרי כתיבה: אותו קובץ, מול המסד המעודכן, צריך לתת אפס. */
-  let verdict;
+  let verdict, clean = false;
   try {
     const fresh = await loadContext();
     const re = await planIbi(values, { ...ctx, existing: fresh.existing, imports: fresh.imports, importedHashes: new Set(), portfolio: plan.portfolio });
-    verdict = re.status === 'ok' && re.add.length === 0 && re.updates.length === 0
+    clean = re.status === 'ok' && re.add.length === 0 && re.updates.length === 0;
+    verdict = clean
       ? note(`נקלטו ${plan.add.length} שורות ועודכנו ${plan.updates.length}. אימות: קליטה חוזרת של הקובץ מוסיפה 0 שורות ✓`, { kind: 'good', action: h('a', { class: 'btn sm', href: hrefOf('invest', 'holdings') }, 'לאחזקות') })
       : note(`נכתב, אבל האימות לא נקי: קליטה חוזרת הייתה מוסיפה ${re.add.length} ומעדכנת ${re.updates.length}. לא לקלוט שוב — לבדוק.`, { kind: 'bad' });
   } catch (e) { verdict = note(`נכתב, אבל האימות נכשל בקריאה: ${e.message || e}`, { kind: 'bad' }); }
@@ -192,4 +220,5 @@ async function commit(plan, values, ctx, btn, progress, result) {
   progress.textContent = '';
   mount(result, verdict, noPx);
   toast(`נקלטו ${plan.add.length} שורות`);
+  report({ state: 'done', text: `שורות חדשות: ${plan.add.length}${clean ? '' : '. האימות לא נקי, לפתוח פירוט'}`, warn: !clean || !!noPx });
 }

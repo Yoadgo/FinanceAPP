@@ -5,6 +5,9 @@
    שלושה עומקים (אפיון, "מפת המסכים"):
      0 — הבית.  1 — ארבעה עולמות.  2 — תת-המסכים של כל עולם.
 
+   hidden — מסך שנפתח מתוך מסך אחר ולא מופיע בסרגל הפנימי. עולם עם
+   מסך גלוי אחד מוצג בלי סרגל, על כל הרוחב.
+
    stage — באיזה שלב של מפת הדרכים המסך נבנה. מסך שעוד לא נבנה
    מציג מצב ריק כן: מה יופיע כאן ומתי. לא נתוני דמה.
    ================================================================ */
@@ -47,10 +50,10 @@ export const WORLDS = [
     id: 'ingest', label: 'קליטה', short: 'קליטה', dot: 'ingest',
     question: 'מה נכנס למערכת, מתי, ומאיזה קובץ',
     subs: [
-      { id: 'upload', label: 'גרירה ואישור', stage: 4, load: () => import('../screens/ingest/upload.js') },
-      { id: 'log', label: 'יומן קליטות', stage: 4, load: () => import('../screens/ingest/log.js') },
-      { id: 'migrate', label: 'מיגרציה מהגיליון', stage: 2, load: () => import('../screens/ingest/migrate.js') },
-      { id: 'prices', label: 'מקורות מחיר', stage: 3, load: () => import('../screens/ingest/prices.js') },
+      { id: 'upload', label: 'קליטה', stage: 4, load: () => import('../screens/ingest/upload.js') },
+      { id: 'log', hidden: true, label: 'יומן קליטות', stage: 4, load: () => import('../screens/ingest/log.js') },
+      { id: 'migrate', hidden: true, label: 'מיגרציה מהגיליון', stage: 2, load: () => import('../screens/ingest/migrate.js') },
+      { id: 'prices', hidden: true, label: 'מקורות מחיר', stage: 3, load: () => import('../screens/ingest/prices.js') },
     ],
   },
 ];

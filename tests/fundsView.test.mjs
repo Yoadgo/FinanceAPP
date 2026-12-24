@@ -30,7 +30,7 @@ section('קופות — ממה צמחה, והפקדות');
   eq(v.months.length, 2, 'עמודה לחודש משכורת');
   eq(v.months[1].total, 33, 'תיקון נכנס לחודש המשכורת שלו');
   ok(v.months.every(m => Math.abs(m.parts.me + m.parts.employer - m.total) < 0.01), 'אני + מעסיק (עם פיצויים) = הכול');
-  eq(v.stale, true, 'יתרה בת יותר מארבעה חודשים מסומנת');
+  eq(v.stale, true, 'יתרה בת יותר מ-60 יום מסומנת');
   eq(v.gains, 100, 'הרווח מהדוח');
   const empty = fundView({ kind: 'house', balance: 5, monthly: 7, asOf: '2026-12-01' }, '2026-12-24');
   eq(empty.gains, null, 'בלי דוח — אין רווח, לא 0');

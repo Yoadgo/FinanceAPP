@@ -80,10 +80,11 @@ async function route() {
   const ctx = { world, sub, go: (w, s) => { location.hash = hrefOf(w, s); } };
 
   let target;
-  if (world.subs) {
+  const shown = (world.subs || []).filter(s => !s.hidden);
+  if (shown.length > 1) {
     const rail = h('nav', { class: 'subrail', 'aria-label': world.label },
       h('div', { class: 'eyebrow' }, world.label),
-      world.subs.map(s => h('a', { href: hrefOf(world.id, s.id), 'aria-current': s.id === sub.id ? 'page' : null },
+      shown.map(s => h('a', { href: hrefOf(world.id, s.id), 'aria-current': s.id === sub.id ? 'page' : null },
         h('span', null, s.label), s.load ? null : h('span', { class: 'soon' }, `שלב ${s.stage}`))));
     target = h('div', { class: 'world-body' });
     mount(viewEl, h('div', { class: 'world' }, rail, target));

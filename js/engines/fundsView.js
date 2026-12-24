@@ -10,8 +10,9 @@
      months   — ההפקדות לפי חודש משכורת: אני / המעסיק (כולל פיצויים).
    ================================================================ */
 import { bySalaryMonth, effectiveMonthly, isLiquid, latestReport } from './harel.js';
+import { LIMIT } from './freshness.js';
 
-export const STALE_DAYS = 120;
+const STALE_DAYS = LIMIT.pot;
 const r2 = n => Math.round(n * 100) / 100;
 
 export function fundGroups(pots, today) {
