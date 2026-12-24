@@ -80,7 +80,7 @@ function draw(el, ctx, data) {
   mount(el,
     head('עו"ש ותזרים', 'מה נכנס, מה יצא, ולאן'),
     monthsBar, strip, partialNote, creditNote,
-    pendingPanel(data, redraw),
+    pendingNote(data),
     h('div', { class: 'grid main-side' }, flowPanel(flow), loansPanel(data)),
     reconcilePanel(eff),
     rowsPanel(eff.filter(r => String(r.date).slice(0, 7) === ui.month), data, redraw));
@@ -131,33 +131,10 @@ function reconcilePanel(eff) {
     })));
 }
 
-/* ── דורש החלטה: תנועות בלי דלי, מקובצות לפי תיאור ── */
-function pendingPanel(data, redraw) {
-  const groups = S.bankPending(data.bank);
-  if (!groups.length) return null;
-  return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, `דורש החלטה · ${groups.reduce((a, g) => a + g.rows.length, 0)} תנועות`), h('span', { class: 'chart-note' }, 'אף כלל לא זיהה אותן — אין ניחוש')),
-    h('div', { class: 'panel-b flush' }, h('div', { class: 'actionlist' }, groups.map(g => {
-      const b = h('select', { class: 'btn sm', 'aria-label': 'דלי' }, h('option', { value: '' }, 'דלי…'), BUCKETS.map(x => h('option', { value: x }, x)));
-      const cat = h('input', { class: 'btn sm', placeholder: 'קטגוריה (לא חובה)' });
-      const go = h('button', { type: 'button', class: 'btn sm primary' }, `החל על ${g.rows.length}`);
-      go.addEventListener('click', async () => {
-        if (!b.value) { toast('בחר דלי.'); return; }
-        go.disabled = true;
-        const items = g.rows.map(r => ({ id: r.id, fields: { bucket: b.value, category: cat.value.trim() || r.category || '', status: 'ok' } }));
-        const before = g.rows.map(r => ({ id: r.id, fields: { bucket: r.bucket || '', category: r.category || '', status: r.status || 'pending' } }));
-        try {
-          await store.patchMany('bank', items);
-          applyLocal('bank', items);
-          toast(`${g.rows.length} תנועות → ${b.value}`, { onUndo: async () => { try { await store.patchMany('bank', before); applyLocal('bank', before); redraw(); } catch (e) { toast(`הביטול נכשל: ${e.message || e}`); } } });
-          redraw();
-        } catch (e) { go.disabled = false; toast(`השמירה נכשלה: ${e.message || e}`); }
-      });
-      return h('div', null,
-        h('div', { class: 'txt' }, h('i', { class: 'dot', style: { background: 'var(--attn)' } }),
-          h('div', null, h('b', null, g.sample), h('div', { class: 'small muted' }, g.rows.map(r => dm(r.date)).join(' · ')))),
-        h('div', { class: 'sp-auto-act' }, num(ils(g.total, { sign: true }), g.total > 0 ? 'up' : ''), b, cat, go));
-    }))));
+/* ── תנועות בלי דלי: ההחלטה ב"לסיווג", יחד עם האשראי ── */
+function pendingNote(data) {
+  const n = S.bankPending(data.bank).reduce((a, g) => a + g.rows.length, 0);
+  return n ? note([`${n === 1 ? 'תנועה אחת עוד לא סווגה' : `${n} תנועות עוד לא סווגו`}, ולא נספרות כהכנסה או כהוצאה. `, h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')], { kind: 'info' }) : null;
 }
 
 /* ── כל תנועות החודש ── */
