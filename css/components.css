@@ -417,3 +417,24 @@ label.vs-sel { display: inline-flex; align-items: center; gap: 6px; }
   .fr-r:not(.y) > :nth-child(n+3) { font-size: 12.5px; }
   .fr-months .sb { grid-template-columns: 44px minmax(0, 1fr); }
 }
+
+/* ── קופות: כל קופה לבד, נזיל ופנסיה בקבוצות נפרדות ── */
+.fn-group, .fn-fund { display: grid; gap: var(--s3); min-width: 0; }
+.fn-group + .fn-group { margin-top: var(--s4); padding-top: var(--s4); border-top: 1px solid var(--line-strong); }
+.fn-group { gap: var(--s4); }
+.fn-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.fn-title h2 { margin: 0; font-size: 18px; }
+.fn-title span { color: var(--muted); font-size: 13.5px; }
+.fn-head { display: flex; align-items: baseline; gap: 10px; }
+.fn-head h3 { margin: 0; font-size: 15px; }
+.fn-head .btn { margin-inline-start: auto; }
+.fn-line { margin: 0; font-size: 13.5px; color: var(--fg-2); }
+.fn-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: var(--s4); align-items: stretch; }
+.fn-r { display: grid; grid-template-columns: 112px minmax(0, 1fr) 80px; gap: var(--s3); align-items: center; padding: 9px 0; border-top: 1px solid var(--grid); font-size: 13.5px; }
+.fn-r:first-child { border-top: 0; }
+.fn-r.wide { grid-template-columns: minmax(0, 1fr) 80px; }
+.fn-r.total { font-weight: 600; }
+@media (max-width: 900px) { .fn-two { grid-template-columns: minmax(0, 1fr); } }
+.fn-dep .sb-col { flex-basis: 38px; }
+.fn-dep .sb-label { white-space: nowrap; }
+@media (max-width: 760px) { .fn-head { flex-wrap: wrap; } .fn-head h3 { flex-basis: 100%; } }
