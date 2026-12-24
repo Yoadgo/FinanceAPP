@@ -1,6 +1,6 @@
 /* הוסב מ-FinanceAPP v3 (js/modules/portfolioEngine.js, קומיט 1c764fd) ב-29.9.2026.
    שינויים מכוונים מאז: פיצול חתום (19.12.2026) · מס רווח הון נטו בעקומת ההון
-   (21.12.2026). כל השאר כמו במקור; tests/fifo.test.mjs שומר טביעה של הקובץ. */
+   (21.12.2026) · העברת מניות בין תיקים (24.12.2026). כל השאר כמו במקור; tests/fifo.test.mjs שומר טביעה של הקובץ. */
 /* ================================================================
    PORTFOLIO ENGINE  —  FIFO position calculator (pure logic)
    ----------------------------------------------------------------
@@ -51,8 +51,33 @@ export const PortfolioEngine = (() => {
 
   function _isBuyLike(row) {
     return row.subCategory === 'BUY_STOCK' ||
+           row.subCategory === 'TRANSFER_IN' ||
            row.subCategory === 'SPLIT'     ||   // splits add shares → treat as buy-side in tiebreak
            (row.Type || '').includes('קני');
+  }
+
+  const _isTransfer = row => row.subCategory === 'TRANSFER_IN' || row.subCategory === 'TRANSFER_OUT';
+
+  /* ── Shares moved between portfolios (engines/transfers.js builds the rows,
+     one per original lot) ──
+     OUT peels the oldest lots with NO realization. IN inserts the lot with its
+     ORIGINAL date and cost, in date order, so later FIFO sells see it exactly
+     as if it had always been here. `cost` is the lot's cost field name. */
+  function _moveLots(row, lots, cost) {
+    const q = Math.abs(n(row.Qty));
+    if (!q) return;
+    if (row.subCategory === 'TRANSFER_IN') {
+      const lot = { qty: q, [cost]: Math.abs(n(row.ExecutionRate)), date: row.LotDate, origin: row.OriginPortfolio };
+      const i = lots.findIndex(l => String(l.date) > String(lot.date));
+      lots.splice(i < 0 ? lots.length : i, 0, lot);
+      return;
+    }
+    let rem = q;
+    while (rem > 1e-9 && lots.length) {
+      const take = Math.min(lots[0].qty, rem);
+      lots[0].qty -= take; rem -= take;
+      if (lots[0].qty < 1e-9) lots.shift();
+    }
   }
 
   /* ── Which rows participate in the FIFO ledger ──
@@ -63,7 +88,7 @@ export const PortfolioEngine = (() => {
      Fallback: UNCLASSIFIED rows that look like trades by raw Type. */
   function _isRelevant(row) {
     if (row.category === 'STOCKS') return true;
-    if (row.subCategory === 'SPLIT') return true;
+    if (row.subCategory === 'SPLIT' || _isTransfer(row)) return true;
     if (row.category === 'UNCLASSIFIED' || !row.subCategory) {
       const t = (row.Type || '').trim();
       return t.includes('קני') || t.includes('מכיר');
@@ -77,7 +102,8 @@ export const PortfolioEngine = (() => {
        1. chronological by date
        2. same date → BUY/SPLIT before SELL (a long-only book can't sell
           before it buys; keeps positions from going transiently negative)
-       3. same date & side → original sheet row order                       */
+       3. shares transferred OUT leave last, after that day's sells
+       4. same date & side → original sheet row order                       */
   function _sorted(rows) {
     return rows
       .map((r, _sheetIdx) => ({ ...r, _sheetIdx }))
@@ -87,6 +113,8 @@ export const PortfolioEngine = (() => {
         const aBuy = _isBuyLike(a), bBuy = _isBuyLike(b);
         if (aBuy && !bBuy) return -1;
         if (!aBuy && bBuy) return  1;
+        const aOut = a.subCategory === 'TRANSFER_OUT', bOut = b.subCategory === 'TRANSFER_OUT';
+        if (aOut !== bOut) return aOut ? 1 : -1;
         return a._sheetIdx - b._sheetIdx;
       });
   }
@@ -119,6 +147,12 @@ export const PortfolioEngine = (() => {
           item.qty += delta;
           item.lots.forEach(l => { l.qty *= ratio; l.costPerShare /= ratio; });
         }
+        return;
+      }
+
+      if (_isTransfer(row)) {
+        _moveLots(row, item.lots, 'costPerShare');
+        item.qty = item.lots.reduce((s, l) => s + l.qty, 0);
         return;
       }
 
@@ -212,6 +246,8 @@ export const PortfolioEngine = (() => {
         }
         return;
       }
+
+      if (_isTransfer(row)) { _moveLots(row, b.lots, 'cps'); return; }
 
       const action = _action(row);
       if (!action) return;
@@ -319,9 +355,14 @@ export const PortfolioEngine = (() => {
         }
         return;
       }
+      if (_isTransfer(r)) { runQ[key] = (runQ[key] || 0) + (r.subCategory === 'TRANSFER_IN' ? q : -q); return; }
       const act = _action(r); if (!act || !q) return;
       runQ[key] = (runQ[key] || 0) + (act === 'BUY' ? q : -q);
     });
+    /* Events of ALL portfolios, stamped on the rows (engines/splits.js). A filtered,
+       single-portfolio view may have no SPLIT row of its own when it had already
+       sold or moved every share, while the price history is adjusted anyway. */
+    relevant.forEach(r => { if (r.SplitEvents) splitEv[r.Symbol.toString().trim().toUpperCase()] = r.SplitEvents.map(e => ({ t: new Date(e.date).getTime(), ratio: e.ratio })); });
     const factorAfter = (sym, t) => { let f = 1; (splitEv[sym] || []).forEach(e => { if (e.t > t) f *= e.ratio; }); return f; };
 
     // Realized (cumulative) from closed trades — keep symbol for per-symbol breakdown.
@@ -397,10 +438,11 @@ export const PortfolioEngine = (() => {
           if (held > 0.001 && d !== 0 && held + d > 0.001) { const ratio = (held + d) / held; b.lots.forEach(l => { l.qty *= ratio; l.cps /= ratio; }); }
           continue;
         }
+        if (_isTransfer(r)) { _moveLots(r, b.lots, 'cps'); continue; }
         const act = _action(r); if (!act || !q) continue;
         const price = Math.abs(n(r.ExecutionRate));
         const cps = price > 0 ? price : Math.abs(n(r.TotalFX)) / q;
-        if (act === 'BUY') b.lots.push({ qty: q, cps });
+        if (act === 'BUY') b.lots.push({ qty: q, cps, date: r.Date });
         else { let rem = q; while (rem > 0.0001 && b.lots.length) { const lot = b.lots[0]; const take = Math.min(lot.qty, rem); lot.qty -= take; rem -= take; if (lot.qty < 0.0001) b.lots.shift(); } }
       }
     };
@@ -505,6 +547,8 @@ export const PortfolioEngine = (() => {
         return;
       }
 
+      if (_isTransfer(row)) { _moveLots(row, b.lots, 'cps'); return; }
+
       const action = _action(row);
       if (!action) return;
       const qty   = Math.abs(n(row.Qty));
@@ -523,6 +567,7 @@ export const PortfolioEngine = (() => {
           buyPrice: lot.cps, buyDate: lot.date,
           sellPrice: price,  sellDate: row.Date,
           open: false,
+          ...(lot.origin ? { origin: lot.origin } : {}),   // bought in another portfolio
         });
         lot.qty -= take; rem -= take;
         if (lot.qty < 0.0001) b.lots.shift();
@@ -538,6 +583,7 @@ export const PortfolioEngine = (() => {
           buyPrice: l.cps, buyDate: l.date,
           sellPrice: null, sellDate: null,
           open: true,
+          ...(l.origin ? { origin: l.origin } : {}),
         });
       });
     });

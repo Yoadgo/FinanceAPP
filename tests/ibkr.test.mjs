@@ -170,9 +170,34 @@ section('IBKR — מה שלא מוכר עוצר');
   eq(await st({ trades: [...T, trade('88', '2027-01-05', 'BUY', 'AMD', 14, 100, -2, { levelOfDetail: 'SYMBOL_SUMMARY' })] }), 'ok', 'שורת סיכום לא נספרת כעסקה');
   eq(await st({ cash: [...JAN.cash, cash('61', '2027-01-14', 'Mystery', 'USD', 1)] }), 'rejected', 'סוג תנועה חדש');
   eq(await st({ cash: [...JAN.cash, cash('62', '2027-01-14', 'Dividends', 'USD', 5, { levelOfDetail: 'SUMMARY' })] }), 'ok', 'סיכום מזומן לא נספר פעמיים');
-  eq(await st({ transfers: [el('Transfer', { currency: 'USD', assetCategory: 'STK', symbol: 'GOOGL', quantity: 5, direction: 'IN', type: 'FOP', date: '2027-01-10', transactionID: '70', cashTransfer: 0 })] }), 'rejected', 'העברת ניירות לא נרשמת כקנייה');
   eq((await plan(janFile.replace('type="AF"', 'type="TCF"'))).status, 'rejected', 'דוח אישורי עסקאות');
   eq((await plan(wrap(stmt('2027-01-01', '2027-01-15', JAN), stmt('2027-01-01', '2027-01-15', { ...JAN, account: 'U1111111' })))).status, 'rejected', 'שני חשבונות בקובץ');
+}
+
+section('IBKR — העברת ניירות מתיק אחר');
+{
+  const tr = (id, sym, q, value, x = {}) => el('Transfer', { currency: 'USD', assetCategory: 'STK', symbol: sym, description: `${sym} INC`, quantity: q, direction: 'IN', type: 'FOP', date: '2027-01-10', dateTime: '2027-01-10', reportDate: '2027-01-10', positionAmount: value, cashTransfer: 0, transactionID: id, levelOfDetail: 'TRANSFER', ...x });
+  const old = (id, portfolio, qty, price, date = '2026-05-01') => ({ id, date, type: 'קניה חול מטח', name: 'GOOGL US', symbol: 'GOOGL', portfolio, qty, amountIls: null, price, currency: '$', commission: 5, fees: 0, totalFx: -qty * price - 5, totalIls: 0, cashBalanceIls: 0, estimatedTax: 0, source: { kind: 'ibi' } });
+  const file = (q, x) => flex('2027-01-01', '2027-01-15', { ...JAN, transfers: [tr('70', 'GOOGL', q, q * 200, x)], positions: [...JAN.positions, pos('GOOGL', q, 210)] });
+  const ibi = [old('a', 'איביאי-יועד', 10, 100), old('b', 'איביאי-יועד', 10, 150, '2026-06-01'), old('c', 'איביאי-דר', 6, 90)];
+  const p = await plan(file(12), ibi);
+  eq(p.status, 'ok', 'רק בתיק אחד היו 12 מניות, והוא נבחר לבד. ' + why(p)); eq(p.from, 'איביאי-יועד', 'התיק המוסר');
+  ok(p.warnings.some(w => w.includes('01.06.2026')), 'אזהרה: איביאי נקלט רק עד לפני ההעברה');
+  const row = p.add.find(a => a.data.type === 'העברת ניירות').data;
+  eq(row.price, 200, 'מחיר השוק ביום ההעברה'); eq(row.totalFx, 0, 'בלי כסף');
+  const [d2, l2] = write(ibi, [], p);
+  const again = await plan(file(12), d2, l2);
+  eq(again.status, 'ok', why(again)); eq(again.add.length + again.updates.length, 0, 'קליטה חוזרת: 0');
+  const two = await plan(file(4), ibi);
+  eq(two.status, 'needs-source', 'שני תיקים אפשריים → שואלים, לא מנחשים'); eq(two.sources.join(), 'איביאי-דר,איביאי-יועד', 'ומציגים את שניהם');
+  eq((await plan(file(4), ibi, [], { from: 'איביאי-יועד' })).status, 'ok', 'אחרי בחירה');
+  eq((await plan(file(30), ibi)).status, 'no-source', 'אין תיק עם מספיק מניות → נעצר');
+  eq((await plan(file(12, { direction: 'OUT' }), ibi)).status, 'rejected', 'העברה החוצה');
+  /* העברה שנייה בדוח הבא: מה שכבר עבר לא זמין שוב */
+  const next = q => flex('2027-01-16', '2027-01-31', { transfers: [tr('71', 'GOOGL', q, q * 205, { date: '2027-01-20', dateTime: '2027-01-20', reportDate: '2027-01-20' })], positions: [pos('AMD', 6, 112), pos('GOOGL', 12 + q, 210)], report: JAN.report });
+  const p3 = await plan(next(8), d2, l2);
+  eq(p3.status, 'ok', 'העברה שנייה, של כל השאר. ' + why(p3)); eq(p3.from, 'איביאי-יועד', 'מאותו תיק');
+  eq((await plan(next(9), d2, l2)).status, 'no-source', 'יותר ממה שנשאר → נעצר');
 }
 
 section('IBKR — התיק הנכון');
@@ -185,4 +210,8 @@ section('IBKR — התיק הנכון');
   eq(empty.status, 'ok', 'חשבון עם מזומן בלבד. ' + why(empty));
   eq(freshness({ transactions: [], imports: [{ kind: 'ibkr', status: 'ok', portfolio: 'IBKR-יועד', range: { from: '2027-01-01', to: '2027-01-15' } }], today: '2027-01-16' })[0].until, '2027-01-15', 'עדכניות לפי סוף הדוח');
   eq(reconcile([], { cash: {}, positions: {} }).every(c => c.ok), true, 'חשבון ריק מתיישב');
+  const src = x => parseIbkr(flex('2027-01-01', '2027-01-15', { trades: [trade('7', '2027-01-05', 'BUY', 'NVDA', 1, 100, -1, x)], report: [bal('USD', 0)] })).rows.find(r => r.doc.symbol === 'NVDA').doc.source;
+  const o = src({ orderType: 'STP', orderTime: '20270104;101500' });
+  eq([o.orderType, o.orderTime].join('|'), 'STP|2027-01-04 10:15:00', 'סוג ההוראה ומתי ניתנה נשמרים, ליומן המסחר');
+  eq([src({}).orderType, src({}).orderTime].join('|'), '|', 'דוח בלי השדות: ריק, לא שגיאה');
 }

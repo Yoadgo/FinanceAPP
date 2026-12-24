@@ -12,6 +12,7 @@
 
    החישוב: engines/efficiency.js (הפער) + engines/performanceView.js.
    ================================================================ */
+import { movedQty } from '../../engines/transfers.js';
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, kpi, table, chip, note } from '../../ui/components.js';
 import { usd, pct, dirClass } from '../../core/format.js';
@@ -58,7 +59,7 @@ function draw(el, inv, market) {
   catch (err) { mount(el, head(), errorState({ title: 'החישוב נכשל', error: err })); return; }
 
   let S = null, deposits = null, error = null;
-  try { S = investSeries(rows, market.history, market.fx, BENCHMARK); deposits = depositsUsd(rows, market.fx); }
+  try { S = investSeries(rows, market.history, market.fx, BENCHMARK); deposits = depositsUsd(rows, market.fx, market.history); }
   catch (err) { error = err && err.code === 'fx-missing' && autoFxError ? new Error(`${err.message}. ההשלמה האוטומטית של השערים נכשלה: ${autoFxError}.`) : err; }
 
   const filters = h('div', { class: 'seg', role: 'group', 'aria-label': 'תיק' },
@@ -68,6 +69,7 @@ function draw(el, inv, market) {
   mount(el,
     head(filters),
     strip(e.total),
+    filter !== 'all' && rows.some(movedQty) ? note('מניות שעברו בין תיקים נמדדות כאן לפי המחיר ביום ההעברה, כדי שרווח של תיק אחד לא יירשם לאחר. הרווח מהקנייה המקורית: ב"כל התיקים" ובכרטיס הנייר.', { kind: 'info' }) : null,
     partial.length ? note(`ל-${partial.length} ניירות חסרים מחירים לחלק מהעסקאות (${partial.slice(0, 6).join(', ')}${partial.length > 6 ? '…' : ''}). הסך הכולל לא כולל את העסקאות האלה.`, { kind: 'info' }) : null,
     h('div', { class: 'one one-perf' },
       performanceChart({ S, deposits, history: market.history, error }),

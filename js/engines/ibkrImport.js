@@ -23,6 +23,9 @@
      הפקדה בדולרים      שתי שורות: הפקדה בשקלים בשער של אותו יום, והמרה
                         שלה לדולרים. המנועים סופרים הון רק משורת הפקדה
                         שקלית, ובלי זה הפקדה בדולרים הייתה נראית כמו רווח.
+     העברת ניירות       שורה אחת, "העברת ניירות", עם התיק שממנו הגיעו המניות.
+                        לא קנייה: העלות והתאריך המקוריים נלקחים משם
+                        (engines/transfers.js), והדוח של IBKR לא יודע אותם.
      פיצול / איחוד      כמות חתומה, כמו "הטבה" / "הפחתת הון".
    היתרה השקלית לא מופיעה בכל שורה של IBKR, ולכן היא מחושבת כאן (יתרה
    רצה על כל התיק) ונבדקת מול הדוח.
@@ -31,7 +34,11 @@ import { toEngineRow } from './model.js';
 import { Classifier } from './classifier.js';
 import { PortfolioEngine } from './fifo.js';
 import { usdCashDeltas } from './series.js';
+import { applyMarketSplits } from './splits.js';
+import { resolveTransfers, TRANSFER_TYPE } from './transfers.js';
 import { docId } from './hash.js';
+
+const dmy = iso => iso.split('-').reverse().join('.');
 
 export const isIbkrText = t => /<FlexQueryResponse[\s>]/.test(String(t || '').slice(0, 5000));
 export const DEFAULT_PORTFOLIO = 'IBKR-יועד';
@@ -165,7 +172,7 @@ export function parseIbkr(text, { fx = null } = {}) {
     const side = /^(EXCHANGE )?BUY/.test(a.buySell || '') ? 1 : /^(EXCHANGE )?SELL/.test(a.buySell || '') ? -1 : 0;
     const qty = Math.abs(n(a.quantity)) * side, comm = n(a.ibCommission), tax = n(a.taxes), commCur = a.ibCommissionCurrency || a.currency;
     if (!side || !qty) { bad(where, 'לא ברור אם זו קנייה או מכירה'); return; }
-    const source = { execId: a.ibExecID || '', orderId: a.ibOrderID || '' };
+    const source = { execId: a.ibExecID || '', orderId: a.ibOrderID || '', orderType: a.orderType || '', orderTime: `${flexDay(a.orderTime)} ${flexTime(a.orderTime)}`.trim() };
     if (a.assetCategory === 'CASH') {
       const [base, quote] = sym.split('.');
       if (!((base === 'USD' && quote === 'ILS') || (base === 'ILS' && quote === 'USD'))) { bad(where, `המרה שעוד לא נתמכת: ${sym}`); return; }
@@ -201,10 +208,19 @@ export function parseIbkr(text, { fx = null } = {}) {
     push(k, 'cash', { date, type, name: label, symbol: sym, ...money(a.currency, v) });
   });
 
-  /* ── העברות. מזומן = הפקדה. ניירות: ר' הערה ב-CLAUDE.md, עוד לא נקלט ── */
+  /* ── העברות. מזומן = הפקדה. ניירות = שורת העברה, במחיר השוק של אותו יום ── */
   detail('Transfers').filter(k => k.tag === 'Transfer' && level(k) !== 'TRANSFER_LOT').forEach(k => {
     const a = k.a, date = flexDay(a.date) || flexDay(a.dateTime) || flexDay(a.reportDate), where = `${date} ${a.symbol || ''}`;
-    if (n(a.quantity) && a.assetCategory !== 'CASH') { bad(where, `העברת ניירות (${a.quantity} ${a.symbol}). העברה אינה קנייה או מכירה, והקליטה שלה עוד לא פעילה.`); return; }
+    if (n(a.quantity) && a.assetCategory !== 'CASH') {
+      const sym = clean(a.symbol).toUpperCase(), q = n(a.quantity);
+      if (!ready(k, where, ['positionAmount'])) return;
+      if (a.assetCategory !== 'STK' || a.currency !== 'USD' || !isTicker(sym)) { bad(where, `העברה של נכס שעוד לא נתמך: ${a.assetCategory} ${sym} ${a.currency}`); return; }
+      if (a.direction !== 'IN' || q < 0) { bad(where, 'העברת ניירות מ-IBKR החוצה עוד לא נתמכת'); return; }
+      if (n(a.cashTransfer)) { bad(where, 'העברה אחת של ניירות ומזומן יחד עוד לא נתמכת'); return; }
+      if (!date || !n(a.positionAmount)) { bad(where, 'להעברה חסר תאריך או שווי'); return; }
+      push(k, 'transfer', { date, type: TRANSFER_TYPE, name: a.description || sym, symbol: sym, qty: q, price: Math.abs(n(a.positionAmount) / q) });
+      return;
+    }
     if (!ready(k, where, ['cashTransfer']) || !n(a.cashTransfer) || !curOk(a.currency, where)) return;
     if (!date) { bad(where, 'תאריך ההעברה לא מזוהה'); return; }
     deposit(k, date, a.currency, n(a.cashTransfer), clean(a.description) || 'העברה');
@@ -255,17 +271,20 @@ export function parseIbkr(text, { fx = null } = {}) {
   return out;
 }
 
-/* כל שורות התיק → כמה מניות וכמה מזומן, דרך אותם מנועים כמו במסכים. */
-export function bookOf(docs) {
-  const rows = Classifier.enrichAll(docs.map(toEngineRow));
+/* כל שורות התיק → כמה מניות וכמה מזומן, דרך אותם מנועים כמו במסכים.
+   others = תנועות התיקים האחרים (מהם מגיעות העלויות של מניות שעברו) · splits = פיצולים בשוק. */
+const engineRows = (docs, splits) => resolveTransfers(applyMarketSplits(Classifier.enrichAll(docs.map(toEngineRow)), splits).rows);
+export function bookOf(docs, { others = [], splits = [] } = {}) {
+  const portfolio = docs.length ? docs[0].portfolio : '';
+  const rows = engineRows([...others, ...docs], splits).rows.filter(r => r.Portfolio === portfolio);
   const qty = {};
   PortfolioEngine.computePositions(rows).forEach(p => { qty[p.symbol] = p.qty; });
   return { qty, usd: usdCashDeltas(rows).reduce((s, d) => s + d.usd, 0), ils: docs.reduce((s, d) => s + (d.totalIls || 0), 0) };
 }
 
 /* השער: מה שיהיה אצלנו מול מה שהדוח אומר. מחזיר שורה לכל בדיקה. */
-export function reconcile(docs, report) {
-  const b = bookOf(docs), out = [];
+export function reconcile(docs, report, ctx) {
+  const b = bookOf(docs, ctx), out = [];
   const add = (kind, label, theirs, ours, tol) => out.push({ kind, label, report: theirs, ours, diff: ours - theirs, ok: Math.abs(ours - theirs) <= tol });
   [...new Set([...Object.keys(report.positions), ...Object.keys(b.qty)])].sort().forEach(s => {
     /* מנוע ה-FIFO לא מציג החזקה של עד 0.01 מניה */
@@ -284,14 +303,23 @@ export const COMPARE = ['date', 'type', 'symbol', 'qty', 'price', 'currency', 'c
 const same = (a, b) => (typeof a === 'number' || typeof b === 'number' ? Math.abs((Number(a) || 0) - (Number(b) || 0)) <= 1e-6 : (a || '') === (b || ''));
 const order = (a, b) => a.date.localeCompare(b.date) || String(a.source.time || '').localeCompare(String(b.source.time || '')) || String(a.source.key).localeCompare(String(b.source.key));
 
-/* ctx: { fileName, hash, portfolio, existing, imports, fx, now }
+/* מאילו תיקים יכלו להגיע המניות שעברו: בכל אחד מהם יש מספיק מכל נייר ביום ההעברה. */
+function transferSources(moves, others, splits) {
+  return [...new Set(others.map(d => d.portfolio))].filter(Boolean).sort().filter(from => {
+    const docs = moves.map(m => ({ ...m, source: { ...m.source, from } }));
+    return !engineRows([...others, ...docs], splits).issues.length;
+  });
+}
+
+/* ctx: { fileName, hash, portfolio, from, existing, imports, fx, splits, now }
+   from = התיק שממנו עברו ניירות (נדרש רק כשיש העברה ויותר מתיק אפשרי אחד).
    existing = כל התנועות כולל מבוטלות · imports = כל יומן הקליטות.
    שני סוגי "מבוטל", כמו באיביאי: שורה שיועד ביטל נשארת מבוטלת, ושורה
    שכל הקליטה שלה בוטלה חוזרת אם היא בקובץ. */
 export async function planIbkr(text, ctx) {
   const imports = ctx.imports || [];
   const base = { kind: 'ibkr', importId: `i-${ctx.hash.slice(0, 16)}-${(ctx.now || Date.now()).toString(36)}`, fileName: ctx.fileName, hash: ctx.hash,
-    portfolio: '', account: '', status: '', warnings: [], problems: [], add: [], updates: [], gaps: [], checks: [], matched: 0, matchedVoided: 0, revived: 0, parsed: 0, range: null, suggested: '' };
+    portfolio: '', account: '', status: '', warnings: [], problems: [], add: [], updates: [], gaps: [], checks: [], matched: 0, transfers: [], sources: [], from: '', matchedVoided: 0, revived: 0, parsed: 0, range: null, suggested: '' };
   if (!isIbkrText(text)) return { ...base, status: 'unsupported', warnings: ['זה לא דוח Flex של IBKR.'] };
   const p = parseIbkr(text, { fx: ctx.fx });
   Object.assign(base, { parsed: p.rows.length, range: p.range, account: p.account, problems: p.problems });
@@ -320,6 +348,7 @@ export async function planIbkr(text, ctx) {
     if (old && old.voided && !isUndone(old)) { base.matchedVoided++; continue; }
     if (!old || old.voided) { if (old) base.revived++; merged.push({ id, isNew: true, data }); continue; }
     base.matched++;
+    if (old.source.from) data.source.from = old.source.from;
     /* הפקדה בדולרים נרשמה בשער של אז. תיקון מאוחר של השער לא משנה אותה. */
     if (d.source.usd !== undefined && old.source.usd === d.source.usd) { data.totalIls = old.totalIls; data.price = old.price; }
     merged.push({ id, old, data });
@@ -343,9 +372,24 @@ export async function planIbkr(text, ctx) {
     if (Object.keys(fields).length) base.updates.push({ id: m.id, fields, before, doc: m.old });
   });
 
+  /* ── מאיפה הגיעו הניירות שעברו ── */
+  const others = (ctx.existing || []).filter(d => !d.voided && d.portfolio !== portfolio), splits = ctx.splits || [];
+  const moves = merged.filter(m => m.isNew && m.data.type === TRANSFER_TYPE);
+  if (moves.length) {
+    base.transfers = moves.map(m => m.data);
+    const settled = merged.map(m => m.data).filter(d => d.type === TRANSFER_TYPE && d.source.from);
+    base.sources = transferSources(base.transfers, [...others, ...settled], splits).filter(x => x !== portfolio);
+    if (!base.sources.length) return reject('no-source', 'הועברו לכאן ניירות, ואין באפליקציה תיק שהיו בו מספיק מהם ביום ההעברה. לקלוט קודם את קובץ איביאי עד יום ההעברה, ואז לגרור שוב את הדוח.');
+    base.from = base.sources.includes(ctx.from) ? ctx.from : base.sources.length === 1 ? base.sources[0] : '';
+    if (!base.from) return reject('needs-source', 'הועברו לכאן ניירות. לבחור מאיזה תיק הם הגיעו.');
+    moves.forEach(m => { m.data.source.from = base.from; });
+    const lastDay = base.transfers.reduce((x, d) => (d.date > x ? d.date : x), ''), upToDay = others.filter(d => d.portfolio === base.from).reduce((x, d) => (d.date > x ? d.date : x), '');
+    if (upToDay < lastDay) base.warnings.push(`בתיק "${base.from}" נקלטו תנועות רק עד ${dmy(upToDay)}, וההעברה הייתה ב-${dmy(lastDay)}. אם היו בו קניות או מכירות ביניהם, העלות של מה שעבר תתעדכן לבד כשהן ייקלטו.`);
+  }
+
   /* ── השער ── */
   const upTo = merged.map(m => m.data).filter(d => (d.source.reportDate || d.date) <= p.range.to);
-  base.checks = reconcile(upTo, p.report);
+  base.checks = reconcile(upTo, p.report, { others, splits });
   if (base.checks.some(c => !c.ok)) {
     const why = [];
     if (base.gaps.length) why.push('יש תנועות במסד שאינן בדוח (למטה).');

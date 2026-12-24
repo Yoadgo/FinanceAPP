@@ -10,6 +10,8 @@
    מחירים ב-Firestore: market/px_{SYM}_{YEAR} = { symbol, year, closes: { 'MM-DD': close } }
    ================================================================ */
 import { PortfolioEngine } from './fifo.js';
+import { splitEvents } from './splits.js';
+import { movedQty, movePrice } from './transfers.js';
 
 const DAY = 86400000;
 
@@ -46,8 +48,23 @@ export function closeAt(rows, date) {
 
 const isoDay = t => new Date(t).toISOString().slice(0, 10);
 
-/* הפקדות בדולר, כל אחת בשער של היום שלה. rows = שורות מנוע מסווגות. */
-export function depositsUsd(rows, fx) {
+/* מניות שעברו מתיק לתיק, לפי השווי שלהן באותו יום. כשמסתכלים על תיק אחד זה
+   הון שנכנס או יצא (אחרת ההעברה נראית כמו רווח או הפסד). בכל התיקים יחד שני
+   הצדדים מתקזזים, ולא נשארת אף שורה. */
+export function transferFlows(rows, history = {}) {
+  const moved = (rows || []).filter(movedQty);
+  if (!moved.length) return [];
+  const splits = splitEvents(rows), by = {};
+  moved.forEach(r => {
+    const date = String(r.Date).slice(0, 10);
+    by[date] = (by[date] || 0) + movedQty(r) * movePrice(r, history, splits);
+  });
+  return Object.entries(by).filter(([, usd]) => Math.abs(usd) > 1e-6).map(([date, usd]) => ({ date, usd })).sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+/* הפקדות בדולר, כל אחת בשער של היום שלה. rows = שורות מנוע מסווגות.
+   history — כדי לכלול גם מניות שעברו לתיק או ממנו (transferFlows). */
+export function depositsUsd(rows, fx, history = {}) {
   const out = [];
   rows.forEach(r => {
     if (r.subCategory !== 'DEPOSIT') return;
@@ -56,7 +73,7 @@ export function depositsUsd(rows, fx) {
     const date = String(r.Date).slice(0, 10);
     out.push({ date, usd: ils / fx.rateOn(date) });      // FxMissing אם אין שער — לא מנחשים
   });
-  return out.sort((a, b) => (a.date < b.date ? -1 : 1));
+  return [...out, ...transferFlows(rows, history)].sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
 /* "אותו כסף במדד": כל הפקדה קונה יחידות של המדד בסגירה של אותו יום. */
@@ -189,17 +206,20 @@ export function investSeries(rows, historyMap, fx, bench = 'IVV') {
   });
   const days = [...byDay.keys()].sort();
   const value = [], invested = [], cashUsd = [], holdings = [], assets = [], debts = [];
+  const moves = transferFlows(rows, historyMap);
+  let mi = 0, moved = 0;
   days.forEach(d => {
+    while (mi < moves.length && moves[mi].date <= d) moved += moves[mi++].usd;
     const { p, usdCash: u, ilsCash, debt } = byDay.get(d);
     value.push({ time: d, value: p.marketValue + ilsCash + u });
-    invested.push({ time: d, value: p.invested });
+    invested.push({ time: d, value: p.invested + moved });
     cashUsd.push({ time: d, value: u });
     holdings.push({ time: d, value: p.marketValue });
     assets.push({ time: d, value: p.marketValue + ilsCash + u + debt });      // לפני החוב
     debts.push({ time: d, value: debt });
   });
   const benchRows = historyMap[bench] || [];
-  const benchmark = benchRows.length ? benchmarkSeries(depositsUsd(rows, fx), benchRows, days) : [];
+  const benchmark = benchRows.length ? benchmarkSeries(depositsUsd(rows, fx, historyMap), benchRows, days) : [];
   return { value, invested, benchmark, cashUsd, holdings, assets, debt: debts, days };
 }
 

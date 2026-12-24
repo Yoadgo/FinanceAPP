@@ -14,7 +14,7 @@ import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, chip, note } from '../../ui/components.js';
 import { explain } from '../../ui/explain.js';
 import { itemBars, s } from '../../ui/svg.js';
-import { stockChart, valueChart } from '../../ui/stockChart.js';
+import { stockChart, gainChart } from '../../ui/stockChart.js';
 import { comparePicker } from '../../ui/comparePicker.js';
 import { usd as money, pct, qty as fq, day, todayIso, dirClass } from '../../core/format.js';
 import { hrefOf, stockHref } from '../../core/routes.js';
@@ -33,6 +33,8 @@ import { friction } from '../../engines/friction.js';
 import { compareSymbols, rebasePct } from '../../engines/compare.js';
 import { BENCHMARK } from '../../config.js';
 import { thesisPanel, clearDraft } from './stockThesis.js';
+import { paymentsTable } from './dividends.js';
+import { dividends, dividendYears, sumDividends } from '../../engines/dividends.js';
 
 const YEAR = 365 * 86400000;
 const usd = (v, o = {}) => money(v, { digits: 0, ...o });                      // סכומים בלי סנטים; מחיר למניה עם
@@ -82,7 +84,8 @@ function card(data, sym) {
   const quote = priceFrom(live && live.data && live.data.prices ? live.data.prices[sym] : null, closes), price = quote ? quote.price : null;
   const S = stockSummary(sym, inv.rows, { price, creditsUsd: data.creditsUsd }), T = stockTrades(sym, inv.rows, closes, { price, asOf: quote && quote.asOf, bench: market.history[BENCHMARK] || [] });
   const found = eff && eff.bySymbol.find(x => x.symbol === sym), lots = openBuys(sym, inv.rows, price);
-  return (data.cards[sym] = { sym, quote, price, S, trades: T.trades, stats: tradeStats(T.trades), bars: closes.length > 20 ? stockBars(closes, T.days) : null, actions: T.trades.flatMap(t => t.actions), lots,
+  data.div = data.div || dividends(inv.rows).list;
+  return (data.cards[sym] = { div: data.div.filter(x => x.symbol === sym), sym, quote, price, S, trades: T.trades, stats: tradeStats(T.trades), bars: closes.length > 20 ? stockBars(closes, T.days) : null, actions: T.trades.flatMap(t => t.actions), lots,
     cost: costView(S.avgCost, lots, price), bench: found && !found.incomplete ? found.benchPnl : null, held: S.qty > 1e-9, unpriced: S.qty > 1e-9 && S.unrealized === null });
 }
 
@@ -94,7 +97,7 @@ function draw(el, ctx, data) {
   mount(el, header(X, go), strip(X),
     h('div', { class: 'one one-stock' },
       h('div', { class: 'st-main' }, chartPanel(X), sidePanel(X)),
-      h('div', { class: 'st-bot' }, view === 'trades' ? [rangesPanel(X), afterPanel(X)] : [C.lots.length > 1 && C.price ? lotsPanel(X) : rangesPanel(X), valuePanel(X)], thesisPanel(X))));
+      h('div', { class: 'st-bot' }, view === 'trades' ? [rangesPanel(X), afterPanel(X)] : [C.lots.length > 1 && C.price ? lotsPanel(X) : rangesPanel(X), gainPanel(X)], thesisPanel(X))));
 }
 
 /* ── הכותרת: מי הנייר, איזו תצוגה, ומעבר לנייר אחר ── */
@@ -126,9 +129,10 @@ function strip(X) {
   return h('div', { class: 'strip st-strip' },
     cell('כמה הרווחתי על הנייר', ['כל הרווח וההפסד מהקנייה הראשונה ועד היום, אחרי שמורידים את העמלות. לפני מס.',
       h('table', null, h('tbody', null, [['ממכירות שכבר עשיתי', S.realized], ['על מה שאני מחזיק עכשיו, לפי המחיר היום', S.unrealized], ['עמלות ששילמתי', -S.commissions], ['ביחד', S.net]].filter(r => r[1] !== null).map(([l, v]) => h('tr', null, h('td', null, l), h('td', { class: 'num' }, cents(v)))))),
-      'הרווח על מה שמוחזק עוד לא בכיס: הוא משתנה עם המחיר עד שמוכרים.'],
+      'הרווח על מה שמוחזק עוד לא בכיס: הוא משתנה עם המחיר עד שמוכרים.', 'הדיבידנד מוצג אחרי מס, ולא נכלל במספר הגדול, כי גם מחירי המדד שמולו נמדד הנייר הם בלי דיבידנד.'],
       num(dash ? '—' : usd(S.net, { sign: true }), `st-big ${dash ? '' : dirClass(S.net)}`),
-      h('div', { class: 'st-parts' }, part('ממכירות שעשיתי', S.realized), held ? part('על מה שמוחזק', S.unrealized) : null, part('עמלות', -S.commissions))),
+      h('div', { class: 'st-parts' }, part('ממכירות שעשיתי', S.realized), held ? part('על מה שמוחזק', S.unrealized) : null, part('עמלות', -S.commissions)),
+      X.div.length ? h('small', null, 'ובנוסף, דיבידנד אחרי מס ', gain(sumDividends(X.div).net)) : null),
     cell(`מול ${BENCHMARK}`, [`כמה הייתי מרוויח אם בכל קנייה הייתי שם את אותו כסף ב-${BENCHMARK} (מדד S&P 500), ומוכר אותו באותו יום שבו מכרתי את ${sym}.`, 'המספר הגדול הוא ההפרש: ירוק = הנייר הרוויח יותר מהמדד, אדום = פחות.'],
       num(edge === null ? '—' : usd(edge, { sign: true }), `st-mid ${dirClass(edge)}`),
       edge === null ? h('small', null, !X.trades.length ? 'אין עדיין מה למדוד' : X.data.eff ? 'חסרים מחירים לחלק מהימים' : 'אין עדיין היסטוריית מחירים') : h('div', { class: 'st-vs' }, bar(sym, S.net, 'var(--s-1)'), bar(BENCHMARK, bench, 'var(--s-2)'))),
@@ -164,7 +168,8 @@ function chartPanel(X) {
   const { sym, view, bars, trades, T, actions, data, redraw } = X, W = view === 'whole', { inv, market } = data;
   const notes = [
     ...(market.splitsApplied || []).filter(x => x.symbol === sym).map(x => `${x.ratio < 1 ? `איחוד מניות ב-${day(x.date)}: כל ${Math.round(1 / x.ratio)} הפכו לאחת` : `פיצול מניות ב-${day(x.date)}: כל אחת הפכה ל-${Math.round(x.ratio)}`}. המחירים והכמויות שלפני הותאמו, כדי שהגרף יהיה רציף.`),
-    ...(inv.splitFills || []).filter(x => x.symbol === sym).map(x => `בתיק ${x.portfolio} הפיצול מ-${day(x.date)} עוד לא רשום בקובץ של הברוקר. הכמות חושבה: ${fq(x.before)} הפכו ל-${fq(x.after)}.`)];
+    ...(inv.splitFills || []).filter(x => x.symbol === sym).map(x => `בתיק ${x.portfolio} הפיצול מ-${day(x.date)} עוד לא רשום בקובץ של הברוקר. הכמות חושבה: ${fq(x.before)} הפכו ל-${fq(x.after)}.`),
+    ...(inv.transferIssues || []).filter(x => x.symbol === sym).map(x => `ב-${day(x.date)} עברו ${fq(x.qty)} מניות מ-${x.from} ל-${x.to}, אבל ל-${fq(x.missing)} מהן אין קנייה רשומה בתיק ${x.from}. הן נספרות לפי המחיר ביום ההעברה, ולכן הרווח עליהן חלקי.`)];
   const title = h('h2', null, W ? 'המחיר לאורך השנים' : 'המחיר, הטריידים והרווח', explain(W ? 'המחיר לאורך השנים' : 'המחיר, הטריידים והרווח',
     'הקו הכחול הוא מחיר הנייר. משולש מלא = קניתי, משולש חלול = מכרתי, והקו המקווקו הוא העלות הממוצעת שלי באותו יום.', W ? '"+ השוואה" מוסיף נייר אחר. אז הכול מוצג באחוזים מתחילת הטווח, כדי שאפשר יהיה להשוות.' : 'הרקע הצבעוני הוא התקופה של כל טרייד. לחיצה על הפס הצבעוני שמתחת למחיר בוחרת טרייד.',
     'הקו התחתון: כמה כסף הרווחתי או הפסדתי עד אותו יום, אחרי עמלות.', 'ממוצע 50 ו-150: המחיר הממוצע ב-50 או ב-150 ימי המסחר האחרונים. בהשוואה לנייר אחר הם לא מוצגים.', ...notes));
@@ -194,7 +199,7 @@ function chartPanel(X) {
 
 /* ── החלק שליד הגרף ── */
 function sidePanel(X) {
-  const { view, S, T, trades } = X, tabs = [view === 'trades' ? ['trade', 'הטרייד', tradeView] : ['sum', 'לפי שנה', yearsView], ['acts', 'כל הפעולות', actionsView], S.sellNow ? ['sell', 'אם אמכור עכשיו', sellView] : null].filter(Boolean);
+  const { view, S, T, trades } = X, tabs = [view === 'trades' ? ['trade', 'הטרייד', tradeView] : ['sum', 'לפי שנה', yearsView], ['acts', 'כל הפעולות', actionsView], X.div.length ? ['div', 'דיבידנד', dividendView] : null, S.sellNow ? ['sell', 'אם אמכור עכשיו', sellView] : null].filter(Boolean);
   const cur = tabs.find(t => t[0] === tab[view]) || tabs[0], step = (d, l) => h('button', { type: 'button', class: 'btn sm', disabled: !trades.some(t => t.n === T.n + d), onclick: () => X.pick(T.n + d) }, l);
   return h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('div', { class: 'st-tabs', role: 'group', 'aria-label': 'פירוט' }, tabs.map(t => h('button', { type: 'button', 'aria-pressed': String(t === cur), onclick: () => { tab[view] = t[0]; X.redraw(); } }, t[1]))),
     cur[0] === 'trade' && trades.length > 1 ? h('div', { class: 'tools' }, step(-1, 'הקודם'), step(1, 'הבא')) : null), h('div', { class: 'panel-b' }, cur[2](X)));
@@ -240,6 +245,14 @@ function actionsView({ sym, S, data }) {
   h('p', { class: 'small muted' }, 'הרווח בכל מכירה הוא לפני עמלות. כמה ביצועים באותו יום הם שורה אחת. הכמות והמחיר כפי שנרשמו אצל הברוקר, לפני פיצולים.')];
 }
 
+function dividendView({ div, S }) {
+  const Y = dividendYears(div).filter(y => y.n).reverse(), T = sumDividends(div), row = (l, y, cls) => h('tr', { class: cls }, h('td', null, l), h('td', { class: 'num' }, num(usd(y.gross))), h('td', { class: 'num' }, num(y.tax ? usd(-y.tax) : '—')), h('td', { class: 'num' }, gain(y.net)));
+  return [h('table', { class: 'dense st-years' }, h('thead', null, h('tr', null, h('th', { scope: 'col' }, 'שנה'), ['לפני מס', 'מס', 'נכנס'].map(t => h('th', { scope: 'col', class: 'num' }, t)))),
+    h('tbody', null, Y.map(y => row(num(y.key), y)), Y.length > 1 ? row('ביחד', T, 'total') : null)),
+  h('h3', { class: 'st-h' }, 'כל התשלומים'), paymentsTable(div, { portfolio: S.portfolios.length > 1 }),
+  h('p', { class: 'small muted' }, 'באלטשולר הדיבידנד נרשם אחרי מס. ', h('a', { href: hrefOf('invest', 'dividends') }, 'כל הדיבידנדים'))];
+}
+
 function sellView({ data, S }) {
   const N = S.sellNow, seg = [['נכנס ליד', N.cashOut, 'var(--s-1)'], ['מס משוער', N.tax, 'var(--s-3)'], ['עמלה', N.fee, 'var(--s-2)']].filter(x => x[1] > 0.5), kv = (l, v) => h('div', { class: 'kv' }, h('span', null, l), v);
   return [
@@ -278,8 +291,8 @@ function lotsPanel({ lots }) {
       body: (l, cx, w, y) => s('rect', { x: cx - w / 2, y: Math.min(y(0), y(l.v)), width: w, height: Math.max(2, Math.abs(y(l.v) - y(0))), rx: 2, fill: `var(--${l.v > 0 ? 'up' : 'down'})` }) }));
 }
 
-function valuePanel({ bars, trades, held }) {
+function gainPanel({ bars, trades, held }) {
   const from = trades.length ? trades[0].start : '9999', B = bars ? bars.filter(b => b.date >= from && (held || b.date <= trades[trades.length - 1].end)) : [];
-  const key = h('span', { class: 'st-key' }, h('i', { class: 'sc-line', style: { borderColor: 'var(--s-1)' } }), 'שווי', h('i', { class: 'sc-line dash', style: { borderColor: 'var(--fg)' } }), 'שילמתי');
-  return small('השווי מול הכסף ששילמתי', ['הקו הכחול: כמה היו שוות המניות שהחזקתי בכל יום. הקו המקווקו: כמה שילמתי עליהן.', 'כשהכחול מעל המקווקו, מה שהחזקתי היה ברווח. שני הקווים יורדים כשמוכרים.'], key, B.length > 1 ? valueChart({ bars: B, label: 'השווי מול הכסף ששולם לאורך הזמן' }) : h('p', { class: 'muted' }, 'אין מספיק מחירים לגרף.'));
+  return small('הרווח על מה שהחזקתי, באחוזים', ['בכל יום: בכמה אחוזים המחיר היה מעל או מתחת לעלות הממוצעת של המניות שהחזקתי באותו יום. ירוק = ברווח, אדום = בהפסד.', 'מכירה לא מפילה את הקו, כי היא לא משנה את הרווח על מה שנשאר. קנייה כן מזיזה אותו, כי העלות הממוצעת משתנה. לפני עמלות, ובלי הרווח ממכירות שכבר עשיתי.', 'ימים שבהם לא החזקתי כלום ריקים.'], held ? 'הנקודה האחרונה = היום' : null,
+    B.length > 1 ? gainChart({ bars: B, label: 'הרווח באחוזים על מה שהוחזק לאורך הזמן' }) : h('p', { class: 'muted' }, 'אין מספיק מחירים לגרף.'));
 }

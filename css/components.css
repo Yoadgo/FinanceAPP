@@ -397,6 +397,9 @@ label.vs-sel { display: inline-flex; align-items: center; gap: 6px; }
 .fr-more { width: 100%; }
 .fr-how p { margin: 0 0 6px; }
 @media (max-width: 760px) {
+  .dv-x { display: none; }
+  .dv-pays .panel-b { max-height: 480px; overflow-y: auto; }
+  .dv-pays .dense :is(th, td) { padding-inline: 5px; }
   .fr-r, .fr-r.y { grid-template-columns: minmax(56px, 1fr) 62px 78px 78px; gap: var(--s2); padding-inline: 4px; font-size: 13px; }
   .fr-r.y { grid-template-columns: 52px minmax(0, 1fr) 72px 72px; }
   .fr-r:not(.y) > .fr-track, .fr-r:not(.y) > .fr-w { display: none; }

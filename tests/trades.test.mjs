@@ -44,6 +44,9 @@ section('טריידים: מ-0 מניות עד 0 מניות');
   const st = tradeStats(R.trades); eq(`${st.closed}|${st.wins}|${st.avgWin}|${st.avgLoss}`, '2|1|50|-20', 'סטטיסטיקה רק על מה שנסגר');
   const B = stockBars(closes, R.days);
   eq(B[0].cum, 0, 'לפני הקנייה הראשונה הרווח 0'); near(B[B.length - 1].cum, S.net, 'קו הרווח נגמר ברווח של הכרטיס'); eq(B[B.length - 1].px, 130, 'והמחיר במחיר החי');
+  near(B[B.length - 1].gain, 0.3, 'הרווח על מה שמוחזק: 130 מול עלות 100'); eq(B[0].gain, null, 'לא מוחזק: ריק, לא 0');
+  const flat = series('2026-01-05', 20, () => 120), G = stockBars(flat, stockTrades('ZS', Classifier.enrichAll([buy('2026-01-05', 10, 100), sell('2026-01-20', 5, 120)]), flat).days).filter(q => q.gain !== null);
+  ok(G.length > 5 && G.every(q => Math.abs(q.gain - 0.2) < 1e-9), 'מכירה חלקית לא מזיזה את הרווח באחוזים');
   eq(B[48].ma50, null, 'אין ממוצע 50 לפני 50 סגירות'); near(B[49].ma50, closes.slice(0, 50).reduce((x, q) => x + q.close, 0) / 50, 'ממוצע 50');
   eq(movingAverage(closes, 200).length, 0, 'פחות מ-n סגירות: אין ממוצע');
 }

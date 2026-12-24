@@ -106,17 +106,30 @@ export function stockChart({ bars, actions, trades = [], sel = null, focus = nul
   return view.el;
 }
 
-/* השווי מול הכסף ששילמתי, על פני הזמן. */
-export function valueChart({ bars, label }) {
-  const V = bars.map(b => b.qty * b.px), C = bars.map(b => b.cost), n = bars.length, hi = Math.max(1, ...V, ...C) * 1.04;
+/* הרווח באחוזים על מה שהוחזק בכל יום: מעל האפס ירוק, מתחתיו אדום. ימים בלי
+   אחזקה נשארים ריקים. (24.12.2026, במקום "השווי מול הכסף ששילמתי": שם
+   מכירה נראתה כמו נפילה.) */
+export function gainChart({ bars, label }) {
+  const G = bars.map(b => (b.gain === null ? null : b.gain * 100)), n = bars.length, live = G.filter(v => v !== null), hi = Math.max(0, ...live), lo = Math.min(0, ...live), pad = (hi - lo) * 0.06 || 1;
   return plot((W, H) => {
-    const L = 8, R = 50, x = i => L + (i / Math.max(1, n - 1)) * (W - L - R), y = v => H - 20 - (v / hi) * (H - 30), path = a => a.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+    const L = 8, R = 50, a = lo < 0 ? lo - pad : lo, b = hi > 0 ? hi + pad : hi, x = i => L + (i / Math.max(1, n - 1)) * (W - L - R), y = v => H - 20 - ((v - a) / (b - a || 1)) * (H - 30), f = v => v.toFixed(1), zero = y(0);
     const svg = s('svg', { width: W, height: H, role: 'img', 'aria-label': label });
-    ticks(0, hi, H < 130 ? 3 : 4).forEach(v => svg.append(s('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: v ? 'grid' : 'zero' }), s('text', { x: W - R + 6, y: y(v) + 4 }, v >= 1000 ? `${usd(v / 1000, { digits: v % 1000 ? 1 : 0 })}K` : usd(v, { digits: 0 }))));
+    ticks(a, b, 4).forEach(v => svg.append(s('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: v ? 'grid' : 'zero' }), s('text', { x: W - R + 6, y: y(v) + 4 }, pct(v, { digits: 0 }))));
     const long = n > 420; let pm = '', lx = -99;
-    bars.forEach((b, i) => { const k = b.date.slice(0, long ? 4 : 7); if (k !== pm && x(i) - lx > 46) { svg.append(s('text', { x: Math.max(18, x(i)), y: H - 5, 'text-anchor': 'middle' }, long ? k : `${k.slice(5)}.${k.slice(2, 4)}`)); lx = x(i); } pm = k; });
-    svg.append(s('path', { d: `${path(V)}L${x(n - 1)} ${y(0)}L${L} ${y(0)}Z`, fill: 'var(--s-1)', opacity: 0.12 }), s('path', { d: path(V), fill: 'none', stroke: 'var(--s-1)', 'stroke-width': 1.8 }), s('path', { d: path(C), fill: 'none', stroke: 'var(--fg)', 'stroke-width': 1.4, 'stroke-dasharray': '5 3' }));
-    bars.forEach((b, i) => svg.append(s('rect', { x: x(i) - (W - L - R) / n / 2, y: 0, width: (W - L - R) / n + 0.5, height: H, fill: 'transparent', 'data-tip': `${day(b.date)}: שווי ${usd(V[i], { digits: 0 })}, שילמתי ${usd(C[i], { digits: 0 })}` })));
+    bars.forEach((q, i) => { const k = q.date.slice(0, long ? 4 : 7); if (k !== pm && x(i) - lx > 46) { svg.append(s('text', { x: Math.max(18, x(i)), y: H - 5, 'text-anchor': 'middle' }, long ? k : `${k.slice(5)}.${k.slice(2, 4)}`)); lx = x(i); } pm = k; });
+    /* קטע לכל תקופת החזקה רצופה */
+    let line = '', area = '', from = null;
+    G.forEach((v, i) => {
+      if (v === null) return;
+      const p = `${f(x(i))} ${f(y(v))}`, start = i === 0 || G[i - 1] === null, end = i === n - 1 || G[i + 1] === null;
+      if (start) from = x(i);
+      line += `${start ? 'M' : 'L'}${p}`; area += start ? `M${f(from)} ${f(zero)}L${p}` : `L${p}`;
+      if (end) { if (start) line += `L${p}`; area += `L${f(x(i))} ${f(zero)}Z`; }
+    });
+    const id = `gc${Math.random().toString(36).slice(2, 8)}`;
+    [['up', 0, zero], ['down', zero, H]].forEach(([c, t, u]) => svg.append(s('clipPath', { id: id + c }, s('rect', { x: 0, y: t, width: W, height: Math.max(0, u - t) })), s('g', { 'clip-path': `url(#${id + c})` }, s('path', { d: area, fill: `var(--${c})`, opacity: 0.16 }), s('path', { d: line, fill: 'none', stroke: `var(--${c})`, 'stroke-width': 1.8, 'stroke-linecap': 'round' }))));
+    const w = (W - L - R) / n;
+    bars.forEach((q, i) => svg.append(s('rect', { x: x(i) - w / 2, y: 0, width: w + 0.5, height: H, fill: 'transparent', 'data-tip': G[i] === null ? `${day(q.date)}: לא מוחזק` : `${day(q.date)}: ${pct(G[i])}. שווי ${usd(q.qty * q.px, { digits: 0 })}, שילמתי ${usd(q.cost, { digits: 0 })}` })));
     return svg;
   }).el;
 }
