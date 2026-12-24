@@ -21,20 +21,22 @@ import { hrefOf } from '../../core/routes.js';
 const ym = m => (m ? `${m.slice(5, 7)}/${m.slice(0, 4)}` : '—');
 const NEW = { study: { name: 'קרן השתלמות — הראל', kind: 'study' }, pension: { name: 'פנסיה — הראל', kind: 'pension' } };
 
-export async function showHarel(status, wb, values) {
+/* report, keep — ר' ibi.js */
+export async function showHarel(status, wb, values, report = () => {}, keep = {}) {
   const parsed = parseHarelSheet(values);
-  if (!parsed.rows.length) { mount(status, errorState({ title: 'לא נמצאו הפקדות בקובץ', error: new Error(parsed.warnings.join(' ')) })); return; }
+  if (!parsed.rows.length) { mount(status, errorState({ title: 'לא נמצאו הפקדות בקובץ', error: new Error(parsed.warnings.join(' ')) })); report({ state: 'bad', type: 'הראל', text: 'לא נמצאו הפקדות בקובץ' }); return; }
   mount(status, loading('card'));
   let pots;
   try { pots = (await store.list('pots')).filter(p => p.kind === 'study' || p.kind === 'pension'); }
-  catch (e) { mount(status, errorState({ title: 'לא ניתן לקרוא את הקופות', error: e })); return; }
+  catch (e) { mount(status, errorState({ title: 'לא ניתן לקרוא את הקופות', error: e })); report({ state: 'bad', type: 'הראל', text: 'הקופות לא נקראו' }); return; }
 
   const guess = parsed.hasSeverance ? 'pension' : 'study';
   const sals = parsed.rows.map(r => r.sal).sort();
   const out = h('div');
   const pick = (pot, isNew) => {
     picker.querySelectorAll('button[data-id]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.id === (pot.id || `new-${pot.kind}`))));
-    mount(out, preview({ wb, parsed, pot, isNew, status }));
+    keep.pot = pot.id;
+    mount(out, preview({ wb, parsed, pot, isNew, status, report }));
   };
   const picker = h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } },
     pots.map(p => h('button', { class: 'btn', type: 'button', dataset: { id: p.id }, 'aria-pressed': 'false', onclick: () => pick(p, false) },
@@ -49,11 +51,12 @@ export async function showHarel(status, wb, values) {
     note('לאיזו קופה הקובץ שייך? הקופה המתאימה מסומנת בירוק.', { kind: 'info' }),
     picker), out);
 
-  const only = pots.filter(p => p.kind === guess);
+  const only = pots.filter(p => (keep.pot ? p.id === keep.pot : p.kind === guess));
   if (only.length === 1) pick(only[0], false);
+  else report({ state: 'check', type: 'הראל', text: 'לבחור קופה' });
 }
 
-function preview({ wb, parsed, pot, isNew, status }) {
+function preview({ wb, parsed, pot, isNew, status, report }) {
   const plan = planDeposits(pot.deposits || [], parsed.rows);
   const before = depositRate(pot.deposits || []);
   const after = depositRate(plan.merged);
@@ -64,7 +67,13 @@ function preview({ wb, parsed, pot, isNew, status }) {
 
   const btn = h('button', { class: 'btn primary', type: 'button', disabled: plan.add.length ? null : true },
     plan.add.length ? `אישור — לשמור ${plan.add.length} הפקדות ב"${pot.name}"` : 'אין מה להוסיף');
-  btn.addEventListener('click', () => commit({ wb, pot, isNew, plan, btn, status }));
+  const run = () => commit({ wb, pot, isNew, plan, btn, status, report });
+  btn.addEventListener('click', run);
+  const text = `חדשות: ${plan.add.length} · קיימות: ${plan.already}`;
+  const group = `pot-${pot.id}`;
+  report(!plan.add.length ? { state: 'none', type: pot.name, text, group }
+    : mismatch || isNew ? { state: 'check', type: pot.name, text: `${text} · ${isNew ? 'קופה חדשה' : 'סוג הקופה לא מתאים'}`, group }
+      : { state: 'ready', type: pot.name, text, run, group });
 
   return h('div', { class: 'card', style: { display: 'grid', gap: '12px', marginTop: '12px' } },
     h('div', { class: 'card-title' }, pot.name, chip(KIND_LABEL[pot.kind]), isNew ? chip('קופה חדשה', 'accent') : null),
@@ -86,8 +95,9 @@ function preview({ wb, parsed, pot, isNew, status }) {
     h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center' } }, btn));
 }
 
-async function commit({ wb, pot, isNew, plan, btn, status }) {
+async function commit({ wb, pot, isNew, plan, btn, status, report }) {
   btn.disabled = true;
+  report({ state: 'busy' });
   const prev = pot.deposits || [];
   const fields = { deposits: plan.merged, depositsFile: wb.name, depositsAt: todayIso() };
   let id = pot.id;
@@ -104,12 +114,15 @@ async function commit({ wb, pot, isNew, plan, btn, status }) {
     }
     mount(status, note(`נשמרו ${plan.add.length} הפקדות ב"${pot.name}".${isNew ? ' עכשיו כדאי להזין את היתרה מהדוח בכרטיס הקופה.' : ''}`,
       { kind: 'good', action: h('a', { class: 'btn sm', href: `${hrefOf('save', 'funds')}/${encodeURIComponent(id)}` }, 'לכרטיס הקופה') }));
+    report({ state: 'done', text: `נשמרו ${plan.add.length} הפקדות` });
     if (!isNew) toast(`נשמרו ${plan.add.length} הפקדות`, { onUndo: async () => {
       await store.patch('pots', id, { deposits: prev });
       toast('הקליטה בוטלה — ההפקדות חזרו למצב הקודם.');
+      report({ state: 'bad', text: 'הקליטה בוטלה', undone: true });
     } });
   } catch (e) {
     btn.disabled = false;
+    report({ state: 'bad', text: 'השמירה נכשלה. אפשר לאשר שוב מהפירוט.' });
     toast(`השמירה נכשלה: ${e.message || e}. קליטה חוזרת של אותו קובץ בטוחה — שורות קיימות מדולגות.`, { ms: 15000 });
   }
 }

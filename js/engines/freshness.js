@@ -1,0 +1,54 @@
+/* ================================================================
+   FRESHNESS — עד מתי כל מקור מעודכן. טהור, נבדק ב-node.
+   משותף למסך הקליטה ולבית, כדי ששניהם יגידו אותו דבר.
+
+   עד מתי = המאוחר מבין התנועה האחרונה לסוף התקופה של הקובץ שנקלט:
+   קובץ בלי תנועות בשבוע האחרון עדיין מכסה אותו.
+   "כדאי לעדכן": תיק ועו"ש אחרי 35 יום, קופה אחרי 60, אשראי כשחסר חיוב
+   שכבר ירד, ומחירים אחרי 5 ימים (סוף שבוע וחג).
+   ================================================================ */
+const DAY = 86400000;
+export const LIMIT = { broker: 35, bank: 35, pot: 60, prices: 5 };
+/* החיוב יורד ב-10 בחודש, והפירוט זמין כמה ימים אחריו. */
+const BILL_READY = 15;
+
+const later = (a, b) => ((b || '') > (a || '') ? b : a || '');
+const live = list => (list || []).filter(x => !x.voided);
+const daysOld = (iso, today) => (iso ? Math.max(0, Math.round((Date.parse(today) - Date.parse(iso)) / DAY)) : null);
+
+export function ageText(days) {
+  if (days === null || days === undefined) return '';
+  if (days === 0) return 'היום';
+  if (days === 1) return 'אתמול';
+  if (days < 14) return `לפני ${days} ימים`;
+  if (days < 100) return `לפני ${Math.round(days / 7)} שבועות`;
+  return `לפני ${Math.round(days / 30.4)} חודשים`;
+}
+
+export function freshness({ transactions = [], imports = [], expenses = [], bank = [], pots = [], latest = null, today }) {
+  const ok = live(imports).filter(i => i.status === 'ok');
+  const out = [];
+  const push = (id, kind, label, until, extra = {}) => {
+    const age = daysOld(until, today);
+    out.push({ id, kind, label, until: until || null, age, stale: age === null || age > LIMIT[kind], ...extra });
+  };
+
+  const byPf = {};
+  live(transactions).forEach(t => { if (t.portfolio) byPf[t.portfolio] = later(byPf[t.portfolio], t.date); });
+  ok.filter(i => i.kind === 'ibi' && i.portfolio && i.range).forEach(i => { byPf[i.portfolio] = later(byPf[i.portfolio], i.range.to); });
+  Object.keys(byPf).sort().forEach(p => push(`pf-${p}`, 'broker', p, byPf[p]));
+
+  const month = live(expenses).reduce((m, e) => later(m, e.billingKey), '');
+  if (month) {
+    const [y, m] = today.split('-').map(Number), ready = Number(today.slice(8, 10)) >= BILL_READY;
+    const due = new Date(Date.UTC(y, m - 1 - (ready ? 0 : 1), 1)).toISOString().slice(0, 7);
+    out.push({ id: 'credit', kind: 'credit', label: 'כרטיסי אשראי', until: null, month, age: null, stale: month < due });
+  }
+
+  const bankTo = ok.filter(i => i.kind === 'bank' && i.range).reduce((d, i) => later(d, i.range.to), live(bank).reduce((d, b) => later(d, b.date), ''));
+  if (bankTo) push('bank', 'bank', 'עו"ש', bankTo > today ? today : bankTo);
+
+  live(pots).filter(p => p.kind === 'study' || p.kind === 'pension').forEach(p => push(`pot-${p.id}`, 'pot', p.name, p.asOf));
+  if (latest && latest.asOf) push('prices', 'prices', 'מחירים ושער הדולר', latest.asOf);
+  return out;
+}

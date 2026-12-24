@@ -15,6 +15,7 @@ import * as live from '../../core/live.js';
 import { SESSION_LABEL } from '../../engines/marketHours.js';
 import { usd, day } from '../../core/format.js';
 import { withoutPrice } from '../../engines/priceCoverage.js';
+import { hrefOf } from '../../core/routes.js';
 import { loadInvest } from '../invest/data.js';
 
 let unsub = null, inv = null;
@@ -33,7 +34,7 @@ export async function render(el) {
 }
 
 function head() {
-  return h('div', { class: 'world-head' }, h('h1', null, 'מקורות מחיר'), h('span', { class: 'question' }, 'מאיפה כל מחיר מגיע, ממתי, ואיך מחברים זמן אמת'));
+  return h('div', { class: 'world-head' }, h('h1', null, 'מקורות מחיר'), h('a', { class: 'btn sm', href: hrefOf('ingest', 'upload') }, 'חזרה לקליטה'));
 }
 
 const hhmm = ms => (ms ? new Date(ms).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—');
@@ -108,5 +109,5 @@ function draw(el, snap) {
     gap.sold.length ? note(`נמכרו, ואין להם מחיר: ${gap.sold.join(', ')}. חסרים רק בגרפים של העבר.`, { kind: 'info' }) : null,
   ];
 
-  mount(el, head(), ...missing, h('div', { class: 'grid cols-2' }, finnhub, sheet), list);
+  mount(el, head(), ...missing, h('div', { class: 'one one-prices' }, finnhub, sheet, list));
 }

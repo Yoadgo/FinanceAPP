@@ -27,6 +27,7 @@ import { docId } from '../../engines/hash.js';
 import * as store from '../../core/store.js';
 import { clearInvestCache } from '../invest/data.js';
 import { refreshHistory } from '../../core/market.js';
+import { hrefOf } from '../../core/routes.js';
 import { PRICES_URL } from '../../config.js';
 
 const S = { tx: null, fx: null, rules: null, txName: '', fxName: '', rulesName: '', existing: null };
@@ -42,7 +43,7 @@ export async function render(el, ctx) {
 }
 
 function head() {
-  return h('div', { class: 'world-head' }, h('h1', null, 'מיגרציה מהגיליון'), h('span', { class: 'question' }, 'שלב 2 · חד-פעמי · שום דבר לא נכתב לפני אישור'));
+  return h('div', { class: 'world-head' }, h('h1', null, 'העברה מהגיליון'), h('a', { class: 'btn sm', href: hrefOf('ingest', 'upload') }, 'חזרה לקליטה'));
 }
 
 function picker(id, label, hint, onText) {
