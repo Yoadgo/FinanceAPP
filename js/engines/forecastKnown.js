@@ -22,7 +22,7 @@ const num = v => Number(v) || 0;
 /* ── הלוואות ── החיסכון הממוצע נמדד על חודשי העבר, ובהם ההחזר כבר ירד רק
    בחלק מהחודשים (הלוואה מיוני, ממוצע של שנה), או לא ירד בכלל: החזר ישר
    מהחשבון הוא הון ולא הוצאה, ולכן "נשאר בחודש" לא סופר אותו.
-     inAvg = כמה מההחזר כבר בתוך הממוצע, לחודש.
+     inAvg = כמה מההחזר כבר בתוך הממוצע, לחודש: רק מה שחזר מהשכר (p.salary).
    בכל חודש עתידי התיקון הוא inAvg פחות מה שישולם באמת. כשההלוואה נגמרת
    נשאר inAvg, וזה מה שמתפנה. הלוואה בלי תנאים לא נכנסת: missing. */
 export function loansKnown(view, capMonths, start) {
@@ -32,7 +32,7 @@ export function loansKnown(view, capMonths, start) {
     if (l.status === 'needs') { if (l.balance === null || l.balance > 0.5) missing++; return; }
     const plan = l.rows.filter(r => r.src === 'plan' && r.date.slice(0, 7) > start);
     const inWindow = l.viaSalary ? l.pays.filter(p => capMonths.includes(p.date.slice(0, 7))) : [];
-    const inAvg = capMonths.length ? r2(sum(inWindow, p => p.amount) / capMonths.length) : 0;
+    const inAvg = capMonths.length ? r2(sum(inWindow, p => p.salary) / capMonths.length) : 0;
     if (!plan.length && !inAvg) return;
     const pays = {};
     plan.forEach(r => { const m = r.date.slice(0, 7); pays[m] = (pays[m] || 0) + r.pay; });

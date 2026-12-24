@@ -86,12 +86,12 @@ export function mortgagePlan(H, doc) {
   const pay = num(M.rate) > 0 ? annuity(amount, num(M.rate), years * 12) : amount / (years * 12);
   const open = H.loans.filter(l => l.status !== 'needs').map(l => {
     const plan = (l.rows || []).filter(r => r.src === 'plan'), before = plan.filter(r => r.date.slice(0, 7) <= month), after = plan.filter(r => r.date.slice(0, 7) > month);
-    return { id: l.id, loan: l, left: after.length ? r2(before.length ? before[before.length - 1].balance : l.balance) : 0, payment: after.length ? r2(after[0].pay - (after[0].extra || 0)) : 0, close: !!close[l.id] };
+    return { id: l.id, loan: l, left: after.length ? r2(before.length ? before[before.length - 1].balance : l.balance) : 0, payment: after.length ? r2(after[0].pay - (after[0].extra || 0)) : 0, interest: r2(sum(after, r => r.interest)), close: !!close[l.id] };
   }).filter(x => x.left > 0.5).sort((a, b) => b.payment / b.left - a.payment / a.left);
   const shut = open.filter(x => x.close), closing = r2(sum(shut, x => x.left)), kept = r2(sum(open.filter(x => !x.close), x => x.payment)), freed = r2(sum(shut, x => x.payment));
   const fromMortgage = Math.min(amount, st.left), later = H.stations.filter(s => s !== st && s.month && s.month > month);
   return { station: st, month, amount, rate: num(M.rate), years, rent: num(M.rent), pay: r2(pay), ltv: (amount / num(H.deal.price)) * 100,
-    open, closing, kept, freed, need: r2((pay + kept) / MAX_SHARE), needAlone: r2(pay / MAX_SHARE), fromMortgage,
+    open, closing, kept, freed, interestSaved: r2(sum(shut, x => x.interest)), need: r2((pay + kept) / MAX_SHARE), needAlone: r2(pay / MAX_SHARE), fromMortgage,
     own: r2(st.left - fromMortgage + closing + sum(later, s => s.left)) };
 }
 

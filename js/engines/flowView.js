@@ -19,6 +19,7 @@ const r2 = v => Math.round(v * 100) / 100;
 const add = (list, f) => r2(list.reduce((a, x) => a + f(x), 0));
 /* קטגוריות הכנסה שלא חוזרות. השמות כמו ב-BANK_KINDS (pendingView.js), בדיקה. */
 export const ONCE_IN = ['מתנות', 'החזר מביטוח'];
+const SALARY = 'משכורת';
 const sig = d => String(d || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
 export const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
 
@@ -33,10 +34,11 @@ export function monthFlow({ month, bank, rows, oneOff = null, goal = 0 }) {
     ...mine.filter(r => r.effBucket === BUCKET.consume).map(r => ({ row: r, v: r2(-r.amount), credit: false, special: marked(r.id) })),
     ...rows.filter(r => r.billing === month && creditBucket(r.cat) === BUCKET.consume).map(r => ({ row: r, v: net(r), credit: true, special: isSpecial(r) })),
   ];
+  const salary = add(income.filter(x => x.row.category === SALARY), x => x.v);
   const S = monthSavings({ month, bank, credit: rows.map(r => ({ billingKey: r.billing, charge: net(r), category: r.cat })), goal, creditBucket });
   const inSum = add(income, x => x.v), specialIn = add(income.filter(x => ONCE_IN.includes(x.row.category)), x => x.v), special = add(spend.filter(x => x.special), x => x.v), running = add(spend.filter(x => !x.special), x => x.v);
   return {
-    month, income: inSum, specialIn, running, special, left: r2(inSum - running - special), leftRunning: r2(inSum - specialIn - running),
+    month, income: inSum, specialIn, salary, running, special, left: r2(inSum - running - special), leftRunning: r2(inSum - specialIn - running),
     incomeRows: income, runningRows: spend.filter(x => !x.special), specialRows: spend.filter(x => x.special),
     movedRows: mine.filter(r => r.effBucket === BUCKET.transfer || r.effBucket === BUCKET.capital),
     openRows: mine.filter(r => !r.effBucket),
@@ -104,13 +106,13 @@ export function averages(flows, partial = null) {
   const full = flows.filter(f => !partial || f.month !== partial.month), n = full.length;
   if (!n) return null;
   const avg = k => r2(full.reduce((a, f) => a + (f[k] || 0), 0) / n), income = avg('income'), specialIn = avg('specialIn');
-  return { n, from: full[0].month, to: full[n - 1].month, left: avg('left'), leftRunning: avg('leftRunning'), income, specialIn, steady: r2(income - specialIn), running: avg('running'), special: avg('special') };
+  return { n, from: full[0].month, to: full[n - 1].month, left: avg('left'), leftRunning: avg('leftRunning'), income, specialIn, salary: avg('salary'), steady: r2(income - specialIn), running: avg('running'), special: avg('special') };
 }
 
 /* מאיפה נכנס הכסף: משכורת לפי המעסיק (התיאור בבנק), השאר לפי קטגוריה. */
 export function incomeSources(flows, max = 6) {
   return typeTable(flows, f => f.incomeRows, max, 'מקורות', row => {
-    const salary = row.category === 'משכורת', key = salary ? sig(row.desc) : row.category || 'אחר';
+    const salary = row.category === SALARY, key = salary ? sig(row.desc) : row.category || 'אחר';
     return { key, label: salary ? `משכורת, ${String(row.desc).replace(/\s*\d{3,}\s*$/, '').trim()}` : key };
   });
 }

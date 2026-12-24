@@ -96,7 +96,7 @@ function strip({ V: v, P, R, D }) {
         parts: [...v.stations, ...v.costs].flatMap(x => x.pays.map(p => ({ label: x.label, src: `${p.date ? day(p.date) : ''}${p.manual ? ', נרשם ביד' : ''}`, valueText: ils0(p.amount) }))), partsSum: v.paid.total } }),
     kpi({ label: ['מזה הכסף שלנו ', explain('הכסף שלנו', 'מה ששולם על הדירה, פחות מה שעוד חייבים בהלוואות. גדל בכל חודש, כשהקרן של ההלוואות יורדת.')], value: ils0(v.paid.own), size: 'sm', ctx: v.principalNow ? ['השאר הלוואות. גדל בכ-', num(ils0(v.principalNow)), ' בחודש'] : 'השאר הלוואות' }),
     kpi({ label: 'התשלום הבא לקבלן', value: n ? ils0(n.left) : '—', size: 'sm', ctx: n ? [n.label, n.month ? `, ${monthName(n.month)}${n.guess ? ' (הנחה)' : ''}` : ', עוד בלי תאריך'] : 'הכול שולם' }),
-    kpi({ label: 'נשאר נזיל אחרי המסירה', value: R && R.after[0] !== null ? h('span', { dir: 'rtl' }, range(R.after[0], R.after[2])) : '—', cls: R && R.after[1] < 0 ? 'down' : '', size: 'sm',
+    kpi({ label: ['נשאר נזיל אחרי המסירה ', explain('נשאר נזיל אחרי המסירה', 'הכסף הנזיל אחרי כל התשלומים, הסגירות והמשכנתה, אם ממשיכים לחסוך כמו היום.', 'ההערכה זהירה: התשואה היא אחרי אינפלציה, אבל התשלומים לקבלן, ההלוואות והמשכנתה נספרים בסכום המלא, בלי להפחית את האינפלציה. אם תהיה אינפלציה, הערך שלהם בשקלים של היום יהיה נמוך יותר. לא נכללים: מס על מכירת התיק ועמלת פירעון מוקדם.')], value: R && R.after[0] !== null ? h('span', { dir: 'rtl' }, range(R.after[0], R.after[2])) : '—', cls: R && R.after[1] < 0 ? 'down' : '', size: 'sm',
       ctx: wait || (R ? [`${monthName(v.delivery)}, בתשואה של ${V.INTO.invest.returns[0]}% עד ${V.INTO.invest.returns[2]}%`] : 'יופיע כשיהיו תאריך היתר ומשכנתה') }));
 }
 
@@ -153,17 +153,17 @@ function fundingPanel({ V: v }) {
 }
 
 /* ── (3) עלויות נלוות ── */
-function costsPanel({ V: v, redraw }) {
+function costsPanel({ V: v, P, redraw }) {
   const tr = (cells, cls, on) => h('tr', { class: cls || null, onclick: on || null }, cells.map((c, i) => h('td', { class: i ? 'num' : null }, i && typeof c === 'string' ? num(c) : c)));
   const pick = c => () => { st.sel = c.id; redraw(); };
-  return panel('', ['עלויות נלוות ', explain('עלויות נלוות', 'מס, עורכי דין וליווי הם מחיר העסקה, לא חיסכון. גם הריבית על ההלוואות היא מחיר הדירה. היא לא נספרת בהוצאות החודש, כי ההחזר ירד מהמשכורת לפני שהגיעה לעו"ש.')], small('מחיר העסקה, לא חיסכון'),
+  return panel('', ['עלויות נלוות ', explain('עלויות נלוות', 'מס, עורכי דין וליווי הם מחיר העסקה, לא חיסכון. גם הריבית על ההלוואות היא מחיר הדירה. היא לא נספרת בהוצאות החודש, כי ההחזר ירד מהמשכורת לפני שהגיעה לעו"ש. הריבית שעוד צפויה לא כוללת את מה שנחסך בהלוואות שנסגרות עם המשכנתה.')], small('מחיר העסקה, לא חיסכון'),
     h('div', { class: 'panel-b flush' }, h('table', { class: 'dense hs-t' },
       h('thead', null, h('tr', null, h('th', null, 'סוג'), h('th', { class: 'num' }, 'תוכנית'), h('th', { class: 'num' }, 'בפועל'))),
       h('tbody', null,
         v.costs.map(c => tr([h('button', { type: 'button', class: 'hs-link', onclick: pick(c) }, c.label, c.status === 'part' ? h('small', { class: 'hs-warn' }, 'נשארו ', num(ils0(c.left))) : c.status === 'open' ? h('small', { class: 'muted' }, 'עוד לא שולם') : null), ils0(c.planned), ils0(c.final > 0 ? c.due : c.paid)])),
         tr(['סך הכול', ils0(v.planned), ils0(v.costs.reduce((a, c) => a + (c.final > 0 ? c.due : c.paid), 0))], 'total'),
         tr(['ריבית ההלוואות עד היום', '—', ils0(v.interest.paid)]),
-        tr(['ריבית שעוד צפויה', '—', ils0(v.interest.left)])))));
+        tr(['ריבית שעוד צפויה', '—', ils0(v.interest.left - (P ? P.interestSaved : 0))])))));
 }
 
 /* ── (4) מוכנים למשכנתה? ── */
@@ -180,7 +180,7 @@ function readyPanel({ V: v, P, R, O, D, save, doc }) {
         [P.closing ? ['כולל ', num(ils0(P.closing)), ' לסגירת הלוואות. '] : null, R ? [`בתשואה של ${r0}%. בלי תשואה בכלל: `, num(ils0(R.haveFlat))] : null]),
       check('אחוז מימון', [num(pc(P.ltv)), ', מותר עד ', num(`${H.MAX_LTV * 100}%`)], P.ltv <= H.MAX_LTV * 100, P.ltv, H.MAX_LTV * 100, 100, ['משכנתה של ', num(ils0(P.amount)), `, ל-${P.years} שנים`]),
       check('הכנסה נדרשת בחודש', num(ils0(P.need)), O.income === null ? null : O.income >= P.need, O.income || 0, P.need, Math.max(O.income || 0, P.need) * 1.3,
-        [O.income === null ? 'ההכנסה תופיע אחרי קליטת העו"ש. ' : [`ממוצע ${O.cap.n} חודשים, לפני ההחזרים${O.cap.specialIn ? ' ובלי מתנות והחזרי ביטוח' : ''}: `, num(ils0(O.income)), '. '], 'משכנתה ', num(ils0(P.pay)), P.kept ? [' והלוואות ', num(ils0(P.kept))] : null, ', עד ', num(`${H.MAX_SHARE * 100}%`), ' מההכנסה'])));
+        [O.income === null ? 'ההכנסה תופיע אחרי קליטת העו"ש. ' : [`ממוצע ${O.cap.n} חודשים, לפני ההחזרים${O.cap.specialIn ? ' ובלי מתנות והחזרי ביטוח' : ''}: `, num(ils0(O.income)), O.salary < O.income - 1 ? [', מזה משכורות ', num(ils0(O.salary), O.salary < P.need && O.income >= P.need ? 'down' : '')] : null, '. '], 'משכנתה ', num(ils0(P.pay)), P.kept ? [' והלוואות ', num(ils0(P.kept))] : null, ', עד ', num(`${H.MAX_SHARE * 100}%`), ' מההכנסה'])));
 }
 
 /* ── (5) הלוואות לסגירה ── */
