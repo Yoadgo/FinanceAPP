@@ -18,10 +18,23 @@
              המס האמיתי מחושב בשקלים וכולל את שינוי השער — לכן "הערכה".
    ================================================================ */
 import { PortfolioEngine } from './fifo.js';
+import { splitEvents } from './splits.js';
 
 export const TAX_RATE = 0.25;
 const num = v => parseFloat(String(v ?? '').replace(/[^\d.-]/g, '')) || 0;
 const symOf = r => String(r.Symbol || '').trim().toUpperCase();
+
+/* פרוסות ה-FIFO של נייר, הכול במחירים של היום. המנוע מתאים לפיצול רק את מה
+   שהיה מוחזק ביום הפיצול; פרוסה שנמכרה לפניו נשארת במחיר דאז, וההיסטוריה
+   כבר מותאמת. (24.12.2026: TSLA מ-2022 צוירה ב-$764 מול גרף של $255.) */
+export function adjustedSlices(symbol, rows) {
+  const mine = rows.filter(r => symOf(r) === symbol), events = splitEvents(mine)[symbol] || [];
+  return PortfolioEngine.computeLotSlices(mine).map(s => {
+    if (s.open) return s;
+    const sold = String(s.sellDate).slice(0, 10), k = events.reduce((x, e) => (e.date > sold ? x * e.ratio : x), 1);
+    return k === 1 ? s : { ...s, qty: s.qty * k, buyPrice: s.buyPrice / k, sellPrice: s.sellPrice / k };
+  });
+}
 
 /* rows — שורות מנוע מסווגות (כל התיקים). price — מחיר עכשיו (או null).
    creditsUsd — { portfolio: זיכוי מס פתוח בדולרים } (אופציונלי). */
@@ -40,7 +53,7 @@ export function stockSummary(symbol, rows, { price = null, creditsUsd = {} } = {
   const soldQty = closed.reduce((s, t) => s + t.qty, 0);
   const avgHoldDays = soldQty ? closed.reduce((s, t) => s + t.holdDays * t.qty, 0) / soldQty : null;
 
-  const slices = PortfolioEngine.computeLotSlices(mine);
+  const slices = adjustedSlices(symbol, mine);
   const boughtQty = slices.reduce((s, x) => s + x.qty, 0);
   const avgBuy = boughtQty ? slices.reduce((s, x) => s + x.qty * x.buyPrice, 0) / boughtQty : null;
   const closedSl = slices.filter(x => !x.open);
@@ -93,29 +106,6 @@ export function stockSummary(symbol, rows, { price = null, creditsUsd = {} } = {
   };
 }
 
-/* נקודות לגרף: כל עסקה (מאוחדת לפי יום וכיוון), במחיר מותאם פיצול כדי
-   שתשב על הקו. */
-export function tradeMarkers(symbol, rows) {
-  const slices = PortfolioEngine.computeLotSlices(rows.filter(r => symOf(r) === symbol));
-  const by = {};
-  const add = (date, side, qty, px) => {
-    const k = `${date}|${side}`;
-    const g = (by[k] = by[k] || { date, side, qty: 0, value: 0 });
-    g.qty += qty; g.value += qty * px;
-  };
-  /* קניות: כל פרוסה פעם אחת לפי תאריך הקנייה (פרוסה פתוחה + סגורות מאותה קנייה = אותה קנייה) */
-  const seenBuy = new Map();
-  slices.forEach(s => {
-    const k = `${s.buyDate}|${s.buyPrice}|${s.portfolio}`;
-    seenBuy.set(k, (seenBuy.get(k) || { date: String(s.buyDate).slice(0, 10), px: s.buyPrice, qty: 0 }));
-    seenBuy.get(k).qty += s.qty;
-    if (!s.open) add(String(s.sellDate).slice(0, 10), 'sell', s.qty, s.sellPrice);
-  });
-  seenBuy.forEach(b => add(b.date, 'buy', b.qty, b.px));
-  return Object.values(by).map(g => ({ date: g.date, side: g.side, qty: g.qty, price: g.value / g.qty }))
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.side === 'buy' ? -1 : 1));
-}
-
 /* ההיסטוריה של הנייר לפי שנה: מה מומש, כמה עמלות, ומה נשאר. הסכום על
    כל השנים = realized ו-commissions של stockSummary (בדיקה). */
 export function stockYears(symbol, rows) {
@@ -124,16 +114,4 @@ export function stockYears(symbol, rows) {
   PortfolioEngine.computeClosedTrades(mine).forEach(t => { const y = get(t.sellDate); y.realized += t.pnl; y.sales++; });
   mine.filter(r => r.category === 'STOCKS').forEach(r => { get(r.Date).commissions += Math.abs(num(r.Commission)) + Math.abs(num(r.Fees)); });
   return Object.values(Y).map(y => ({ ...y, net: y.realized - y.commissions })).sort((a, b) => b.year.localeCompare(a.year));
-}
-
-/* נקודה אחת לחודש ולכיוון, ביום הפעולה האחרון שלו ובמחיר הממוצע. בלי זה
-   עשרות סימנים מסתירים זה את זה. size: 1 = הפעולה הגדולה ביותר. */
-export function monthDots(markers) {
-  const M = {};
-  markers.forEach(m => {
-    const k = `${m.date.slice(0, 7)}|${m.side}`, g = (M[k] = M[k] || { date: m.date, side: m.side, qty: 0, value: 0 });
-    g.qty += m.qty; g.value += m.qty * m.price; if (m.date > g.date) g.date = m.date;
-  });
-  const list = Object.values(M), max = Math.max(0, ...list.map(g => g.qty));
-  return list.map(g => ({ date: g.date, side: g.side, qty: g.qty, price: g.value / g.qty, size: Math.sqrt(g.qty / max) })).sort((a, b) => a.date.localeCompare(b.date) || (a.side === 'buy' ? -1 : 1));
 }

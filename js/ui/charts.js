@@ -136,50 +136,6 @@ export async function pnlChart(el, { pnl, hwm, dd, markers = [], overlays = [], 
   return chart;
 }
 
-/* גרף נייר: קו סגירות + נקודות קנייה (ירוק) ומכירה (אדום) + קו מקווקו של העלות הממוצעת של מה שעדיין מוחזק.
-   closes: [{ date, close }] · markers: [{ date, side, qty, price, size }]
-   נקודה בתאריך שאין לו סגירה (סוף שבוע, חור) נצמדת לסגירה הקודמת. */
-/* overlays: [{ color, data: [{ time, value }] }] — קווי השוואה. כשיש כאלה
-   המסך שולח את הכול באחוזים מתחילת הטווח (גם closes ו-avgCost) ו-format של אחוז. */
-export async function tradeChart(el, { closes, markers = [], avgCost = null, height = 300, overlays = [], format = null, onHover = null }) {
-  const L = await loadCharts();
-  if (height) el.style.height = `${height}px`;
-  const grid = token('--grid'), muted = token('--muted'), fg = token('--fg-2');
-  const fmt = format || (v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-  const chart = L.createChart(el, {
-    autoSize: true,
-    layout: { background: { type: 'solid', color: 'transparent' }, textColor: muted, fontFamily: token('--mono') || 'monospace', fontSize: 11 },
-    grid: { vertLines: { color: grid }, horzLines: { color: grid } },
-    rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.1, bottom: 0.08 } },
-    timeScale: { borderColor: grid, timeVisible: false, rightOffset: 4 },
-    crosshair: { mode: 0, vertLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') }, horzLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') } },
-    localization: { priceFormatter: fmt, locale: 'he-IL' },
-    handleScale: { axisPressedMouseMove: false },
-  });
-  const line = token('--s-1') || '#2563eb';
-  const ser = chart.addSeries(L.AreaSeries, { lineColor: line, topColor: hexA(line, 0.16), bottomColor: hexA(line, 0), lineWidth: 2, priceLineVisible: false, lastValueVisible: true, priceFormat: { type: 'custom', formatter: fmt } });
-  const data = closes.map(c => ({ time: c.date, value: c.close }));
-  ser.setData(data);
-  const times = data.map(d => d.time);
-  const snap = date => { let t = null; for (const x of times) { if (x <= date) t = x; else break; } return t || times[0]; };
-  const up = token('--up'), down = token('--down');
-  /* נקודות (monthDots): במחיר הביצוע, גודל לפי הכמות. באחוזים אין מחיר ביצוע על הציר, והנקודה יושבת על הקו. */
-  if (markers.length && L.createSeriesMarkers) {
-    L.createSeriesMarkers(ser, markers.map(m => ({
-      time: snap(m.date), color: m.side === 'buy' ? up : down, shape: 'circle', size: 0.5 + 1.5 * (m.size ?? 0.3),
-      ...(format ? { position: 'inBar' } : { position: 'atPriceMiddle', price: m.price }),
-    })).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0)));
-  }
-  if (onHover) chart.subscribeCrosshairMove(e => { const v = e.time && e.seriesData.get(ser); onHover(v ? { time: String(e.time), value: v.value } : null); });
-  if (avgCost !== null && (format ? isFinite(avgCost) : avgCost > 0)) ser.createPriceLine({ price: avgCost, color: fg, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'עלות' });
-  overlays.forEach(o => {
-    const c = o.color.startsWith('--') ? token(o.color) : o.color;
-    chart.addSeries(L.LineSeries, { color: c, lineWidth: 2, priceLineVisible: false, lastValueVisible: true, priceFormat: { type: 'custom', formatter: fmt } }).setData(o.data);
-  });
-  chart.timeScale().fitContent();
-  return chart;
-}
-
 /* גרף עמודות לרווח לפי תקופה: ירוק מעל 0, אדום מתחת.
    bars: [{ time: 'YYYY-MM-DD', value }] */
 export async function barChart(el, { bars, format = v => v.toFixed(0), height = 260 }) {
