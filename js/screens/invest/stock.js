@@ -14,7 +14,7 @@ import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, chip, note } from '../../ui/components.js';
 import { explain } from '../../ui/explain.js';
 import { itemBars, s } from '../../ui/svg.js';
-import { stockChart, valueChart } from '../../ui/stockChart.js';
+import { stockChart, gainChart } from '../../ui/stockChart.js';
 import { comparePicker } from '../../ui/comparePicker.js';
 import { usd as money, pct, qty as fq, day, todayIso, dirClass } from '../../core/format.js';
 import { hrefOf, stockHref } from '../../core/routes.js';
@@ -94,7 +94,7 @@ function draw(el, ctx, data) {
   mount(el, header(X, go), strip(X),
     h('div', { class: 'one one-stock' },
       h('div', { class: 'st-main' }, chartPanel(X), sidePanel(X)),
-      h('div', { class: 'st-bot' }, view === 'trades' ? [rangesPanel(X), afterPanel(X)] : [C.lots.length > 1 && C.price ? lotsPanel(X) : rangesPanel(X), valuePanel(X)], thesisPanel(X))));
+      h('div', { class: 'st-bot' }, view === 'trades' ? [rangesPanel(X), afterPanel(X)] : [C.lots.length > 1 && C.price ? lotsPanel(X) : rangesPanel(X), gainPanel(X)], thesisPanel(X))));
 }
 
 /* ── הכותרת: מי הנייר, איזו תצוגה, ומעבר לנייר אחר ── */
@@ -279,8 +279,8 @@ function lotsPanel({ lots }) {
       body: (l, cx, w, y) => s('rect', { x: cx - w / 2, y: Math.min(y(0), y(l.v)), width: w, height: Math.max(2, Math.abs(y(l.v) - y(0))), rx: 2, fill: `var(--${l.v > 0 ? 'up' : 'down'})` }) }));
 }
 
-function valuePanel({ bars, trades, held }) {
+function gainPanel({ bars, trades, held }) {
   const from = trades.length ? trades[0].start : '9999', B = bars ? bars.filter(b => b.date >= from && (held || b.date <= trades[trades.length - 1].end)) : [];
-  const key = h('span', { class: 'st-key' }, h('i', { class: 'sc-line', style: { borderColor: 'var(--s-1)' } }), 'שווי', h('i', { class: 'sc-line dash', style: { borderColor: 'var(--fg)' } }), 'שילמתי');
-  return small('השווי מול הכסף ששילמתי', ['הקו הכחול: כמה היו שוות המניות שהחזקתי בכל יום. הקו המקווקו: כמה שילמתי עליהן.', 'כשהכחול מעל המקווקו, מה שהחזקתי היה ברווח. שני הקווים יורדים כשמוכרים.'], key, B.length > 1 ? valueChart({ bars: B, label: 'השווי מול הכסף ששולם לאורך הזמן' }) : h('p', { class: 'muted' }, 'אין מספיק מחירים לגרף.'));
+  return small('הרווח על מה שהחזקתי, באחוזים', ['בכל יום: בכמה אחוזים המחיר היה מעל או מתחת לעלות הממוצעת של המניות שהחזקתי באותו יום. ירוק = ברווח, אדום = בהפסד.', 'מכירה לא מפילה את הקו, כי היא לא משנה את הרווח על מה שנשאר. קנייה כן מזיזה אותו, כי העלות הממוצעת משתנה. לפני עמלות, ובלי הרווח ממכירות שכבר עשיתי.', 'ימים שבהם לא החזקתי כלום ריקים.'], held ? 'הנקודה האחרונה = היום' : null,
+    B.length > 1 ? gainChart({ bars: B, label: 'הרווח באחוזים על מה שהוחזק לאורך הזמן' }) : h('p', { class: 'muted' }, 'אין מספיק מחירים לגרף.'));
 }

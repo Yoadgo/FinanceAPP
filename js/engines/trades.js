@@ -132,7 +132,8 @@ export function movingAverage(closes, n) {
 }
 
 /* שורה לכל יום מסחר לגרף: מחיר, ממוצעים, ומה הוחזק באותו יום. לפני
-   הקנייה הראשונה הרווח הוא 0. */
+   הקנייה הראשונה הרווח הוא 0. gain = המחיר מול העלות הממוצעת של מה
+   שהוחזק באותו יום; מכירה לא מזיזה אותו, ויום בלי אחזקה הוא null. */
 export function stockBars(closes, days) {
   const px = new Map((closes || []).map(c => [c.date, c.close])), by = new Map((days || []).map(d => [d.date, d]));
   if (days && days.length) { const l = days[days.length - 1]; px.set(l.date, l.px); }
@@ -141,7 +142,7 @@ export function stockBars(closes, days) {
   let last = null;
   return all.map(c => {
     if (by.has(c.date)) last = by.get(c.date);
-    return { date: c.date, px: c.close, ma50: m50.get(c.date) ?? null, ma150: m150.get(c.date) ?? null, qty: last ? last.qty : 0, avg: last ? last.avg : null, cost: last ? last.cost : 0, cum: last ? last.cum : 0 };
+    return { date: c.date, px: c.close, ma50: m50.get(c.date) ?? null, ma150: m150.get(c.date) ?? null, qty: last ? last.qty : 0, avg: last ? last.avg : null, cost: last ? last.cost : 0, gain: last && last.avg ? c.close / last.avg - 1 : null, cum: last ? last.cum : 0 };
   });
 }
 
