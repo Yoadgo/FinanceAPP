@@ -61,16 +61,37 @@ export function averages(flows, partial = null) {
 
 /* מאיפה נכנס הכסף: משכורת לפי המעסיק (התיאור בבנק), השאר לפי קטגוריה. */
 export function incomeSources(flows, max = 6) {
-  const m = new Map();
-  flows.forEach((f, i) => f.incomeRows.forEach(({ row, v }) => {
+  return typeTable(flows, f => f.incomeRows, max, 'מקורות', row => {
     const salary = row.category === 'משכורת', key = salary ? sig(row.desc) : row.category || 'אחר';
-    if (!m.has(key)) m.set(key, { key, label: salary ? `משכורת, ${String(row.desc).replace(/\s*\d{3,}\s*$/, '').trim()}` : key, per: flows.map(() => 0) });
-    const g = m.get(key); g.per[i] = r2(g.per[i] + v);
+    return { key, label: salary ? `משכורת, ${String(row.desc).replace(/\s*\d{3,}\s*$/, '').trim()}` : key };
+  });
+}
+
+/* תנועות העו"ש לפי סוג וחודש. out = הוצאות ששולמו מהחשבון, moved = כסף
+   שזז בלי להיות הוצאה או הכנסה (הבית, חיסכון, תיק, הלוואות, העברות).
+   חיובי כרטיס לא כאן: הפירוט שלהם ב"על מה הוצאנו". כרטיס בלי פירוט הוא
+   הוצאה מרוכזת, ולכן כן נספר ב-out. */
+const plain = row => { const key = row.category || row.effBucket || 'אחר'; return { key, label: key }; };
+export const CARD_LUMP = 'כרטיס בלי פירוט';
+export function outTypes(flows, max = 9) {
+  return typeTable(flows, f => [...f.runningRows, ...f.specialRows].filter(x => !x.credit), max, 'סוגים', row => (row.rec ? { key: CARD_LUMP, label: CARD_LUMP } : plain(row)));
+}
+export function movedTypes(flows, max = 12) {
+  return typeTable(flows, f => f.movedRows.filter(r => !r.rec).map(row => ({ row, v: row.amount })), max, 'סוגים', plain);
+}
+
+/* שורה לסוג, עמודה לחודש, והתנועות עצמן ב-rows. הסכום הגדול קודם. */
+function typeTable(flows, pick, max, many, nameOf) {
+  const m = new Map();
+  flows.forEach((f, i) => pick(f).forEach(({ row, v }) => {
+    const { key, label } = nameOf(row);
+    if (!m.has(key)) m.set(key, { key, label, per: flows.map(() => 0), rows: [] });
+    const g = m.get(key); g.per[i] = r2(g.per[i] + v); g.rows.push(row);
   }));
-  const all = [...m.values()].map(g => ({ ...g, sum: add(g.per, v => v) })).sort((a, b) => b.sum - a.sum);
+  const all = [...m.values()].map(g => ({ ...g, sum: add(g.per, v => v) })).sort((a, b) => Math.abs(b.sum) - Math.abs(a.sum));
   if (all.length <= max) return all;
   const rest = all.slice(max - 1);
-  return [...all.slice(0, max - 1), { key: '__rest', label: `עוד ${rest.length} מקורות`, per: flows.map((_, i) => add(rest, g => g.per[i])), sum: add(rest, g => g.sum) }];
+  return [...all.slice(0, max - 1), { key: '__rest', label: `עוד ${rest.length} ${many}`, per: flows.map((_, i) => add(rest, g => g.per[i])), sum: add(rest, g => g.sum), rows: rest.flatMap(g => g.rows) }];
 }
 
 /* הוצאות של חודש לפי קבוצה: שורות האשראי מתכווצות לשורה אחת לקטגוריה. */

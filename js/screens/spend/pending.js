@@ -1,6 +1,7 @@
 /* ================================================================
    PENDING — "לסיווג" (24.12.2026). מקום אחד לכל מה שמחכה להחלטה:
-   עו"ש, אשראי, ומה שכלל סיווג לבד.
+   עו"ש, אשראי, ומה שכלל סיווג לבד (בעו"ש: לפי תיאור, כי אותו כלל
+   תופס גם מתנה, גם החזר וגם שכר). טופס העו"ש: bankTools.js.
 
    מימין הרשימה, לפי כסף. הצעה קיימת מאושרת בלחיצה, "לא זוכר" סוגר
    שורה בלי לנחש (נספרת בצריכה תחת "לא ידוע"). משמאל הפריט שנבחר:
@@ -20,7 +21,8 @@ import * as store from '../../core/store.js';
 import { docId } from '../../engines/hash.js';
 import { offsetUsed, net, ONEOFF, UNKNOWN } from '../../engines/spend.js';
 import * as V from '../../engines/pendingView.js';
-import { loadSpend, applyLocal, markOneOff, setOffset } from './data.js';
+import { loadSpend, applyLocal, markOneOff, bankNote } from './data.js';
+import { bankForm, saveBank } from './bankTools.js';
 import { head, catPicker, ensureCategory, dm, catColor } from './common.js';
 import { fixCell } from './rowTools.js';
 
@@ -47,8 +49,8 @@ export async function render(el, ctx) {
 function draw(el, data) {
   const old = el.querySelector('.pn-list'), top = old ? old.scrollTop : 0;
   const redraw = () => draw(el, data);
-  const bank = V.bankItems(data.bank, offsetUsed(data.expenses, data.offsets)), credit = V.creditItems(data.rows), auto = V.autoItems(data.rows);
-  const items = [...bank, ...credit, ...auto], H = V.headline(credit, bank, data.rows);
+  const used = offsetUsed(data.expenses, data.offsets), bank = V.bankItems(data.bank, used), bankAuto = V.bankAutoItems(data.bank, used), credit = V.creditItems(data.rows), auto = V.autoItems(data.rows);
+  const items = [...bank, ...bankAuto, ...credit, ...auto], H = V.headline(credit, bank, data.rows);
 
   /* הפריט שנבחר נסגר → הבא אחריו ברשימה */
   if (ui.sel && !items.some(x => x.key === ui.sel.key)) ui.sel = items.length && wide() ? { key: items[Math.min(ui.sel.i, items.length - 1)].key } : null;
@@ -74,7 +76,7 @@ function draw(el, data) {
       list.map(it => [itemRow(it, max, cur === it, data, pick, redraw), !wide() && cur === it ? detail : null]));
   };
   const list = h('div', { class: 'panel-b flush pn-list' },
-    part('עו"ש', bank, 'לא נספר עד שמסווגים'), part('אשראי', credit, 'נספר, בלי קטגוריה'), part('סווגו לבד בקליטה', auto, 'נספר, מחכה לאישור'));
+    part('עו"ש', bank, 'לא נספר עד שמסווגים'), part('עו"ש, סווג לבד לפי הבנק', bankAuto, 'נספר, אפשר לדייק'), part('אשראי', credit, 'נספר, בלי קטגוריה'), part('אשראי, סווג לבד בקליטה', auto, 'נספר, מחכה לאישור'));
   mount(el, head('לסיווג'), strip,
     h('div', { class: 'one one-pend' }, h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, 'מה מחכה'), h('span', { class: 'chart-note' }, 'הסכומים הגדולים קודם')), list), wide() ? detail : null), tagList(data.rows));
   list.scrollTop = top;
@@ -82,6 +84,12 @@ function draw(el, data) {
 
 /* ── שורה ברשימה ── */
 function itemRow(it, max, on, data, pick, redraw) {
+  const okBank = async e => {
+    e.currentTarget.disabled = true;
+    const s = it.start;
+    await saveBank({ data, rows: it.rows, fields: it.auto ? null : { bucket: s.kind.bucket, category: s.cat || s.kind.category, subcategory: '' }, label: it.label, redraw });
+    redraw();
+  };
   const act = async (e, opts) => { e.currentTarget.disabled = true; await approve({ data, ids: it.rows.map(r => r.id), sub: '', tag: '', rule: null, ...opts }); redraw(); };
   return h('div', { class: `pn-row${on ? ' on' : ''}` },
     h('button', { type: 'button', class: 'pn-main', 'aria-pressed': String(on), onclick: () => pick(it) },
@@ -92,7 +100,8 @@ function itemRow(it, max, on, data, pick, redraw) {
       it.kind === 'credit' && it.quick ? h('button', { type: 'button', class: 'btn sm primary', title: `לאשר: ${catName(it.sug)}`, onclick: e => act(e, { cat: it.sug.cat, sub: it.sug.sub, rule: it.pattern }) }, dot(it.sug.cat), catName(it.sug)) : null,
       it.kind === 'auto' ? h('button', { type: 'button', class: 'btn sm primary', onclick: e => act(e, { cat: it.sug.cat, sub: it.sug.sub }) }, 'אישור') : null,
       it.kind === 'credit' ? h('button', { type: 'button', class: 'btn sm', title: `נסגר כ"${UNKNOWN}" ונשאר בהוצאות`, onclick: e => act(e, { cat: UNKNOWN }) }, 'לא זוכר') : null,
-      it.kind === 'bank' ? h('button', { type: 'button', class: 'btn sm', onclick: () => pick(it) }, 'מה זה היה?') : null));
+      it.kind === 'bank' && it.quick ? h('button', { type: 'button', class: 'btn sm primary', title: `לאשר: ${it.label}`, onclick: okBank }, it.label) : null,
+      it.kind === 'bank' ? h('button', { type: 'button', class: 'btn sm', onclick: () => pick(it) }, it.quick ? 'לשנות' : 'מה זה היה?') : null));
 }
 const catName = s => `${s.cat}${s.sub ? ' · ' + s.sub : ''}`;
 const dot = c => h('i', { class: 'pn-dot', style: { background: catColor(c) } });
@@ -121,7 +130,7 @@ function detailPanel(it, data, redraw) {
 
   const line = r => (it.kind === 'bank' ? bankLine(r) : creditLine(r));
   const bankLine = r => h('label', { class: 'pn-line' }, box([r.id], `${r.desc} ${dm(r.date)}`), num(dm(r.date), 'muted'), h('span', { class: 'pn-cut', title: r.desc }, r.desc,
-    r.left !== r.amount ? h('small', null, ` נשאר מתוך ${ils0(r.amount)}, השאר קוזז`) : null), num(ils(r.left, { sign: true }), r.left > 0 ? 'up' : ''));
+    r.left !== r.amount ? h('small', null, ` נשאר מתוך ${ils0(r.amount)}, השאר קוזז`) : null, bankNote(data, r.id) ? h('small', null, ` ${bankNote(data, r.id)}`) : null), num(ils(r.left, { sign: true }), r.left > 0 ? 'up' : ''));
   const creditLine = r => {
     const fine = ui.fine.has(r.id);
     return h('div', { class: 'pn-lb' },
@@ -143,7 +152,12 @@ function detailPanel(it, data, redraw) {
   const hint = it.kind === 'bank' ? (it.n > 1 ? 'לסמן את התנועות ששייכות יחד. מה שלא מסומן נשאר.' : null)
     : !it.sure ? `"${it.name}" הוא כנראה שם של מקום ולא של עסק, ולכן שום דבר לא סומן.`
       : it.n > 1 ? 'אפשר להוריד סימון: רק המסומן יסווג, והשאר נשאר כאן.' : null;
-  if (it.kind === 'bank') bankFoot(foot, it, sel, data, redraw); else creditFoot(foot, it, sel, data, redraw);
+  if (it.kind === 'bank') {
+    const kept = ui.bankKind.get(it.key);
+    const form = bankForm({ picked: () => it.rows.filter(r => sel.has(r.id)), side: it.side, start: kept && !(it.start && it.start.kind === kept) ? { kind: kept } : it.start, data, redraw, onKind: k => ui.bankKind.set(it.key, k) });
+    foot.append(form.el);
+    foot.update = form.update;
+  } else creditFoot(foot, it, sel, data, redraw);
   const panel = h('section', { class: 'panel pn-detail' },
     h('div', { class: 'panel-h' }, h('h2', { class: 'pn-cut' }, it.name), h('span', { class: 'chart-note' }, `${plural(it.n, it.kind === 'bank' ? 'תנועה אחת' : 'שורה אחת', it.kind === 'bank' ? 'תנועות' : 'שורות')}, `, num(it.kind === 'bank' ? signed(it.total) : ils0(it.total)))),
     foot,
@@ -179,90 +193,6 @@ function creditFoot(foot, it, sel, data, redraw) {
     ruleCb.disabled = !whole;
   };
   foot.append(h('div', { class: 'pn-form' }, picker.el, tag, h('label', { title: 'נספר בצריכה כרגיל. קטגוריה לא חובה.' }, once, ' חד-פעמי'), memo, ruleBox || '', go));
-}
-
-/* עו"ש: מה זה היה, ואז פרט אחד לכל היותר */
-function bankFoot(foot, it, sel, data, redraw) {
-  const kinds = it.side === 'mixed' ? [...V.BANK_KINDS.in, ...V.BANK_KINDS.out] : V.BANK_KINDS[it.side];
-  const state = { kind: ui.bankKind.get(it.key) || null };
-  const extra = h('div', { class: 'pn-extra' }), chips = h('div', { class: 'pn-kinds', role: 'group', 'aria-label': 'מה זה היה' });
-  const go = h('button', { type: 'button', class: 'btn primary' });
-  let fields = () => null;                               // null = חסר פרט
-  const pickKind = k => { state.kind = k; ui.bankKind.set(it.key, k); show(); foot.update(); };
-  chips.append(...kinds.map(k => h('button', { type: 'button', class: 'btn sm', onclick: () => pickKind(k) }, k.label)));
-  const show = () => {
-    [...chips.children].forEach((b, i) => b.setAttribute('aria-pressed', String(kinds[i] === state.kind)));
-    const k = state.kind;
-    extra.replaceChildren();
-    if (!k) return;
-    if (k.offset) { refundBox(extra, it, sel, data, redraw); return; }
-    if (k.pick) {
-      const p = catPicker({ cats: data.cats });
-      extra.append(p.el);
-      fields = () => { const { cat, sub } = p.value(); return cat ? { category: cat, subcategory: sub } : null; };
-    } else {
-      const memo = h('input', { class: 'btn sm', placeholder: k.id === 'gift' ? 'ממי, למשל: ההורים' : 'פירוט, לא חובה', 'aria-label': 'פירוט' });
-      extra.append(memo);
-      fields = () => ({ category: k.category, subcategory: memo.value.trim() });
-    }
-    extra.append(go);
-  };
-  go.addEventListener('click', async () => {
-    const f = fields();
-    if (!f) { toast('צריך לבחור קטגוריה.'); return; }
-    ui.busy = true; foot.update();
-    await saveBank({ data, rows: it.rows.filter(r => sel.has(r.id)), fields: { ...f, bucket: state.kind.bucket }, label: state.kind.label, redraw });
-    ui.busy = false;
-    redraw();
-  });
-  foot.update = () => {
-    const picked = it.rows.filter(r => sel.has(r.id));
-    go.textContent = picked.length ? `אישור ${plural(picked.length, 'תנועה אחת', 'תנועות')}, ${signed(picked.reduce((a, r) => a + r.left, 0))}` : 'לא סומנו תנועות';
-    go.disabled = !picked.length || ui.busy;
-    if (state.kind && state.kind.offset) show();
-  };
-  show();
-  foot.append(chips, extra);
-}
-
-async function saveBank({ data, rows, fields, label, redraw, undoFirst = null }) {
-  const items = rows.map(r => ({ id: r.id, fields: { ...fields, status: 'ok' } }));
-  const before = rows.map(r => ({ id: r.id, fields: { bucket: r.bucket || '', category: r.category || '', subcategory: r.subcategory || '', status: r.status || 'pending' } }));
-  try {
-    if (fields.bucket === 'צריכה') await ensureCategory(data, fields.category, fields.subcategory);
-    await store.patchMany('bank', items);
-    applyLocal('bank', items);
-    toast(`${plural(rows.length, 'תנועה אחת', 'תנועות')}: ${label}`, { onUndo: async () => {
-      try { await store.patchMany('bank', before); applyLocal('bank', before); if (undoFirst) await undoFirst(); redraw(); } catch (e) { toast(`הביטול נכשל: ${e.message || e}`); }
-    } });
-    return true;
-  } catch (e) { toast(`השמירה נכשלה: ${e.message || e}`, { ms: 12000 }); return false; }
-}
-
-/* החזר: כסף שנכנס מול ההוצאה שהוא מחזיר. נשמר כמו "קזז" בשורת הוצאה
-   (settings/offsets). התנועה נסגרת כשכל הסכום שלה שויך. */
-function refundBox(extra, it, sel, data, redraw) {
-  const picked = it.rows.filter(r => sel.has(r.id));
-  if (picked.length !== 1) { extra.append(h('p', { class: 'small muted' }, 'קיזוז נעשה תנועה אחת בכל פעם. לסמן תנועה אחת.')); return; }
-  const b = picked[0], q = h('input', { class: 'btn sm', type: 'search', placeholder: 'חיפוש הוצאה לפי שם', 'aria-label': 'חיפוש הוצאה' }), out = h('div', { class: 'pn-targets' });
-  const link = async r => {
-    const amount = Math.round(Math.min(b.left, r.charge) * 100) / 100, rest = Math.round((b.left - amount) * 100) / 100;
-    try {
-      const prev = await setOffset(data, r.id, { amount, src: b.id, note: '' });
-      const undo = () => setOffset(data, r.id, prev);
-      if (rest > 0) toast(`${r.norm}: קוזזו ${ils(amount)}. נשארו ${ils(rest)} לשייך.`, { onUndo: async () => { try { await undo(); redraw(); } catch (e) { toast(`הביטול נכשל: ${e.message || e}`); } } });
-      else await saveBank({ data, rows: [b], fields: { bucket: 'העברה', category: 'כסף שחוזר אליי', subcategory: '' }, label: `קוזז מול ${r.norm}`, redraw, undoFirst: undo });
-    } catch (e) { toast(`השמירה נכשלה: ${e.message || e}`, { ms: 12000 }); }
-    redraw();
-  };
-  const list = () => {
-    const T = V.refundTargets(b, data.rows, { query: q.value });
-    out.replaceChildren(...(T.length ? T.map(r => h('div', { class: 'pn-line' }, num(dm(r.date), 'muted'), h('span', { class: 'pn-cut', title: r.merchant }, r.norm, r.cat ? h('small', null, ` ${r.cat}`) : null), num(ils(r.charge)),
-      h('button', { type: 'button', class: 'btn sm', onclick: e => { e.currentTarget.disabled = true; link(r); } }, 'קיזוז'))) : [h('p', { class: 'small muted' }, 'לא נמצאה הוצאה ב-120 הימים שלפני.')]));
-  };
-  q.addEventListener('input', list);
-  list();
-  extra.append(h('span', { class: 'small muted' }, 'על איזו הוצאה ההחזר?'), q, out);
 }
 
 /* ── הכתיבה: שורות → קטגוריה, ואופציונלית כלל לעתיד. עם ביטול. ── */
