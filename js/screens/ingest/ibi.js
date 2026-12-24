@@ -88,7 +88,7 @@ function reportPlan(plan, report, { run = null, confirmed = true } = {}) {
 }
 
 const total = d => (d.totalFx ? usd(d.totalFx, { digits: 2 }) : ils(d.amountIls ?? d.totalIls, { digits: 2 }));
-const rowCols = [
+export const rowCols = [
   { key: 'date', label: 'תאריך', render: d => num(day(d.date)) },
   { key: 'type', label: 'סוג' },
   { key: 'name', label: 'נייר' },
@@ -167,7 +167,7 @@ function card(plan, values, ctx, report = () => {}) {
 }
 
 /* פערים: במסד ולא בקובץ. ביטול בשתי לחיצות, שורה-שורה. */
-function gapsBlock(plan) {
+export function gapsBlock(plan, text = 'לא נמחק כלום אוטומטית. שורה שהיא כפילות מהגיליון הישן — לבטל. שורה אמיתית שחסרה בקובץ — להשאיר ולבדוק מול הברוקר.') {
   const voidBtn = d => {
     const b = h('button', { class: 'btn sm ghost' }, 'לבטל');
     let armed = false;
@@ -181,7 +181,7 @@ function gapsBlock(plan) {
   };
   return h('div', { style: { display: 'grid', gap: '8px' } },
     h('h3', null, `פערים: במסד אבל לא בקובץ של הברוקר (${plan.gaps.length})`),
-    h('p', { class: 'small muted' }, 'לא נמחק כלום אוטומטית. שורה שהיא כפילות מהגיליון הישן — לבטל. שורה אמיתית שחסרה בקובץ — להשאיר ולבדוק מול הברוקר.'),
+    h('p', { class: 'small muted' }, text),
     table({ columns: [...rowCols, { key: 'act', label: '', render: voidBtn }], rows: plan.gaps }));
 }
 

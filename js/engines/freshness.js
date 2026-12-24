@@ -35,7 +35,7 @@ export function freshness({ transactions = [], imports = [], expenses = [], bank
 
   const byPf = {};
   live(transactions).forEach(t => { if (t.portfolio) byPf[t.portfolio] = later(byPf[t.portfolio], t.date); });
-  ok.filter(i => i.kind === 'ibi' && i.portfolio && i.range).forEach(i => { byPf[i.portfolio] = later(byPf[i.portfolio], i.range.to); });
+  ok.filter(i => ['ibi', 'ibkr'].includes(i.kind) && i.portfolio && i.range).forEach(i => { byPf[i.portfolio] = later(byPf[i.portfolio], i.range.to); });
   Object.keys(byPf).sort().forEach(p => push(`pf-${p}`, 'broker', p, byPf[p]));
 
   const month = live(expenses).reduce((m, e) => later(m, e.billingKey), '');

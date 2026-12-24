@@ -25,6 +25,7 @@ import { loadInvest } from '../invest/data.js';
 import { loadImports, importDay, importKind, importPeriod, canUndo, undoButton, voidImport } from './log.js';
 import { hrefOf } from '../../core/routes.js';
 import { isIbiSheet } from '../../engines/ibiImport.js';
+import { isIbkrText } from '../../engines/ibkrImport.js';
 import { isHarelSheet } from '../../engines/harel.js';
 
 const RECENT = 5;
@@ -35,10 +36,10 @@ export async function render(el) {
   const entries = [];
   let work = Promise.resolve(), approving = false;
 
-  const input = h('input', { id: 'up-file', type: 'file', accept: '.xls,.xlsx', multiple: true });
+  const input = h('input', { id: 'up-file', type: 'file', accept: '.xls,.xlsx,.xml', multiple: true });
   const zone = h('label', { class: 'dropzone', for: 'up-file' },
     h('b', null, 'לגרור לכאן קבצים, גם כמה יחד, או ללחוץ לבחירה'),
-    h('span', { class: 'small muted' }, 'פירוט אשראי ועו"ש של הבינלאומי, תנועות מאיביאי, הפקדות מהראל. המערכת מזהה לבד. הקובץ נקרא בדפדפן בלבד.'),
+    h('span', { class: 'small muted' }, 'פירוט אשראי ועו"ש של הבינלאומי, תנועות מאיביאי, דוח Flex מ-IBKR, הפקדות מהראל. המערכת מזהה לבד. הקובץ נקרא בדפדפן בלבד.'),
     input);
   /* איפוס הבחירה: אותו קובץ פעמיים ברצף (קליטה חוזרת לבדיקה) עדיין מפעיל change. */
   const take = list => { const files = [...list]; input.value = ''; files.forEach(f => { work = work.then(() => addFile(f, files.length === 1)); }); };
@@ -87,6 +88,11 @@ export async function render(el) {
     const report = patch => set(e, patch);
     mount(e.slot, loading('card'));
     try {
+      /* דוח Flex של IBKR (XML) — זרימה נפרדת: נבדק מול היתרות שבדוח עצמו. */
+      if (e.wb.text !== undefined) {
+        if (!isIbkrText(e.wb.text)) throw new Error('קובץ XML שאינו דוח Flex של IBKR');
+        const { showIbkr } = await import('./ibkr.js'); await showIbkr(e.slot, e.wb, report, e.keep); return;
+      }
       /* ייצוא איביאי — זרימה נפרדת (בחירת תיק, השוואה לתנועות הקיימות). */
       const ibi = e.wb.sheets.find(sh => isIbiSheet(sh.values));
       if (ibi) { const { showIbi } = await import('./ibi.js'); await showIbi(e.slot, e.wb, ibi.values, report, e.keep); return; }

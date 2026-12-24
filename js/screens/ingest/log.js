@@ -18,8 +18,9 @@ const ts = r => (r.createdAt && r.createdAt.toMillis ? r.createdAt.toMillis() : 
 export const loadImports = async () => (await store.list('imports', { includeVoided: true })).sort((a, b) => ts(b) - ts(a));
 export const importDay = r => (r.createdAt && r.createdAt.toDate ? day(r.createdAt.toDate().toISOString()) : '—');
 /* שם התיק כולל לפעמים את שם הברוקר — לא כותבים אותו פעמיים. */
-export const ibiLabel = pf => (!pf ? 'איביאי' : /איביאי|אלטשולר/.test(pf) ? pf : `איביאי, ${pf}`);
-export const importKind = r => (r.kind === 'ibi' ? ibiLabel(r.portfolio) : { credit: 'אשראי', bank: 'עו"ש' }[r.kind] || r.kind);
+export const ibiLabel = pf => (!pf ? 'איביאי' : /איביאי|אלטשולר|IBKR/.test(pf) ? pf : `איביאי, ${pf}`);
+export const ibkrLabel = pf => (!pf ? 'IBKR' : /IBKR/i.test(pf) ? pf : `IBKR, ${pf}`);
+export const importKind = r => (r.kind === 'ibi' ? ibiLabel(r.portfolio) : r.kind === 'ibkr' ? ibkrLabel(r.portfolio) : { credit: 'אשראי', bank: 'עו"ש' }[r.kind] || r.kind);
 export const importPeriod = r => r.billingMonth || (r.range ? `${day(r.range.from)}–${day(r.range.to)}` : '');
 export const canUndo = r => !r.voided && r.status === 'ok';
 
@@ -68,7 +69,7 @@ export async function voidImport(importId) {
   const rec = await store.get('imports', importId);
   /* איביאי: הביטול מסמן רק את השורות החדשות. עדכוני אומדן מס בשורות
      קיימות נשארים — הם הערך הנכון מהברוקר, לא משהו שהקליטה המציאה. */
-  const coll = !rec ? 'expenses' : rec.kind === 'bank' ? 'bank' : rec.kind === 'ibi' ? 'transactions' : 'expenses';
+  const coll = !rec ? 'expenses' : rec.kind === 'bank' ? 'bank' : rec.kind === 'ibi' || rec.kind === 'ibkr' ? 'transactions' : 'expenses';
   const rows = await store.listWhere(coll, 'source.importId', '==', importId);
   const uid = session.user ? session.user.uid : null;
   const at = new Date().toISOString();
