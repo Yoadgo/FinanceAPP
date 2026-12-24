@@ -286,6 +286,7 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100
 .pb svg { display: block; max-width: none; }
 .pb .axis { position: absolute; left: 0; top: 0; }
 .pb text { font: 11px var(--sans); fill: var(--muted); font-variant-numeric: tabular-nums; }
+.pb text.val { font: 600 11.5px var(--mono); fill: var(--fg); }
 .pb .grid { stroke: var(--grid); }
 .pb .zero { stroke: var(--line-strong); }
 .pb .up { fill: var(--up); }
