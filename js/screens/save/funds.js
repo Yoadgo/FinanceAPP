@@ -1,81 +1,115 @@
 /* ================================================================
-   FUNDS — הקופות: פנסיה, קרן השתלמות, חיסכון לבית, חירום, וכל מה
-   שחוסך לאורך זמן. כל קופה היא "נקודת מצב" — יתרה + התאריך שלה — ועוד
-   הפקדה חודשית, דמי ניהול ותשואה צפויה לשלושה תרחישים.
+   FUNDS — הקופות, כל אחת לבד (יועד, 24.12.2026): קרן השתלמות היא כסף
+   נזיל, כמו ההון; פנסיה היא חיסכון עד הפרישה. אין סכום של שתיהן.
+   לכל קופה: שלושה מספרים, ממה צמחה השנה, וההפקדות לפי חודש משכורת.
+   המספרים: engines/fundsView.js. השאר (דמי ניהול, התאמה, עדכון מהדוח)
+   בכרטיס הקופה (fund.js).
 
-   הנתונים מוזנים ידנית (את הפנסיה אפשר להעתיק מאתר הראל). קליטה
-   אוטומטית של דוחות — מועמדת לשלב ה-AI.
+   הנתונים מוזנים ידנית מהדוח; ההפקדות מאקסל של הראל.
    שמירה: pots/{id}. מחיקה = voided (כמו בכל האפליקציה).
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
-import { emptyState, errorState, loading, table, chip, asOfLine } from '../../ui/components.js';
+import { emptyState, errorState, loading, chip, kpi } from '../../ui/components.js';
+import { stackBars } from '../../ui/stackBars.js';
 import { toast } from '../../ui/toast.js';
-import { ils, pct, day, todayIso, ageDays } from '../../core/format.js';
+import { ils, pct, day, todayIso } from '../../core/format.js';
 import { DEFAULT_RETURNS, KIND_LABEL } from '../../engines/forecast.js';
-import { effectiveMonthly, isLiquid } from '../../engines/harel.js';
+import { fundGroups, fundView } from '../../engines/fundsView.js';
 import * as store from '../../core/store.js';
 import { hrefOf } from '../../core/routes.js';
+
+const MONTHS = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
+const PART = { employer: ['המעסיק', 'var(--accent)'], me: ['אני', '#8fb2f7'] };
+const ils0 = n => ils(n, { digits: 0 });
+const ym = m => (m ? `${m.slice(5, 7)}/${m.slice(0, 4)}` : '—');
+const dot = c => h('i', { style: { background: c } });
 
 export async function render(el, ctx) {
   /* כרטיס קופה: #/save/funds/<id> */
   const id = decodeURIComponent(String(location.hash).split('/')[3] || '');
   if (id) { const { render: card } = await import('./fund.js'); return card(el, ctx, id); }
-  mount(el, head(), loading('table'));
+  mount(el, head(), loading('kpis'), loading('card'));
   let pots;
   try { pots = await store.list('pots'); } catch (e) { mount(el, head(), errorState({ error: e, onRetry: () => render(el, ctx) })); return; }
   draw(el, ctx, pots);
 }
 
 function head(tools) {
-  return h('div', { class: 'world-head' }, h('h1', null, 'קופות'), tools || h('span', { class: 'question' }, 'כמה יש בכל קופה, ממתי, וכמה נכנס כל חודש'));
+  return h('div', { class: 'world-head' }, h('h1', null, 'קופות'), tools || null);
 }
 
 function draw(el, ctx, pots) {
   const formBox = h('div');
-  const addBtn = h('button', { class: 'btn primary sm', type: 'button', onclick: () => mount(formBox, form(null, () => render(el, ctx))) }, '+ קופה');
-  const today = todayIso();
-  const total = pots.reduce((s, p) => s + (Number(p.balance) || 0), 0);
-  /* החלטה 2.10.2026: השתלמות נזילה = הון נזיל; פנסיה = שורה נפרדת "לא נזיל". */
-  const liquidSum = pots.filter(p => isLiquid(p, today)).reduce((s, p) => s + (Number(p.balance) || 0), 0);
-  const monthly = pots.reduce((s, p) => s + effectiveMonthly(p).value, 0);
-
+  const openForm = () => mount(formBox, form(null, () => render(el, ctx)));
+  const addBtn = cls => h('button', { class: `btn ${cls}`, type: 'button', onclick: openForm }, '+ קופה');
   if (!pots.length) {
-    mount(el, head(addBtn), formBox, emptyState({
+    mount(el, head(), formBox, emptyState({
       title: 'עוד אין קופות',
-      text: 'להוסיף כל קופה עם היתרה האחרונה והתאריך שלה, וההפקדה החודשית. פנסיה וקרן השתלמות — מהדוח או מאתר הראל. חיסכון לבית — היתרה בחשבון או בקופה.',
-      actions: [addBtn.cloneNode(true)],
+      text: 'להוסיף כל קופה עם היתרה האחרונה והתאריך שלה, וההפקדה החודשית. פנסיה וקרן השתלמות — מהדוח או מאתר הראל.',
+      actions: [addBtn('primary')],
     }));
-    el.querySelector('.state .btn').addEventListener('click', () => mount(formBox, form(null, () => render(el, ctx))));
     return;
   }
+  const today = todayIso(), G = fundGroups(pots, today);
+  const group = (title, note, list) => (list.length ? h('section', { class: 'fn-group' },
+    h('div', { class: 'fn-title' }, h('h2', null, title), h('span', null, note)),
+    list.map(p => fund(p, fundView(p, today)))) : null);
+  mount(el, head(addBtn('sm')), formBox,
+    group('כסף נזיל', 'חלק מההון, כמו תיק ההשקעות', G.liquid),
+    group('עוד לא נזיל', 'ייכנס להון במועד הנזילות', G.later),
+    group('חיסכון לפנסיה', 'נעול עד הפרישה, לא חלק מההון', G.pension));
+}
 
-  mount(el,
-    head(h('div', { style: { display: 'flex', gap: '8px' } }, h('a', { class: 'btn sm', href: hrefOf('save', 'forecast') }, 'לתחזית'), addBtn)),
-    h('div', { class: 'strip' },
-      h('div', { class: 'kpi' }, h('div', { class: 'label' }, 'נזיל'), h('div', { class: 'value' }, num(ils(liquidSum, { digits: 0 }))), h('div', { class: 'ctx' }, 'נכנס להון — אפשר למשוך')),
-      h('div', { class: 'kpi' }, h('div', { class: 'label' }, 'לא נזיל'), h('div', { class: 'value sm' }, num(ils(total - liquidSum, { digits: 0 }))), h('div', { class: 'ctx' }, 'פנסיה, וקופות לפני מועד הנזילות')),
-      h('div', { class: 'kpi' }, h('div', { class: 'label' }, 'הפקדה חודשית'), h('div', { class: 'value sm' }, num(ils(monthly, { digits: 0 })))),
-      h('div', { class: 'kpi' }, h('div', { class: 'label' }, 'קופות'), h('div', { class: 'value sm' }, num(String(pots.length))))),
-    formBox,
-    h('section', { class: 'panel' },
-      h('div', { class: 'panel-h' }, h('h2', null, 'הקופות'), h('span', { class: 'chart-note' }, 'לחיצה על שורה = כרטיס הקופה')),
-      h('div', { class: 'panel-b flush' }, table({
-        columns: [
-          { key: 'name', label: 'קופה', render: p => h('b', null, p.name) },
-          { key: 'kind', label: 'סוג', render: p => chip(KIND_LABEL[p.kind] || p.kind) },
-          { key: 'liq', label: 'נזיל', render: p => (isLiquid(p, today) ? chip('נזיל', 'up') : chip('לא נזיל')) },
-          { key: 'owner', label: 'בעלים', render: p => p.owner || '—' },
-          { key: 'balance', label: 'יתרה', num: true, render: p => num(ils(Number(p.balance), { digits: 0 })) },
-          { key: 'asOf', label: 'נכון ל-', render: p => { const a = ageDays(p.asOf); return h('span', { class: `num ${a > 120 ? '' : 'muted'}`, style: a > 120 ? { color: 'var(--attn)' } : null }, day(p.asOf) + (a > 120 ? ' · ישן' : '')); } },
-          { key: 'monthly', label: 'הפקדה', num: true, render: p => { const e = effectiveMonthly(p); return num(ils(e.value, { digits: 0 }), e.source === 'deposits' ? '' : 'muted'); } },
-          { key: 'fees', label: 'דמי ניהול', num: true, render: p => num(`${Number(p.feeBalancePct) || 0}% · ${Number(p.feeDepositPct) || 0}%`, 'muted') },
-          { key: 'ret', label: 'תשואה (ז/ב/א)', num: true, render: p => num((p.returns || DEFAULT_RETURNS[p.kind] || DEFAULT_RETURNS.other).join(' / ') + '%', 'muted') },
-          { key: 'target', label: 'יעד', num: true, render: p => num(p.target ? ils(Number(p.target), { digits: 0 }) : '—') },
-        ],
-        rows: pots,
-        onRow: p => { location.hash = `${hrefOf('save', 'funds')}/${encodeURIComponent(p.id)}`; },
-      }))),
-    h('p', { class: 'small muted' }, 'יתרה בת יותר מארבעה חודשים מסומנת בצהוב — הגיע זמן לעדכן מהדוח.'));
+/* ── קופה אחת ── */
+function fund(pot, V) {
+  const pension = pot.kind === 'pension';
+  const through = V.through ? ` עד סוף ${ym(V.through)}` : '';
+  const balance = kpi({ label: 'יתרה', value: ils0(V.balance), ctx: V.asOf ? [`נכון ל-${day(V.asOf)} `, V.stale ? chip('כדאי לעדכן', 'attn') : null] : 'בלי תאריך' });
+  const gains = kpi({ label: 'הרווח מתחילת השנה', value: V.gains === null ? '—' : ils(V.gains, { digits: 0, sign: true }), size: 'sm', cls: V.gains > 0 ? 'up' : V.gains < 0 ? 'down' : '',
+    ctx: V.ytdPct === null ? 'עוד לא הוזן דוח' : [num(pct(V.ytdPct, { digits: 2 })), through] });
+  const monthly = kpi({ label: 'נכנס כל חודש', value: ils0(V.monthly.value), size: 'sm', ctx: V.monthly.source === 'deposits' ? 'ממוצע 12 חודשים, כולל המעסיק' : 'הוזן ידנית' });
+  const later = !pension && pot.liquidFrom ? (pot.liquidFrom <= todayIso() ? `נזילה מ-${day(pot.liquidFrom)}` : `תהיה נזילה ב-${day(pot.liquidFrom)}`) : KIND_LABEL[pot.kind] || null;
+  return h('div', { class: 'fn-fund' },
+    h('div', { class: 'fn-head' }, h('h3', null, pot.name), later && !pot.name.includes(later) ? h('span', { class: 'small muted' }, later) : null,
+      h('a', { class: 'btn sm', href: `${hrefOf('save', 'funds')}/${encodeURIComponent(pot.id)}` }, 'לכרטיס הקופה ←')),
+    h('div', { class: 'strip lead' }, balance, gains, monthly),
+    pension && V.pension ? h('p', { class: 'fn-line' }, 'קצבה חודשית צפויה, לפי הראל: ', num(ils0(V.pension)), V.pensionNow ? [' · בלי הפקדות נוספות: ', num(ils0(V.pensionNow))] : null) : null,
+    h('div', { class: V.growth && V.months.length ? 'fn-two' : null }, growthPanel(V.growth), depositsPanel(V.months, pot.name)));
+}
+
+/* ── ממה צמחה השנה ── */
+function growthPanel(g) {
+  if (!g) return null;
+  const list = [['היה בתחילת השנה', g.start, 'var(--line-strong)'], ['הפקדות', g.deposits, 'var(--accent)'], ['רווחים', g.gains, 'var(--up)']].filter(x => x[1] > 0);
+  const max = Math.max(...list.map(x => x[1]));
+  const minus = [];
+  if (g.gains < 0) minus.push(['הפסדים', -g.gains]);
+  if (Math.abs(g.down) >= 1) minus.push([g.down > 0 ? 'דמי ניהול, ביטוח והפרשי עיגול' : 'הפרשי עיגול', g.down]);
+  return h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'ממה צמחה השנה')),
+    h('div', { class: 'panel-b' }, h('div', null,
+      list.map(([n, v, c]) => h('div', { class: 'fn-r' }, h('span', null, n), h('span', { class: 'fr-track', 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.max(1, (v / max) * 100)}%`, background: c } })), num(ils0(v)))),
+      minus.map(([n, v]) => h('div', { class: 'fn-r muted wide' }, h('span', null, n), num(ils(-v, { digits: 0 })))),
+      h('div', { class: 'fn-r wide total' }, h('span', null, 'היתרה בדוח'), num(ils0(g.end))))));
+}
+
+/* ── ההפקדות ── */
+function depositsPanel(months, name) {
+  if (!months.length) return null;
+  const order = ['employer', 'me'];
+  const items = months.map(m => {
+    const [y, mm] = m.month.split('-'), short = MONTHS[Number(mm) - 1];
+    return { ...m, key: m.month, label: mm === '01' ? `${short} ${y.slice(2)}` : short, name: `${short} ${y}` };
+  });
+  const read = h('div', { class: 'sb-read' });
+  const show = key => {
+    const it = items.find(x => x.key === key);
+    read.replaceChildren(...(it ? [h('b', null, it.name)] : []), ...order.map(k => h('span', null, dot(PART[k][1]), PART[k][0], it ? [' ', num(ils0(it.parts[k]))] : null)));
+  };
+  show(null);
+  return h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'הפקדות לפי חודש משכורת'), read),
+    h('div', { class: 'panel-b fr-months fn-dep' }, stackBars({ items, order, color: k => PART[k][1], format: v => Math.round(v).toLocaleString('en-US'), onPick: show, onHover: show, label: `הפקדות לפי חודש משכורת, ${name}` })));
 }
 
 export function form(pot, onSaved) {
