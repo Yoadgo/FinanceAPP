@@ -60,6 +60,9 @@ export const Classifier = (() => {
       TAX_ACCRUAL_REV:  'שחרור מס עתידי',   // משיכה/"מס עתידי" — מקזזת את הקודמת בדיוק
       TAX_RESET:        'איפוס מגן מס',     // משיכה/"איפוס מגן מס"
     },
+    TRANSFER: {
+      TRANSFER:         'העברה בין תיקים',   // shares moved between brokers — no cash, no P&L
+    },
     UNCLASSIFIED: {
       UNKNOWN: 'לא מסווג',
     },
@@ -105,6 +108,13 @@ export const Classifier = (() => {
     else if (type === 'הפחתת הון') {
       [category, subCategory] = (isStockTicker(symbol) && qty < 0 && price === 0 && num(row.TotalFX) === 0)
         ? ['CASH', 'SPLIT'] : ['UNCLASSIFIED', 'UNKNOWN'];
+    }
+
+    /* העברת ניירות (24.12.2026): shares that moved from another portfolio.
+       Written by the IBKR import. engines/transfers.js expands it into
+       TRANSFER_OUT / TRANSFER_IN rows before any engine runs. */
+    else if (type === 'העברת ניירות') {
+      [category, subCategory] = ['TRANSFER', 'TRANSFER'];
     }
 
     /* ---- CASH ---- */

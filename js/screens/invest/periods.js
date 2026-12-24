@@ -77,7 +77,7 @@ function compute(inv, market) {
   let points = [], error = null;
   try {
     const S = investSeries(rows, market.history, market.fx, BENCHMARK);
-    points = pnlDrawdown({ value: S.value, invested: S.invested, deposits: depositsUsd(rows, market.fx) });
+    points = pnlDrawdown({ value: S.value, invested: S.invested, deposits: depositsUsd(rows, market.fx, market.history) });
   } catch (e) { error = e; }
   return (cache = { key, D, points, error });
 }

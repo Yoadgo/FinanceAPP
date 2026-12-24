@@ -15,6 +15,7 @@
    מחושבים מהשורות אחרי התאמה לפיצולים (inv.rows).
    ================================================================ */
 import { PortfolioEngine } from './fifo.js';
+import { movedQty } from './transfers.js';
 
 const n = v => parseFloat(String(v ?? '').replace(/[^\d.-]/g, '')) || 0;
 const dayOf = r => String(r.Date).slice(0, 10);
@@ -28,7 +29,7 @@ const EPS = 1e-6;
    value = השינוי בכמות × מחיר העסקה האחרונה בטווח, בדולרים. */
 export function holdingChanges(rows, from = '0000', to = '9999') {
   const S = {};
-  const list = rows.filter(r => (isTrade(r) || r.subCategory === 'SPLIT') && isTicker(symOf(r)) && dayOf(r) <= to)
+  const list = rows.filter(r => (isTrade(r) || r.subCategory === 'SPLIT' || movedQty(r)) && isTicker(symOf(r)) && dayOf(r) <= to)
     .map((r, i) => ({ r, i })).sort((a, b) => dayOf(a.r).localeCompare(dayOf(b.r)) || a.i - b.i);
   list.forEach(({ r }) => {
     const s = symOf(r), o = (S[s] = S[s] || { price: 0, traded: false, books: {} });
@@ -39,6 +40,7 @@ export function holdingChanges(rows, from = '0000', to = '9999') {
       if (b.now > EPS && b.now + q > EPS) { const k = (b.now + q) / b.now; b.now *= k; b.before *= k; }
       return;
     }
+    if (movedQty(r)) { b.now += movedQty(r); if (inside) { o.traded = true; if (!o.price) o.price = r.MarketPrice || 0; } else b.before = b.now; return; }
     b.now += (r.subCategory === 'SELL_STOCK' ? -1 : 1) * Math.abs(q);
     if (inside) { o.traded = true; if (n(r.ExecutionRate)) o.price = Math.abs(n(r.ExecutionRate)); } else b.before = b.now;
   });
@@ -60,7 +62,7 @@ export function tradeGroups(raw, rows) {
   });
   const lots = {};
   PortfolioEngine.computeLotSlices(rows).forEach(s => {
-    const add = (date, side) => { const k = [String(date).slice(0, 10), s.portfolio, s.symbol, side].join('|'); (lots[k] = lots[k] || []).push(s); };
+    const add = (date, side) => { const k = [String(date).slice(0, 10), side === 'buy' ? s.origin || s.portfolio : s.portfolio, s.symbol, side].join('|'); (lots[k] = lots[k] || []).push(s); };
     add(s.buyDate, 'buy');
     if (!s.open) add(s.sellDate, 'sell');
   });
@@ -89,6 +91,7 @@ const KIND = {
   CASH_DIVIDEND: ['div', 'דיבידנד'], DIVIDEND_TAX: ['div', 'מס על דיבידנד'],
   TAX_PROVISION: ['tax', 'זיכוי מס (מגן מס)'], TAX_PAYMENT: ['tax', 'מס לשלם'],
   TAX_ACCRUAL: ['internal', 'מס עתידי, רישום'], TAX_ACCRUAL_REV: ['internal', 'מס עתידי, ביטול רישום'], TAX_RESET: ['internal', 'איפוס מגן מס'],
+  TRANSFER: ['trades', 'העברה בין תיקים'],
   SPLIT: ['trades', 'פיצול או איחוד מניות'], BONUS: ['trades', 'מניות הטבה'],
 };
 const TAX_IN_QTY = { TAX_PROVISION: 1, TAX_PAYMENT: -1, TAX_ACCRUAL: -1, TAX_ACCRUAL_REV: 1, TAX_RESET: -1 };
@@ -105,7 +108,7 @@ export function otherEntries(raw) {
     if (amount === null && TAX_IN_QTY[sub]) amount = TAX_IN_QTY[sub] * Math.abs(q);
     /* המרה: הברוקר רושם את השער באגורות (337.63). השער האמיתי = שקלים ÷ דולרים */
     const conv = usd && q && il ? { usd: -Math.sign(il) * Math.abs(q), rate: Math.abs(il / q) } : null;
-    const shares = sub === 'SPLIT' || sub === 'BONUS' ? q : null;
+    const shares = sub === 'SPLIT' || sub === 'BONUS' || sub === 'TRANSFER' ? q : null;
     return { id: r._id || `${dayOf(r)}|${i}`, date: dayOf(r), portfolio: portOf(r), symbol: isTicker(symOf(r)) ? symOf(r) : '', name: String(r.Name || '').trim(), tab, kind, cur, amount, conv, shares, raw: r };
   }).sort((a, b) => b.date.localeCompare(a.date));
 }

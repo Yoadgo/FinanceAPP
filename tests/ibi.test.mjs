@@ -257,3 +257,13 @@ else {
   eq(ph.gaps.length, 0, 'אין פערים "אמיתיים"');
   ok(ph.edgeGaps.length > 0 && ph.edgeGaps.every(g => g.date === ph.range.from), 'השורות של היום שנחתך — בנפרד, בלי הצעה לבטל');
 }
+
+section('איביאי — תנועה לא מוכרת בנייר עוצרת את הקובץ (יציאה ל-IBKR)');
+{
+  const Y = 'איביאי-יועד', ctx = { fileName: 'x.xlsx', hash: H('e'), existing: db([buy('01/01/2026', 'IBIT', 30, 54.93, -1653.89)], Y), portfolio: Y, importedHashes: new Set() };
+  const line = (type, sym = 'ETHA', date = '06/10/2026') => [date, type, `${sym} US`, sym, -6, ' - ', '$ ', 0, 0, 0, 0, 0, 0, ''];
+  for (const type of ['העברת ני"ע', 'מכירה העברה', 'משיכה', 'העברת ניירות']) eq((await planIbi(grid([line(type)]), ctx)).status, 'rejected', `"${type}" עם מניה: נעצר`);
+  const cut = await planIbi(grid([line('הפחתת הון')]), ctx);
+  eq(cut.status, 'rejected', 'הפחתת הון שאינה ברשימת הפיצולים: אולי יציאה, נעצר'); eq(cut.add.length, 0, 'ושום שורה לא מוכנה לכתיבה');
+  eq((await planIbi(grid([line('הפחתת הון')]), { ...ctx, splits: [{ symbol: 'ETHA', date: '2026-10-06', ratio: 1 / 3 }] })).status, 'ok', 'איחוד מניות אמיתי, מהרשימה: עובר');
+}

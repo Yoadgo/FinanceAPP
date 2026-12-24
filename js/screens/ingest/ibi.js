@@ -18,16 +18,18 @@ import { ils, usd, qty as fq, day } from '../../core/format.js';
 import { planIbi, ibiImportRecord } from '../../engines/ibiImport.js';
 import { withoutPrice } from '../../engines/priceCoverage.js';
 import * as store from '../../core/store.js';
+import { marketSplits } from '../../core/market.js';
 import { ibiLabel } from './log.js';
 import { clearInvestCache } from '../invest/data.js';
 import { hrefOf } from '../../core/routes.js';
 
 async function loadContext() {
-  const [existing, imports] = await Promise.all([
+  const [existing, imports, splits] = await Promise.all([
     store.list('transactions', { includeVoided: true }),
     store.list('imports', { includeVoided: true }),
+    marketSplits(),
   ]);
-  return { existing, imports };
+  return { existing, imports, splits };
 }
 
 /* report — עדכון שורת הקובץ ברשימה "לאישור" (upload.js). keep — מה שנבחר
