@@ -18,7 +18,7 @@ const exp = [e('2026-10', 'סופר', 1000, 'מזון'), e('2026-11', 'סופר'
 exp.push(e('2026-11', 'זיכוי מלון', -100, 'נסיעות', { offsetOf: exp[2].id }));
 const oneOff = { items: { [exp[3].id]: { note: 'דלת' }, [bank[6].id]: { note: '' } } };
 const offsets = { items: { [exp[5].id]: { amount: 150, src: bank[4].id, note: '' } } };
-const eff = bankEffective(bank, exp, null, offsets), rows = exp.map(d => rowOf(d, oneOff, offsets));
+const eff = bankEffective(bank, exp, offsets), rows = exp.map(d => rowOf(d, oneOff, offsets));
 const flow = m => F.monthFlow({ month: m, bank: eff, rows, oneOff });
 
 section('תזרים — שוטפות מול חד-פעמיות');

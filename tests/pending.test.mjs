@@ -44,17 +44,17 @@ section('לסיווג — עו"ש');
   eq(V.refundTargets({ date: '2026-11-20', left: 210 }, rows, { query: 'מוזא' }).length, 1, 'חיפוש לפי שם');
   eq(V.refundTargets({ date: '2026-10-01', left: 210 }, rows).length, 0, 'הוצאה שאחרי ההחזר לא מוצעת');
   const gift = V.BANK_KINDS.in.find(k => k.id === 'gift');
-  const f = cashflow(bankEffective([{ ...gift, ...bank[0], status: 'ok' }], [], null, null))[0];
+  const f = cashflow(bankEffective([{ ...gift, ...bank[0], status: 'ok' }], [], null))[0];
   eq(`${f.income}|${f.pending}`, '1000|0', 'מתנה נספרת כהכנסה');
   const ex = [{ ...docs[1] }], used = { items: { [docs[1].id]: { amount: 200, src: 'b1' } } };
-  const g = cashflow(bankEffective([{ ...gift, ...bank[0], status: 'ok' }], ex, null, used))[0];
+  const g = cashflow(bankEffective([{ ...gift, ...bank[0], status: 'ok' }], ex, used))[0];
   eq(`${g.income}|${g.transfer}`, '800|200', 'חלק שקוזז לא נספר כהכנסה');
 }
 
 section('לסיווג — סוגי עו"ש, הצעות והערכת סוג קיים');
 {
   const K = (side, id) => V.BANK_KINDS[side].find(k => k.id === id);
-  const flowOf = (k, amount) => cashflow(bankEffective([{ id: 'x', date: '2026-11-01', desc: 'א', amount, bucket: k.bucket, category: k.category, status: 'ok' }], [], null, null))[0];
+  const flowOf = (k, amount) => cashflow(bankEffective([{ id: 'x', date: '2026-11-01', desc: 'א', amount, bucket: k.bucket, category: k.category, status: 'ok' }], [], null))[0];
   eq(flowOf(K('in', 'insurance'), 4000).income, 4000, 'החזר מביטוח נספר כהכנסה');
   eq(flowOf(K('out', 'cash'), -400).consume, 400, 'משיכת מזומן נספרת כהוצאה');
   for (const id of ['home', 'saving']) { const f = flowOf(K('out', id), -5000); eq(`${f.consume}|${f.capital}`, '0|-5000', `${K('out', id).label}: לא הוצאה`); }

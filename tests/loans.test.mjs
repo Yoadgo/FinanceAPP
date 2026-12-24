@@ -23,6 +23,9 @@ const fixPay = r2(payFor(60000, 4.8, 60));
   eq(V.loans.length, 1, 'הלוואה אחת');
   eq(`${l.status}|${l.terms.principal}|${l.terms.rate}|${l.terms.months}|${l.terms.rateType}`, 'proposed|60000|4.8|60|fixed', 'תנאים מתוך הסכום שהתקבל והתשלום');
   eq(l.viaSalary, true, 'זיכוי באותו סכום באותו חודש = מנוכה מהשכר');
+  near(V.interestNow, l.balance * 0.004, 1e-9, 'הריבית בתוך התשלום הבא');
+  const fresh = b => L.loansView(b.concat(row('2026-04-06', '240', '77', 9000)), null).loans.find(x => x.ref === '77').viaSalary;
+  eq(`${fresh(bank)}|${fresh(bank.filter(r => r.opCode !== '212'))}`, 'true|false', 'הלוואה חדשה: כמו האחרות, עד התשלום הראשון');
   let b = 60000, i = 0; for (let k = 0; k < 3; k++) { const it = b * 0.004; i += it; b -= fixPay - it; }
   near(l.balance, b, 0.001, 'יתרה אחרי 3 תשלומים');
   near(l.interestPaid, i, 0.001, 'ריבית ששולמה');

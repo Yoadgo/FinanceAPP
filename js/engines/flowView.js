@@ -52,7 +52,7 @@ export function partialMonth(bank) {
 /* ── החודשים של כל המסכים ── data = מה ש-loadSpend מחזיר. הבית, העו"ש
    והתחזית בונים את החודשים כאן בלבד, ולא כל אחד לבד. */
 export function flowsOf(data, upTo = null) {
-  const eff = bankEffective(data.bank, data.expenses, data.loans, data.offsets);
+  const eff = bankEffective(data.bank, data.expenses, data.offsets);
   const months = flowMonths(data.bank).filter(m => !upTo || m <= upTo);
   return { eff, flows: months.map(month => monthFlow({ month, bank: eff, rows: data.rows, oneOff: data.oneOff })) };
 }
@@ -75,8 +75,7 @@ export function looseRefunds(eff) {
 
 /* שם אחד לקטגוריה של הוצאה, בכל מסך: שורת אשראי או תנועת עו"ש. */
 export const CARD_LUMP = 'כרטיס בלי פירוט';
-export const INTEREST = 'ריבית על הלוואות';
-const bankCat = row => (row.rec ? CARD_LUMP : row.category === 'החזר הלוואה' ? INTEREST : row.category || PENDING);
+const bankCat = row => (row.rec ? CARD_LUMP : row.category || PENDING);
 export const catOf = x => (x.credit ? x.row.cat || PENDING : bankCat(x.row));
 
 /* מה ששולם ישר מהחשבון, באותו מבנה כמו spend.consumeRows, כדי ש"על מה

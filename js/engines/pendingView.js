@@ -74,7 +74,7 @@ export const BANK_KINDS = {
     { id: 'invest', label: 'לתיק ההשקעות', bucket: BUCKET.capital, category: 'השקעות', hint: NOT_SPEND },
     { id: 'mine', label: 'לחשבון אחר שלי', bucket: BUCKET.transfer, category: 'בין חשבונות שלי', hint: MOVED },
     { id: 'person', label: 'העברה לאדם', bucket: BUCKET.transfer, category: 'העברה לאדם', hint: MOVED, ask: 'למי ועל מה' },
-    { id: 'loan', label: 'החזר הלוואה', bucket: BUCKET.capital, category: 'החזר הלוואה', hint: 'קרן: מקטינה את החוב, לא נספרת כהוצאה.' },
+    { id: 'loan', label: 'החזר הלוואה', bucket: BUCKET.capital, category: 'החזר הלוואה', hint: 'קרן וריבית ביחד, לא נספר כהוצאה. עלות הריבית מוצגת במסך ההלוואות.' },
   ],
 };
 const kindsFor = r => BANK_KINDS[r.amount > 0 ? 'in' : 'out'];

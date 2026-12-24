@@ -21,7 +21,6 @@
    ================================================================ */
 import { creditBucket } from './ingestPlan.js';
 import { reconcile } from './bankRules.js';
-import { rowLoanIds } from './loans.js';
 
 export const BUCKET = { income: 'הכנסה', consume: 'צריכה', transfer: 'העברה', capital: 'הון' };
 export const PENDING = 'עוד לא סווג';
@@ -434,31 +433,21 @@ export function offsetCandidates(credit, rows, { limit = 8 } = {}) {
 
 export const isInterest = r => r.category === 'החזר הלוואה' && r.subcategory === 'ריבית';
 
-/* ריבית: "בהתאם להלוואה" (יועד, 29.9.2026). לכל הלוואה הגדרה אם
-   הריבית שלה היא הוצאה; ברירת המחדל — הוצאה. loans = settings/loans,
-   loanId מ-loans.rowLoanIds. המספר בסוף תיאור השורה הוא הריבית עצמה
-   (00575 = 5.75%), לא מזהה של הלוואה. */
-export function interestIsExpense(loanId, loans) {
-  const cfg = loans && loans.items && loans.items[loanId];
-  return cfg ? cfg.interestIsExpense !== false : true;
-}
-
 /* הדלי שבו שורת עו"ש נספרת בפועל, והסיבה:
-   · ריבית הלוואה — לפי ההגדרה של אותה הלוואה.
+   · ריבית הלוואה — חלק מההחזר, כמו הקרן, ולא הוצאה (יועד, 24.12.2026: "התשלום
+     מחובר, קרן וריבית"). ההחזר כבר ירד מהשכר. העלות שלה מוצגת במסך ההלוואות.
    · סילוק כרטיס שיש לו פירוט → העברה (הפירוט הוא ההוצאה).
    · סילוק כרטיס בלי פירוט → "הוצאה מרוכזת", נספרת במלואה. בלי זה
      חיוב של ₪16,938 (6/2026) היה נעלם, וכך גם כאל שאין לו דוח. */
-export function bankEffective(bank, expenses, loans, offsets) {
+export function bankEffective(bank, expenses, offsets) {
   const used = offsetUsed(expenses, offsets);
   const rec = reconcile(bank, expenses.map(e => ({ card: e.card, billing: e.billing, charge: e.charge })));
-  const loanOf = rowLoanIds(bank, loans);
   const recById = Object.fromEntries(rec.map(x => [x.id, x]));
   return bank.map(r => {
     let effBucket = r.bucket, why = '';
     if (isInterest(r)) {
-      const exp = interestIsExpense(loanOf[r.id], loans);
-      effBucket = exp ? BUCKET.consume : BUCKET.capital;
-      why = exp ? 'ריבית — מוגדרת כהוצאה' : 'ריבית — מוגדרת כחלק מההלוואה';
+      effBucket = BUCKET.capital;
+      why = 'ריבית: חלק מהחזר ההלוואה';
     } else if (recById[r.id]) {
       const x = recById[r.id];
       if (x.status === 'no-detail') { effBucket = BUCKET.consume; why = 'חיוב כרטיס בלי פירוט — הוצאה מרוכזת'; }
