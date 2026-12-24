@@ -5,7 +5,7 @@
 import { h } from '../../ui/dom.js';
 import * as store from '../../core/store.js';
 import { docId } from '../../engines/hash.js';
-import { PENDING } from '../../engines/spend.js';
+import { PENDING, UNKNOWN } from '../../engines/spend.js';
 
 export const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 export const monthName = ym => (ym && /^\d{4}-\d{2}$/.test(ym) ? `${MONTHS[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}` : ym || '—');
@@ -19,6 +19,7 @@ const PAL = { 'מזון': '#ec4899', 'תחבורה': '#3b5bdb', 'בריאות': 
   'העברות': '#64748b', 'הטבות': '#ca8a04', 'דיור': '#0f766e', 'חד-פעמי': '#f97316' };
 export function catColor(name) {
   if (!name || name === PENDING) return 'var(--line-strong)';
+  if (name === UNKNOWN) return 'var(--s-2)';
   if (PAL[name]) return PAL[name];
   let x = 0;
   for (let i = 0; i < name.length; i++) x = (x * 31 + name.charCodeAt(i)) % 360;

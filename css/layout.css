@@ -144,6 +144,7 @@
   .one-loans > :nth-child(2) .panel-b { gap: 0; }
   .ln-todo .panel-h { display: none; }
   .ln-todo .actionlist { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  .one-pend { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
   .world-body:has(> .ln-form:not(:empty)) { height: auto; }
   .one-loans:not(:has(> :nth-child(3))) { grid-template: "chart" minmax(0, 1fr) "list" minmax(0, 1fr) / minmax(0, 1fr); }
   .one .donut { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s5); height: 100%; }

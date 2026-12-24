@@ -31,6 +31,8 @@ export const PENDING = 'בהמתנה';
    "חד-פעמי" ולא "בהמתנה", כי ההחלטה כבר התקבלה.
    marks = settings/oneOff ‏{ items: { [מזהה הוצאה]: { note } } }. */
 export const ONEOFF = 'חד-פעמי';
+/* "לא זוכר": השורה נסגרת ונספרת בצריכה, ולא משמשת הצעה לשורות אחרות */
+export const UNKNOWN = 'לא ידוע';
 export const undecided = r => !r.cat && !r.offsetOf && !r.oneOff && !(r.back && net(r) === 0);
 
 /* מילות עצירה. ערים וסיומות מסלקה הן ידע של יועד — `יבנה` לבדה
@@ -231,7 +233,7 @@ export function suggest(name, { keywords = KEYWORDS, anchors = {}, stopwords } =
 
 /* מה מחכה להחלטה: קבוצות וסוחרים בודדים מהשורות בלי קטגוריה, עם הצעה. */
 export function decisions(rows, { stopwords = STOP } = {}) {
-  const anchors = buildAnchors(rows.filter(r => r.cat), stopwords);
+  const anchors = buildAnchors(rows.filter(r => r.cat && r.cat !== UNKNOWN), stopwords);
   const pend = byMerchant(rows.filter(undecided));   // זיכוי מקושר או חד-פעמי כבר הוכרעו
   const g = group(pend, { stopwords });
   const ctx = { anchors, stopwords };

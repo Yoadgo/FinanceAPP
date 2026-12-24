@@ -33,7 +33,7 @@ export function rowsTable(list, data, redraw, { max: MAX = 60 } = {}) {
 
 /* תיקון שורה בודדת: בורר + שמירה. שורה שקושרה (offsetOf) מסווגת דרך
    ההוצאה שאליה קושרה — לא כאן. */
-function fixCell(r, data, redraw) {
+export function fixCell(r, data, redraw) {
   if (r.offsetOf && !r.cat) return h('span', { class: 'small muted' }, 'זיכוי מקושר');
   const picker = catPicker({ cats: data.cats, cat: r.cat, sub: r.sub, compact: true, placeholder: '— בחר —' });
   const save = h('button', { type: 'button', class: 'btn sm' }, 'שמור');

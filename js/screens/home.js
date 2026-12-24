@@ -141,7 +141,7 @@ function actionsPanel({ inv, bank, expenses, expPending, bankPending, market, po
   if (!inv.docs.length) add('תנועות ההשקעה עוד לא הועברו מהגיליון', hrefOf('ingest', 'migrate'), 'למיגרציה');
   else if (!hasHistory(market)) add('אין היסטוריית מחירים — הגרפים חסרים', hrefOf('ingest', 'migrate'), 'למשוך');
   if (expPending) add(`${expPending.toLocaleString('he-IL')} שורות אשראי ממתינות לסיווג`, hrefOf('spend', 'pending'), 'לסווג');
-  if (bankPending) add(`${bankPending.toLocaleString('he-IL')} תנועות עו"ש בלי דלי`, hrefOf('spend', 'cashflow'), 'לבדוק');
+  if (bankPending) add(`${bankPending.toLocaleString('he-IL')} תנועות עו"ש בלי דלי`, hrefOf('spend', 'pending'), 'לסווג');
   if (!expenses.length && !bank.length) add('עוד לא נקלט קובץ אשראי או עו"ש', hrefOf('ingest', 'upload'), 'לקליטה');
   if (!pots) add('הקופות (פנסיה, השתלמות, דירה) עוד לא הוזנו', hrefOf('save', 'funds'), 'להוסיף');
   return h('section', { class: 'panel' },
