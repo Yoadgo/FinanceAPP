@@ -74,8 +74,6 @@
 .sc-tip { position: absolute; z-index: 2; pointer-events: none; direction: rtl; white-space: nowrap; background: var(--chrome); color: var(--chrome-fg); font-size: 12px; padding: 5px 10px; border-radius: var(--r-chip); }
 .sc-line { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: 4px; margin-inline-end: 5px; }
 .sc-line.dash { border-top-style: dashed; }
-.st-key { white-space: nowrap; }
-.st-key .dash { margin-inline-start: 12px; }
 .st-read { display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: baseline; font-size: 12px; min-height: 19px; color: var(--fg-2); }
 .st-read svg { vertical-align: -1px; margin-inline-end: 5px; }
 .st-read .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 6px; }
