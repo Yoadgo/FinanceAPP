@@ -45,7 +45,7 @@ function draw(el, data) {
   const strip = h('div', { class: 'strip ln-strip' },
     kpi({ label: 'נשאר להחזיר (קרן)', value: ils0(V.balance), asOf: V.asOf, ctx: V.unknownBalance ? `חסרה יתרה של ${V.unknownBalance}` : null,
       trace: { title: 'נשאר להחזיר', total: V.balance, totalText: ils0(V.balance), formula: 'לכל הלוואה: הסכום שהתקבל, פחות הקרן שכבר הוחזרה. בלי הריבית שעוד תשולם.', parts: parts(V.loans.filter(l => l.balance !== null), l => l.balance), partsSum: V.balance } }),
-    kpi({ label: 'החזר חודשי', value: V.payment ? ils0(V.payment) : '—', ctx: (V.viaSalary ? (Math.abs(V.viaSalary - V.payment) < 1 ? 'מנוכה מהשכר' : `מזה ${ils0(V.viaSalary)} מנוכה מהשכר`) : '') + (V.viaSalary ? partial : partial.replace(' · ', '')) }),
+    kpi({ label: 'החזר חודשי', value: V.payment ? ils0(V.payment) : '—', ctx: (V.interestNow ? `מזה ${ils0(V.interestNow)} ריבית${V.viaSalary || partial ? ' · ' : ''}` : '') + (V.viaSalary ? (Math.abs(V.viaSalary - V.payment) < 1 ? 'מנוכה מהשכר' : `${ils0(V.viaSalary)} מנוכים מהשכר`) : '') + (V.viaSalary ? partial : partial.replace(' · ', '')) }),
     kpi({ label: 'סיום אחרון', value: monthOf(V.end), size: 'sm', ctx: V.end ? partial.replace(' · ', '') : null }),
     kpi({ label: 'ריבית', value: known.length ? ils0(V.interestLeft) : '—', size: 'sm', ctx: known.length ? `עוד צפויה · ${ils0(V.interestPaid)} כבר שולמה` : null }));
 

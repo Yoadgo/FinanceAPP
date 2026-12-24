@@ -60,7 +60,7 @@ function draw(el, data) {
   const months = V.lastMonths(every, range);
   if (!months.includes(ui.month)) ui.month = months[months.length - 1];
   if (ui.view === 'recent' && months.length < 4) ui.view = 'month';
-  const eff = S.bankEffective(data.bank, data.expenses, data.loans, data.offsets);
+  const eff = S.bankEffective(data.bank, data.expenses, data.offsets);
   const all = [...S.consumeRows(data.rows, { basis: ui.basis, washPairs: wash }), ...F.bankConsume(eff, { basis: ui.basis, oneOff: data.oneOff, notes: data.bankNotes })].filter(x => months.includes(x.month));
   /* לפי טיול אין משמעות ל"רגיל": כל ההוצאות שם הן טיולים */
   const list = ui.slice === 'trip' ? all : all.filter(V.KINDS[ui.kind]);

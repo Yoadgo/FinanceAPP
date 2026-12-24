@@ -235,7 +235,7 @@ function loansPanel({ spend, today }) {
   const label = l => l.name || (l.end ? `הלוואה עד ${my(l.end)}` : l.start ? `הלוואה מ-${my(l.start)}` : 'הלוואה');
   const shade = i => `color-mix(in srgb, var(--accent) ${LOAN_SHADES[Math.min(i, LOAN_SHADES.length - 1)]}, var(--line-strong))`;
   const missing = open.filter(l => l.status === 'needs').length;
-  const subs = [V.viaSalary >= V.payment - 1 && V.payment ? 'מנוכה מהשכר' : null, missing ? `בלי ${missing === 1 ? 'הלוואה אחת שחסרים לה' : `${missing} הלוואות שחסרים להן`} פרטים` : null].filter(Boolean);
+  const subs = [V.interestNow ? `מזה ${ils0(V.interestNow)} ריבית` : null, V.viaSalary >= V.payment - 1 && V.payment ? 'מנוכה מהשכר' : null, missing ? `בלי ${missing === 1 ? 'הלוואה אחת שחסרים לה' : `${missing} הלוואות שחסרים להן`} פרטים` : null].filter(Boolean);
   return panel('הלוואות והתחייבויות', more('לפירוט', 'spend', 'loans'),
     open.length ? [
       h('div', { class: 'panel-b hm-list' },

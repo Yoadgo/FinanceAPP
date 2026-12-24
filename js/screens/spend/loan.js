@@ -8,7 +8,7 @@ import { emptyState, kpi, note, chip, table } from '../../ui/components.js';
 import { ils, day, pct } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
 import { loansView, balanceSeries, rateShock } from '../../engines/loans.js';
-import { head, seg } from './common.js';
+import { head } from './common.js';
 import { ils0, monthOf, ratePct, loanName, span, balanceChart, yearsPanel, simPanel, loanForm, saveLoan } from './loanParts.js';
 
 const SRC = { bank: ['שולם', 'up'], calc: ['לפי הלוח', ''], missing: ['לא נמצא בעו"ש', 'down'], plan: ['צפוי', ''] };
@@ -34,7 +34,7 @@ export function draw(el, data, id) {
   const T = l.terms, up = T.rateType === 'prime' ? rateShock(l, 0.5) : null;
   const strip = h('div', { class: 'strip ln-strip' },
     kpi({ label: 'נשאר להחזיר (קרן)', value: ils0(l.balance), asOf: V.asOf, ctx: `${pct(l.paidPct, { digits: 0, sign: false })} מתוך ${ils0(l.principal)} הוחזרו` }),
-    kpi({ label: 'החזר חודשי', value: ils(l.payment, { digits: 2 }), ctx: l.viaSalary ? 'מנוכה מהשכר' : null }),
+    kpi({ label: 'החזר חודשי', value: ils(l.payment, { digits: 2 }), ctx: [l.interestNow ? `מזה ${ils0(l.interestNow)} ריבית` : null, l.viaSalary ? 'מנוכה מהשכר' : null].filter(Boolean).join(' · ') || null }),
     kpi({ label: 'מסתיימת', value: monthOf(l.end), size: 'sm', ctx: l.left ? `עוד ${span(l.left)}` : 'סולקה' }),
     kpi({ label: `ריבית ${T.rateType === 'prime' ? 'משתנה' : 'קבועה'}`, value: ratePct(l.rate), size: 'sm', ctx: up ? `עלייה של 0.5% = עוד ${ils0(up)} בחודש` : null }),
     kpi({ label: 'עלות הריבית', value: ils0(l.interestPaid + l.interestLeft), size: 'sm', ctx: `${ils0(l.interestPaid)} שולמו · ${ils0(l.interestLeft)} צפויים` }));
@@ -55,7 +55,7 @@ export function draw(el, data, id) {
 
 /* הבדיקה שיכולה להגיד "לא" */
 function checkPanel(l, data, redraw) {
-  const c = l.check, rep = l.reported, interestRows = l.pays.some(p => p.notes.length);
+  const c = l.check, rep = l.reported;
   const line = (label, v, cls) => h('div', { class: 'kv' }, h('span', null, label), typeof v === 'string' ? h('span', { class: cls || '' }, v) : v);
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'מול הבנק')),
@@ -65,10 +65,7 @@ function checkPanel(l, data, redraw) {
       c.missing ? line('תשלומים שלא נמצאו בעו"ש', chip(String(c.missing), 'down')) : null,
       rep ? line(`יתרה לפי הבנק ב-${day(rep.date)}`, h('span', null, num(ils(rep.balance, { digits: 0 })), ' ', chip(Math.abs(rep.gap) < 1 ? 'תואמת' : `פער ${ils(rep.gap, { digits: 0, sign: true })}`, Math.abs(rep.gap) < 1 ? 'up' : 'down')))
         : line('יתרה לפי הבנק', 'לא הוזנה. אפשר להוסיף ב"פרטי ההלוואה"', 'small muted'),
-      l.rates.length > 1 ? h('div', null, h('div', { class: 'small muted' }, 'הריבית לאורך הדרך'), h('div', { class: 'ln-rates' }, l.rates.map(r => h('span', null, num(ratePct(r.rate)), h('span', { class: 'small muted' }, ` מ-${day(r.from)}`))))) : null,
-      interestRows ? h('div', { class: 'ln-exp' }, h('span', null, 'שורות "ריבית על הלוואה" בעו"ש נספרות כ:'),
-        seg([[true, 'הוצאה'], [false, 'חלק מההלוואה']], l.interestIsExpense, v => saveLoan(data, l, { ...(l.saved ? {} : { name: l.name }), interestIsExpense: v }, v ? 'הריבית נספרת כהוצאה' : 'הריבית לא נספרת כהוצאה', redraw), 'הריבית היא'),
-        l.viaSalary ? h('p', { class: 'small muted' }, 'ההחזר מנוכה מהשכר, כלומר המשכורת שנכנסת כבר נמוכה יותר. "הוצאה" סופרת את השורות האלה פעם שנייה.') : null) : null));
+      l.rates.length > 1 ? h('div', null, h('div', { class: 'small muted' }, 'הריבית לאורך הדרך'), h('div', { class: 'ln-rates' }, l.rates.map(r => h('span', null, num(ratePct(r.rate)), h('span', { class: 'small muted' }, ` מ-${day(r.from)}`))))) : null));
 }
 
 function schedule(l) {
