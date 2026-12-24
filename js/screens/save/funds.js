@@ -17,6 +17,10 @@ import { ils, pct, day, todayIso } from '../../core/format.js';
 import { DEFAULT_RETURNS, KIND_LABEL } from '../../engines/forecast.js';
 import { fundGroups, fundView } from '../../engines/fundsView.js';
 import * as store from '../../core/store.js';
+import { savingSplit } from '../../engines/house.js';
+import { explain } from '../../ui/explain.js';
+import { loadSpend } from '../spend/data.js';
+import { loadForecast, outlookOf } from './forecastData.js';
 import { hrefOf } from '../../core/routes.js';
 
 const MONTHS = ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳'];
@@ -55,10 +59,29 @@ function draw(el, ctx, pots) {
   const group = (title, note, list) => (list.length ? h('section', { class: 'fn-group' },
     h('div', { class: 'fn-title' }, h('h2', null, title), h('span', null, note)),
     list.map(p => fund(p, fundView(p, today)))) : null);
-  mount(el, head(addBtn('sm')), formBox, h('div', { class: 'fn-groups' },
+  const saving = h('div');
+  savingPanel(pots, today).then(p => p && saving.replaceWith(p)).catch(() => { /* בלי עו"ש אין מה להציג, והקופות עומדות לבד */ });
+  mount(el, head(addBtn('sm')), formBox, saving, h('div', { class: 'fn-groups' },
     group('כסף נזיל', 'חלק מההון, כמו תיק ההשקעות', G.liquid),
     group('עוד לא נזיל', 'ייכנס להון במועד הנזילות', G.later),
     group('חיסכון לפנסיה', 'נעול עד הפרישה, לא חלק מההון', G.pension)));
+}
+
+/* ── לאן הולך מה שנחסך ── רק כשיש עסקת דירה: שם קרן ההלוואות היא חיסכון
+   (יועד, 24.12.2026). בלי הפנסיה: אין סכום שלה עם הנזיל. */
+async function savingPanel(pots, today) {
+  const [spend, fc] = await Promise.all([loadSpend(), loadForecast()]);
+  const O = outlookOf({ spend, pots, doc: fc.doc, today }), S = O.house && savingSplit({ left: O.cap.actual, inAvg: O.inAvg, loans: O.loans, funds: O.funds });
+  if (!S) return null;
+  const list = [['נשאר בעו"ש', S.cash, '#8fb2f7'], ['קרן השתלמות, כולל המעסיק', S.funds, '#5f93f5'], ['קרן ההלוואות, לדירה', S.house, 'var(--accent)']];
+  return h('section', { class: 'panel fn-save' },
+    h('div', { class: 'fn-save-h' }, h('h2', null, 'לאן הולך מה שנחסך בחודש ממוצע ', explain('לאן הולך החיסכון', `ממוצע ${O.cap.n} חודשים מלאים, כשכל ההלוואות בהחזר מלא, ואחרי הוצאות חד-פעמיות.`, 'קרן ההלוואות היא חיסכון: בכל חודש יותר מהדירה שלכם ופחות של הבנק. הריבית היא מחיר הדירה, ולכן היא לא כאן. היא גם לא בהוצאות החודש, כי היא יורדת מהמשכורת לפני שהיא מגיעה לעו"ש.')),
+      h('span', { class: 'small muted' }, 'סך הכול ', num(ils0(S.total)), ', בלי הפנסיה')),
+    h('div', { class: 'hs-save' },
+      h('div', { class: 'hs-bar', 'aria-hidden': 'true' }, list.filter(x => x[1] > 0).map(([, v, c]) => h('i', { style: { flexGrow: String(v), background: c } }))),
+      h('div', { class: 'sb-read' }, list.map(([n, v, c]) => h('span', null, dot(c), n, ' ', num(ils0(v), v < 0 ? 'down' : ''))),
+        h('span', { class: 'muted' }, 'ריבית, עלות הדירה: ', num(ils0(S.interest))),
+        h('a', { href: hrefOf('save', 'house') }, 'הכסף שלנו בדירה עד היום: ', num(ils0(O.house.paid.own))))));
 }
 
 /* ── קופה אחת ── */

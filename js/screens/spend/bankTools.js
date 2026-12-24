@@ -11,7 +11,8 @@ import { ils } from '../../core/format.js';
 import * as store from '../../core/store.js';
 import { BUCKET } from '../../engines/spend.js';
 import * as V from '../../engines/pendingView.js';
-import { applyLocal, markOneOff, setOffset, setBankNotes, bankNote } from './data.js';
+import { applyLocal, markOneOff, setOffset, setBankNotes, bankNote, setHouse } from './data.js';
+import { hasHouse } from '../../engines/house.js';
 import { catPicker, ensureCategory, dm } from './common.js';
 
 const signed = v => ils(v, { digits: 0, sign: true });
@@ -24,7 +25,7 @@ const isOnce = (data, id) => !!(data.oneOff && data.oneOff.items && data.oneOff.
    מחזיר { el, update }: update אחרי שהסימון השתנה. */
 export function bankForm({ picked, side, start = null, data, redraw, onKind = () => {} }) {
   const kinds = side === 'mixed' ? [...V.BANK_KINDS.in, ...V.BANK_KINDS.out] : V.BANK_KINDS[side];
-  let kind = start ? start.kind : null, picker = null, busy = false;
+  let kind = start ? start.kind : null, picker = null, house = null, busy = false;
   const first = picked(), solo = first.length === 1 ? first[0] : null;
   const note = h('input', { class: 'btn sm bt-note', 'aria-label': 'הערה', value: solo ? bankNote(data, solo.id) : '' });
   const once = h('input', { type: 'checkbox', checked: solo && isOnce(data, solo.id) ? true : null });
@@ -39,7 +40,7 @@ export function bankForm({ picked, side, start = null, data, redraw, onKind = ()
   const show = () => {
     [...chips.children].forEach((b, i) => b.setAttribute('aria-pressed', String(kinds[i] === kind)));
     hint.textContent = kind ? kind.hint : '';
-    picker = null;
+    picker = house = null;
     note.placeholder = kind && kind.ask ? kind.ask : 'הערה, לא חובה';
     if (!kind) { extra.replaceChildren(); return; }
     if (kind.offset) { extra.replaceChildren(note, ...refundParts()); return; }
@@ -49,6 +50,7 @@ export function bankForm({ picked, side, start = null, data, redraw, onKind = ()
       picker = catPicker({ cats: data.cats, cat: kept ? start.cat : '', sub: kept ? start.sub || '' : '', placeholder: kind.optional ? 'על מה? לא חובה' : 'קטגוריה…' });
       parts.push(picker.el);
     }
+    if (kind.id === 'home' && hasHouse(data.house)) { house = houseSelect(data, solo && linkOf(data, solo.id)); parts.push(house); }
     parts.push(note);
     if (kind.bucket === BUCKET.consume) parts.push(h('label', { class: 'fl-once small', title: 'נספרת בנפרד מההוצאות השוטפות.' }, once, 'חד-פעמית'));
     extra.replaceChildren(...parts, go);
@@ -69,7 +71,7 @@ export function bankForm({ picked, side, start = null, data, redraw, onKind = ()
     }
     busy = true; label();
     const spend = kind.bucket === BUCKET.consume;
-    await saveBank({ data, rows, fields: { ...fields, bucket: kind.bucket }, label: kind.label, note: text(rows), once: !spend ? false : once.checked || same(rows) ? once.checked : undefined, redraw });
+    await saveBank({ data, rows, fields: { ...fields, bucket: kind.bucket }, label: kind.label, note: text(rows), once: !spend ? false : once.checked || same(rows) ? once.checked : undefined, target: house ? house.value : '', redraw });
     busy = false;
     redraw();
   }
@@ -108,6 +110,14 @@ export function bankForm({ picked, side, start = null, data, redraw, onKind = ()
     update: () => { if (kind && kind.offset) show(); else label(); } };
 }
 
+/* על מה בדירה: תחנה או עלות. בלי בחירה התנועה מסווגת, ומחכה לשיוך במסך "הדירה". */
+const linkOf = (data, id) => (data.house && data.house.links && data.house.links[id]) || '';
+function houseSelect(data, now) {
+  const list = o => Object.entries(o || {}).filter(([, v]) => v).map(([id, v]) => h('option', { value: id, selected: id === now ? true : null }, v.label));
+  return h('select', { class: 'btn sm', 'aria-label': 'על מה בדירה' }, h('option', { value: '' }, 'על מה? לא חובה'),
+    h('optgroup', { label: 'תשלום לקבלן' }, list(data.house.stations)), h('optgroup', { label: 'עלויות' }, list(data.house.costs)));
+}
+
 /* ההוצאות שהתנועה כבר קוזזה מולן, עם הסרה. */
 function linkedList(b, data, redraw) {
   const items = Object.entries((data.offsets && data.offsets.items) || {}).filter(([, o]) => o && o.src === b.id);
@@ -135,26 +145,30 @@ export function noteForm(r, data, redraw) {
 
 /* fields = null: לאשר את הסיווג הקיים בלי לשנות אותו.
    note = טקסט לכל התנועות, '' מוחק · once = סימון חד-פעמי.
-   undefined בשניהם: לא נוגעים. */
-export async function saveBank({ data, rows, fields, label, note, once, redraw, undoFirst = null }) {
+   undefined בשניהם: לא נוגעים.
+   target = תחנה או עלות בדירה. סוג אחר, או בלי בחירה: השיוך הקודם מוסר. */
+export async function saveBank({ data, rows, fields, label, note, once, target = '', redraw, undoFirst = null }) {
   const items = rows.map(r => ({ id: r.id, fields: { ...(fields || {}), status: 'ok' } }));
   const before = rows.map(r => ({ id: r.id, fields: { bucket: r.bucket || '', category: r.category || '', subcategory: r.subcategory || '', status: r.status || 'pending' } }));
   /* אותו סוג ואותה קטגוריה: תת-קטגוריה של כלל הבנק (קרן, ריבית) נשארת */
   if (fields) rows.forEach((r, i) => { if (!fields.subcategory && r.bucket === fields.bucket && r.category === fields.category && BUCKET.consume !== r.bucket) items[i].fields.subcategory = r.subcategory || ''; });
   const notes = note === undefined ? [] : rows.filter(r => note !== bankNote(data, r.id)).map(r => ({ id: r.id, note }));
   const marks = once === undefined ? [] : rows.filter(r => once !== isOnce(data, r.id)).map(r => ({ id: r.id, note: once ? '' : null }));
-  let notesBefore = null, marksBefore = null;
+  const links = fields ? Object.fromEntries(rows.filter(r => linkOf(data, r.id) !== target).map(r => [`links.${r.id}`, target || null])) : {};
+  let notesBefore = null, marksBefore = null, linksBefore = null;
   try {
     if (fields && fields.bucket === BUCKET.consume) await ensureCategory(data, fields.category, fields.subcategory);
     await store.patchMany('bank', items);
     applyLocal('bank', items);
     if (notes.length) notesBefore = await setBankNotes(data, notes);
     if (marks.length) marksBefore = await markOneOff(data, marks);
+    if (Object.keys(links).length) linksBefore = await setHouse(data, links);
     toast(`${count(rows.length)}: ${label}`, { onUndo: async () => {
       try {
         await store.patchMany('bank', before); applyLocal('bank', before);
         if (notesBefore) await setBankNotes(data, notesBefore);
         if (marksBefore) await markOneOff(data, marksBefore);
+        if (linksBefore) await setHouse(data, linksBefore);
         if (undoFirst) await undoFirst();
         redraw();
       } catch (e) { toast(`הביטול נכשל: ${e.message || e}`); }

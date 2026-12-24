@@ -10,6 +10,8 @@
      loans   — הלוואות, מהמסך שלהן. ר' loansKnown.
      planned — הוצאות מתוכננות, מהבית (settings/planned).
      cash    — כסף שכבר שמור בצד היום. מצטרף לחיסכון.
+     house   — רכישת הדירה (engines/house.js): תחנות, עלויות, משכנתה
+               ושכר דירה. נכנסים ל-steps ול-pays עם house: true.
    ================================================================ */
 import { plannedItems } from './homeView.js';
 
@@ -39,18 +41,22 @@ export function loansKnown(view, capMonths, start) {
   return { items: items.sort((a, b) => (a.end || '').localeCompare(b.end || '')), missing };
 }
 
+/* הלוואה שנסגרת עם המשכנתה: אחרי אותו חודש אין החזר, ולכן הוא מתפנה */
+const closed = (l, month) => (month ? { ...l, end: month, pays: Object.fromEntries(Object.entries(l.pays).filter(([m]) => m <= month)) } : l);
+
 /* כל מה שידוע, מהמסמכים. off = מה שכובה ביד. all = הכול, לרשימה במסך. */
-export function knownOf({ doc, planned, loans, start }) {
+export function knownOf({ doc, planned, loans, start, house = null }) {
   const K = (doc && doc.known) || {}, off = K.off || {};
   const own = Object.entries(K.items || {}).filter(([, v]) => v).map(([id, v]) => ({ ...v, id, amount: num(v.amount) }));
-  const steps = own.filter(x => x.kind === 'step').sort((a, b) => a.from.localeCompare(b.from));
-  const pays = own.filter(x => x.kind === 'pay').sort((a, b) => a.month.localeCompare(b.month));
+  const home = house && !off.house ? house : { pays: [], steps: [], shut: {} };
+  const steps = [...own.filter(x => x.kind === 'step'), ...home.steps].sort((a, b) => a.from.localeCompare(b.from));
+  const pays = [...own.filter(x => x.kind === 'pay'), ...home.pays].sort((a, b) => a.month.localeCompare(b.month));
   const plan = plannedItems(planned).filter(x => x.month > start);
   const L = loans || { items: [], missing: 0 };
   return {
     cash: num(K.cash), steps, pays,
-    loans: L.items.filter(l => !off[l.id]), planned: off.planned ? [] : plan,
-    all: { loans: L.items.map(l => ({ ...l, off: !!off[l.id] })), planned: plan, plannedOff: !!off.planned, missing: L.missing },
+    loans: L.items.filter(l => !off[l.id]).map(l => closed(l, home.shut[l.id])), planned: off.planned ? [] : plan,
+    all: { loans: L.items.map(l => ({ ...l, off: !!off[l.id] })), planned: plan, plannedOff: !!off.planned, missing: L.missing, house, houseOff: !!off.house },
   };
 }
 

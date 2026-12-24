@@ -20,16 +20,12 @@ import { periodBars } from '../../ui/periodBars.js';
 import { timeChart, PALETTE } from '../../ui/charts.js';
 import { hrefOf } from '../../core/routes.js';
 import { ils, todayIso } from '../../core/format.js';
-import * as F from '../../engines/flowView.js';
 import * as V from '../../engines/forecastView.js';
-import { knownOf, loansKnown } from '../../engines/forecastKnown.js';
-import { loansView } from '../../engines/loans.js';
-import { fundGroups } from '../../engines/fundsView.js';
-import { effectiveMonthly } from '../../engines/harel.js';
+import { hasHouse, ownPath } from '../../engines/house.js';
 import { loadSpend } from '../spend/data.js';
 import { MONTHS } from '../spend/common.js';
 import { knownBody, paymentsBody, requiredBody, monthName } from './forecastKnown.js';
-import { loadForecast, loadPortfolio, setScenario, setTarget } from './forecastData.js';
+import { loadForecast, loadPortfolio, outlookOf, setScenario, setTarget } from './forecastData.js';
 
 const HORIZONS = [[5, '5 שנים'], [10, '10 שנים'], [20, '20 שנה']];
 const BASE_COLOR = '#94a3b8';
@@ -37,7 +33,7 @@ const OWN_COLORS = [PALETTE[1], PALETTE[2], PALETTE[3], PALETTE[4], PALETTE[7], 
 const KEY = { port: 'forecast:portfolio', hide: 'forecast:hidden', years: 'forecast:years', tabs: 'forecast:tabs' };
 const remember = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* מצב פרטי: לא נזכר */ } };
 const recall = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } };
-const st = { sel: 'regular', years: recall(KEY.years, 10), port: !!recall(KEY.port, false), hidden: new Set(recall(KEY.hide, [])), tabs: { edit: 'known', points: 'points', ...recall(KEY.tabs, {}) } };
+const st = { sel: 'regular', years: recall(KEY.years, 10), port: recall(KEY.port, null), hidden: new Set(recall(KEY.hide, [])), tabs: { edit: 'known', points: 'points', ...recall(KEY.tabs, {}) } };
 
 const ils0 = v => ils(v, { digits: 0 });
 const signed = v => ils(v, { digits: 0, sign: true });
@@ -58,6 +54,8 @@ export async function render(el) {
   try { [spend, fc] = await Promise.all([loadSpend(), loadForecast()]); }
   catch (e) { mount(el, head(), errorState({ error: e, onRetry: () => render(el) })); return; }
   const D = { el, spend, fc, today: todayIso(), portfolio: null, portError: null, portLoaded: false };
+  /* עם דירה ובלי בחירה קודמת: התיק בפנים, כי ממנו ישולמו התחנות */
+  if (st.port === null) st.port = hasHouse(spend.house);
   draw(D);
   if (st.port) withPortfolio(D);
 }
@@ -75,16 +73,9 @@ async function withPortfolio(D) {
 
 function draw(D) {
   const { el, spend, fc, today } = D, redraw = () => draw(D);
-  const start = today.slice(0, 7);
-  /* יכולת החיסכון: כמו בבית, חודשים מלאים בלבד */
-  const { eff, flows } = F.flowsOf(spend, start), cap = V.capacity(F.fullMonths(flows, spend.bank, today));
-  const open = eff.filter(r => !r.effBucket).length;
-
-  const G = fundGroups(fc.pots.filter(p => !p.voided), today);
-  const funds = [...G.liquid, ...G.later].map(p => ({ ...p, monthly: effectiveMonthly(p).value }));
   const portOn = st.port && D.portLoaded && D.portfolio !== null;
-  const ctx = { cap, funds, portfolio: portOn ? D.portfolio : null, start,
-    known: knownOf({ doc: fc.doc, planned: spend.planned, loans: loansKnown(loansView(spend.bank, spend.loans, today), cap.months.map(m => m.month), start), start }) };
+  const { eff, cap, funds, house, ctx } = outlookOf({ spend, pots: fc.pots, doc: fc.doc, today, portfolio: portOn ? D.portfolio : null });
+  const open = eff.filter(r => !r.effBucket).length;
   const target = fc.doc && fc.doc.target > 0 ? fc.doc.target : V.DEFAULT_TARGET;
   const list = V.scenarioList(fc.doc), res = V.compareScenarios(list, ctx, { target });
   res.forEach((r, i) => { r.color = i === 0 ? BASE_COLOR : i === 1 ? PALETTE[0] : OWN_COLORS[(i - 2) % OWN_COLORS.length]; });
@@ -93,7 +84,7 @@ function draw(D) {
   /* עד MAX_SHOWN קווים: התרחיש שנבחר תמיד ביניהם */
   const visible = res.filter(r => r.levels && (!st.hidden.has(r.sc.id) || r === sel));
   const keep = new Set([sel, ...visible.filter(r => r !== sel).slice(0, V.MAX_SHOWN - 1)]), shown = visible.filter(r => keep.has(r));
-  const X = { D, cap, open, funds, ctx, res, sel, base, shown, target, redraw, portOn };
+  const X = { D, cap, open, funds, ctx, res, sel, base, shown, target, redraw, portOn, house };
 
   const tools = h('div', { class: 'fc-tools' },
     h('span', { class: 'chart-note' }, 'מה נכלל:'),
@@ -143,7 +134,7 @@ function capacityPanel({ cap, open }) {
 }
 
 /* ── (2) הגרף ── */
-function chartPanel({ shown, sel, ctx }) {
+function chartPanel({ shown, sel, ctx, house }) {
   const y = st.years, box = h('div', { class: 'chart' });
   const pts = (rows) => rows.slice(0, y * 12 + 1).map(r => ({ time: `${r.month}-01`, value: r.total }));
   const series = [];
@@ -151,6 +142,9 @@ function chartPanel({ shown, sel, ctx }) {
   const marks = sel.levels ? markersOf(sel, ctx.known, y) : [];
   shown.forEach(r => series.push({ name: r.sc.name, title: r.sc.name.length > 20 ? `${r.sc.name.slice(0, 19)}…` : r.sc.name, color: r.color, kind: 'line', data: pts(r.levels[1].rows),
     markers: r === sel ? marks : [] }));
+  /* הכסף שלנו בדירה: לא נזיל, ולכן קו לבד ולא חלק מהתרחישים */
+  const A = ctx.known.all, home = house && !A.houseOff && sel.levels;
+  if (home) series.push({ name: 'הכסף שלנו בדירה', title: 'הכסף שלנו בדירה', color: '--fg-2', kind: 'line', dashed: true, data: ownPath(house, A.house, sel.levels[1].rows.slice(0, y * 12 + 1).map(r => r.month)).map(r => ({ time: `${r.month}-01`, value: r.value })) });
   if (series.length) timeChart(box, { series, format: v => short(v), wheel: false }).catch(e => mount(box, errorState({ title: 'הגרף לא נטען', error: e })));
   const ret = V.INTO[sel.sc.into].returns;
   return panel('התרחישים לאורך השנים', noteText(`הקו: ${ret[1]}% בשנה · הקווים הדקים: הטווח של התרחיש שנבחר`),
@@ -166,11 +160,13 @@ function markersOf(sel, known, years) {
   const place = e => { const side = taken[e.up ? 'up' : 'down'], x = at(e.month); if (!e.text || seen.has(e.text) || x < gap / 3 || side.some(t => Math.abs(t - x) < gap)) return ''; seen.add(e.text); side.push(x); return e.text; };
   const list = [
     ...(sel.sc.events || []).map(e => ({ month: e.month, up: e.amount > 0, text: e.label })),
-    ...known.steps.map(s => ({ month: s.from, up: s.amount > 0, text: s.label })),
+    ...known.steps.filter(s => !s.house).map(s => ({ month: s.from, up: s.amount > 0, text: s.label })),
     ...known.pays.map(p => ({ month: p.month, up: false, text: p.label })),
     ...known.planned.map(p => ({ month: p.month, up: false, text: p.label })),
     ...known.loans.filter(l => l.end && l.payment).map(l => ({ month: end(l), up: true, text: l.name ? `סוף ${l.name}` : 'סוף הלוואה' })),
   ].filter(e => e.month > from && e.month <= to).sort((a, b) => a.month.localeCompare(b.month))
+    /* כמה דברים באותו חודש ובאותו כיוון = סימן אחד */
+    .filter((e, i, all) => all.findIndex(x => x.month === e.month && x.up === e.up) === i)
     .map(e => ({ time: `${e.month}-01`, position: e.up ? 'belowBar' : 'aboveBar', shape: e.up ? 'arrowUp' : 'arrowDown', color: sel.color, text: place(e) }));
   if (low.index) list.push({ time: `${low.month}-01`, position: 'belowBar', shape: 'circle', color: '--attn', text: 'הנקודה הנמוכה' });
   return list.sort((a, b) => a.time.localeCompare(b.time));

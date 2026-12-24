@@ -26,6 +26,7 @@ import * as F from '../engines/flowView.js';
 import * as H from '../engines/homeView.js';
 import { creditItems, bankItems } from '../engines/pendingView.js';
 import { loansView } from '../engines/loans.js';
+import { houseView } from '../engines/house.js';
 import { freshness } from '../engines/freshness.js';
 import { withoutPrice } from '../engines/priceCoverage.js';
 import { investSeries } from '../engines/series.js';
@@ -234,6 +235,8 @@ function loansPanel({ spend, today }) {
   const my = iso => `${Number(iso.slice(5, 7))}/${iso.slice(2, 4)}`;
   const label = l => l.name || (l.end ? `הלוואה עד ${my(l.end)}` : l.start ? `הלוואה מ-${my(l.start)}` : 'הלוואה');
   const shade = i => `color-mix(in srgb, var(--accent) ${LOAN_SHADES[Math.min(i, LOAN_SHADES.length - 1)]}, var(--line-strong))`;
+  const house = houseView({ doc: spend.house, bank: spend.bank, loans: V, today }), next = house && house.next;
+  const home = next ? h('a', { class: 'hm-line hm-house', href: hrefOf('save', 'house') }, h('span', null, 'הדירה, התשלום הבא', h('small', null, `${next.label}, ${next.month ? `${nameOf(next.month)} ${next.month.slice(0, 4)}${next.guess ? ' (הנחה)' : ''}` : 'עוד בלי תאריך'}`)), num(ils0(next.left))) : null;
   const missing = open.filter(l => l.status === 'needs').length;
   const subs = [V.interestNow ? `מזה ${ils0(V.interestNow)} ריבית` : null, V.viaSalary >= V.payment - 1 && V.payment ? 'מנוכה מהשכר' : null, missing ? `בלי ${missing === 1 ? 'הלוואה אחת שחסרים לה' : `${missing} הלוואות שחסרים להן`} פרטים` : null].filter(Boolean);
   return panel('הלוואות והתחייבויות', more('לפירוט', 'spend', 'loans'),
@@ -242,8 +245,9 @@ function loansPanel({ spend, today }) {
         h('div', { class: 'hm-big' }, num(ils0(V.balance)), h('small', null, 'נשאר להחזיר')),
         h('div', { class: 'hm-split' }, open.map((l, i) => (l.balance ? h('i', { style: { flexGrow: String(l.balance), background: shade(i) } }) : null))),
         open.map((l, i) => h('a', { class: 'hm-line', href: `${hrefOf('spend', 'loans')}/${encodeURIComponent(l.id)}` }, h('span', null, h('i', { class: 'dot', style: { background: shade(i) } }), label(l)), num(l.balance === null ? '—' : ils0(l.balance))))),
+      home,
       h('div', { class: 'hm-sum' }, h('b', null, 'החזר חודשי', subs.length ? h('small', null, subs.join(', ')) : null), num(ils0(V.payment)))]
-      : h('div', { class: 'panel-b' }, h('p', { class: 'small muted' }, 'אין הלוואות פתוחות בעו"ש שנקלט.')));
+      : h('div', { class: 'panel-b' }, h('p', { class: 'small muted' }, 'אין הלוואות פתוחות בעו"ש שנקלט.'), home));
 }
 
 /* ── מה מחכה לך: כל שורה עם הפעולה שלה ── */

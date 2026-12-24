@@ -36,8 +36,9 @@ export function knownBody({ D, ctx, redraw }) {
   const line = (name, sub, value, action) => h('div', { class: 'fc-ev' }, h('span', null, name, sub ? h('small', { class: 'muted' }, sub) : null), value, action);
   const flip = (id, off, label) => { const i = h('input', { type: 'checkbox', checked: off ? null : true, 'aria-label': `לכלול בתחזית: ${label}` }); i.addEventListener('change', attempt(redraw, () => write(`off.${id}`, i.checked ? null : true))); return i; };
 
-  const steps = K.steps.map(s => line(s.label || 'שינוי קבוע', `מ${monthName(s.from)}${s.to ? ` עד ${monthName(s.to)}` : ' והלאה'}`, h('span', null, num(signed(s.amount), dir(s.amount)), h('small', { class: 'muted' }, 'בחודש')), remove(s)));
-  const pays = K.pays.map(p => line(p.label || 'תשלום', monthName(p.month), num(ils0(-p.amount), 'down'), remove(p)));
+  const home = A.house && (A.house.pays.length || A.house.steps.length) ? line(h('a', { href: hrefOf('save', 'house') }, 'הדירה'), [A.house.pays.length === 1 ? 'תשלום אחד' : `${A.house.pays.length} תשלומים`, A.house.steps.length ? ', משכנתה' : null, A.house.steps.some(s => s.amount > 0) ? ' ושכר דירה' : null], num(ils0(-A.house.pays.reduce((a, p) => a + p.amount, 0)), A.houseOff ? 'muted' : 'down'), flip('house', A.houseOff, 'הדירה')) : null;
+  const steps = K.steps.filter(s => !s.house).map(s => line(s.label || 'שינוי קבוע', `מ${monthName(s.from)}${s.to ? ` עד ${monthName(s.to)}` : ' והלאה'}`, h('span', null, num(signed(s.amount), dir(s.amount)), h('small', { class: 'muted' }, 'בחודש')), remove(s)));
+  const pays = K.pays.filter(p => !p.house).map(p => line(p.label || 'תשלום', monthName(p.month), num(ils0(-p.amount), 'down'), remove(p)));
   const loans = A.loans.map(l => {
     const now = l.inAvg - l.payment, sub = !l.payment ? 'נגמרה, וההחזר שלה עוד בתוך הממוצע' : [`מתפנה אחרי ${monthName(l.end)}`, Math.abs(now) >= 1 ? [`. עד אז `, num(signed(now)), ' מול הממוצע'] : null, l.proposed ? '. התנאים מחכים לאישור' : null];
     return line(loanName(l), sub, h('span', null, num(signed(l.payment || l.inAvg), l.off ? 'muted' : 'up'), h('small', { class: 'muted' }, 'בחודש')), flip(l.id, l.off, loanName(l)));
@@ -75,15 +76,15 @@ export function knownBody({ D, ctx, redraw }) {
     pays.length ? group('תשלומים', null, ...pays) : null,
     group('כבר ידוע לאפליקציה', explain('כבר ידוע לאפליקציה',
       'הלוואות: כשהלוואה נגמרת, ההחזר שלה מתפנה לחיסכון. החיסכון הממוצע נמדד על חודשי העבר, ולא תמיד ההחזר היה בכולם, ולכן עד הסיום יש תיקון קטן.',
-      'הוצאות מתוכננות: מה שנרשם בבית. בתרחיש "ממשיכים כמו היום" הממוצע כבר כולל הוצאות חד-פעמיות, ולכן נספר רק מה שמעל הממוצע.', 'הורדת הסימון מוציאה את השורה מהתחזית בלבד.'),
-      ...loans, planned,
+      'הדירה: התחנות שעוד לא שולמו, יתרת העלויות, החזר המשכנתה ושכר הדירה, מתוך מסך "הדירה". מה שהמשכנתה מממנת לא יורד מהכסף הנזיל.', 'הוצאות מתוכננות: מה שנרשם בבית. בתרחיש "ממשיכים כמו היום" הממוצע כבר כולל הוצאות חד-פעמיות, ולכן נספר רק מה שמעל הממוצע.', 'הורדת הסימון מוציאה את השורה מהתחזית בלבד.'),
+      home, ...loans, planned,
       A.missing ? h('small', null, A.missing === 1 ? 'הלוואה אחת לא בפנים: ' : `${A.missing} הלוואות לא בפנים: `, h('a', { href: hrefOf('spend', 'loans') }, 'חסרים תנאים')) : null,
-      !loans.length && !planned && !A.missing ? h('small', null, 'אין כרגע הלוואות פעילות או הוצאות מתוכננות.') : null),
+      !home && !loans.length && !planned && !A.missing ? h('small', null, 'אין כרגע הלוואות פעילות או הוצאות מתוכננות.') : null),
     h('label', { class: 'fc-target small' }, 'כסף שכבר בצד היום ', explain('כסף שכבר בצד', 'החיסכון בתחזית מתחיל מ-0. אם יש כסף בעו"ש או בפיקדון שמיועד לתשלומים, מזינים אותו כאן, והוא מצטרף לחיסכון מהיום ומקבל אותה תשואה.'), cash));
 }
 
 /* ── לוח התשלומים: האם יש מספיק בכל תשלום ── */
-export function paymentsBody({ ctx, sel }) {
+export function paymentsBody({ ctx, sel, portOn }) {
   const K = ctx.known;
   if (!K.pays.length || !sel.levels) return h('div', { class: 'panel-b' }, emptyState({ title: 'אין עדיין תשלומים', text: 'מוסיפים ב"ידוע מראש": סוג "תשלום", סכום וחודש. כאן יופיע לכל תשלום אם יש מספיק כסף נזיל, ומאיפה הוא יורד.' }));
   const rows = V.paymentCheck(sel, K), extra = V.requiredForPayments(sel.sc, ctx, K), missing = rows.some(r => r.missing);
@@ -100,7 +101,7 @@ export function paymentsBody({ ctx, sel }) {
     { key: 'left', label: 'נשאר אחריו', num: true, render: r => (r.outside ? '' : num(ils0(r.left), r.left < 0 ? 'down' : '')) },
   ], rows, rowKey: r => r.id })),
   h('p', { class: 'small fc-line' }, 'סך התשלומים ', num(ils0(rows.reduce((a, r) => a + r.amount, 0))), '. ',
-    missing && extra ? ['כדי שלא יחסר, צריך לחסוך עוד ', h('b', null, num(ils0(Math.ceil(extra)))), ' בחודש.'] : missing ? 'גם חיסכון גדול יותר לא יספיק עד אז.' : `לפי "${sel.sc.name}" יש מספיק בכל תשלום.`)];
+    missing && extra ? ['כדי שלא יחסר, צריך לחסוך עוד ', h('b', null, num(ils0(Math.ceil(extra)))), ' בחודש.', portOn ? null : ' תיק ההשקעות לא נכלל כרגע.'] : missing ? 'גם חיסכון גדול יותר לא יספיק עד אז.' : `לפי "${sel.sc.name}" יש מספיק בכל תשלום.`)];
 }
 
 /* ── כמה צריך לחסוך כדי להגיע לסכום בתאריך ── */
