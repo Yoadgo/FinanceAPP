@@ -12,7 +12,7 @@ import * as store from '../../core/store.js';
 import { BUCKET } from '../../engines/spend.js';
 import * as V from '../../engines/pendingView.js';
 import { applyLocal, markOneOff, setOffset, setBankNotes, bankNote, setHouse } from './data.js';
-import { hasHouse } from '../../engines/house.js';
+import { hasHouse, HOUSE_CAT } from '../../engines/house.js';
 import { catPicker, ensureCategory, dm } from './common.js';
 
 const signed = v => ils(v, { digits: 0, sign: true });
@@ -71,7 +71,7 @@ export function bankForm({ picked, side, start = null, data, redraw, onKind = ()
     }
     busy = true; label();
     const spend = kind.bucket === BUCKET.consume;
-    await saveBank({ data, rows, fields: { ...fields, bucket: kind.bucket }, label: kind.label, note: text(rows), once: !spend ? false : once.checked || same(rows) ? once.checked : undefined, target: house ? house.value : '', redraw });
+    await saveBank({ data, rows, fields: { ...fields, bucket: kind.bucket }, label: kind.label, note: text(rows), once: !spend ? false : once.checked || same(rows) ? once.checked : undefined, target: house ? house.value || (same(rows) ? '' : undefined) : undefined, redraw });
     busy = false;
     redraw();
   }
@@ -146,15 +146,17 @@ export function noteForm(r, data, redraw) {
 /* fields = null: לאשר את הסיווג הקיים בלי לשנות אותו.
    note = טקסט לכל התנועות, '' מוחק · once = סימון חד-פעמי.
    undefined בשניהם: לא נוגעים.
-   target = תחנה או עלות בדירה. סוג אחר, או בלי בחירה: השיוך הקודם מוסר. */
-export async function saveBank({ data, rows, fields, label, note, once, target = '', redraw, undoFirst = null }) {
+   target = תחנה או עלות בדירה, '' מסיר, undefined לא נוגע. סיווג שאינו לקניית הבית
+   מסיר את השיוך תמיד. */
+export async function saveBank({ data, rows, fields, label, note, once, target, redraw, undoFirst = null }) {
   const items = rows.map(r => ({ id: r.id, fields: { ...(fields || {}), status: 'ok' } }));
   const before = rows.map(r => ({ id: r.id, fields: { bucket: r.bucket || '', category: r.category || '', subcategory: r.subcategory || '', status: r.status || 'pending' } }));
   /* אותו סוג ואותה קטגוריה: תת-קטגוריה של כלל הבנק (קרן, ריבית) נשארת */
   if (fields) rows.forEach((r, i) => { if (!fields.subcategory && r.bucket === fields.bucket && r.category === fields.category && BUCKET.consume !== r.bucket) items[i].fields.subcategory = r.subcategory || ''; });
   const notes = note === undefined ? [] : rows.filter(r => note !== bankNote(data, r.id)).map(r => ({ id: r.id, note }));
   const marks = once === undefined ? [] : rows.filter(r => once !== isOnce(data, r.id)).map(r => ({ id: r.id, note: once ? '' : null }));
-  const links = fields ? Object.fromEntries(rows.filter(r => linkOf(data, r.id) !== target).map(r => [`links.${r.id}`, target || null])) : {};
+  const to = fields && fields.category !== HOUSE_CAT ? '' : target;
+  const links = fields && to !== undefined ? Object.fromEntries(rows.filter(r => linkOf(data, r.id) !== to).map(r => [`links.${r.id}`, to || null])) : {};
   let notesBefore = null, marksBefore = null, linksBefore = null;
   try {
     if (fields && fields.bucket === BUCKET.consume) await ensureCategory(data, fields.category, fields.subcategory);
