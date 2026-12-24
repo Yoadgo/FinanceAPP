@@ -298,12 +298,16 @@ export async function planIbi(values, ctx) {
   base.attention = [...att.values()];
   /* תנועה בניירות שאינה מוכרת עוצרת את הקובץ (24.12.2026): כך כנראה תיראה יציאת
      מניות ל-IBKR. אם תירשם "הפחתת הון" היא תיראה כאיחוד מניות ותוריד גם את
-     המניות שנשארו, ולכן איחוד מתקבל רק כשהוא ברשימת הפיצולים בשוק. */
-  const strange = fresh.map(x => x.doc).filter(d => /^[A-Z]{1,5}$/i.test(clean(d.symbol)) && !SHARE_TYPES.has(clean(d.type))
+     המניות שנשארו, ולכן איחוד מתקבל רק כשהוא ברשימת הפיצולים בשוק.
+     גם קנייה או מכירה בלי מחיר, והטבה בכמות שלילית, נעצרות: מכירה ב-0 הייתה
+     נרשמת כהפסד של כל העלות. */
+  const noPrice = d => ['קניה חול מטח', 'מכירה חול מטח', 'קניה שח', 'מכירה שח'].includes(clean(d.type)) && !d.price;
+  const badShares = d => noPrice(d) || (clean(d.type) === 'הטבה' && d.qty < 0);
+  const strange = fresh.map(x => x.doc).filter(d => /^[A-Z]{1,5}$/i.test(clean(d.symbol)) && (!SHARE_TYPES.has(clean(d.type)) || badShares(d))
     && !(clean(d.type) === 'הפחתת הון' && (ctx.splits || []).some(s => s.symbol === clean(d.symbol).toUpperCase() && Math.abs(Date.parse(s.date) - Date.parse(d.date)) <= 14 * 86400000)));
   if (strange.length) {
     return { ...base, status: 'rejected',
-      warnings: [`תנועה בניירות שהאפליקציה לא מכירה: ${strange.slice(0, 5).map(d => `${clean(d.type)} · ${clean(d.symbol)} · ${dmy(d.date)}`).join(', ')}${strange.length > 5 ? '…' : ''}. לא נכתב כלום.`,
+      warnings: [`תנועה בניירות שהאפליקציה לא יודעת לרשום: ${strange.slice(0, 5).map(d => `${clean(d.type)} · ${clean(d.symbol)} · ${dmy(d.date)}`).join(', ')}${strange.length > 5 ? '…' : ''}. לא נכתב כלום.`,
         'אם אלה מניות שעברו ל-IBKR, צריך קודם ללמד את האפליקציה איך איביאי רושם יציאה. אם זה איחוד מניות, הוא מזוהה לבד תוך לילה ואפשר לגרור שוב מחר.'] };
   }
   const suspicious = base.attention.filter(a => !a.edge && (a.kinds.includes('inside') || a.kinds.includes('near'))).length;
