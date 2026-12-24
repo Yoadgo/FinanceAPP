@@ -117,7 +117,7 @@ function stationsPanel(X) {
   /* תשלום שלא נספר כאן, או שנספר גם בהוצאות החודש: אומרים, לא מתעלמים */
   const loose = v.unlinked.length, twice = v.unsorted.length;
   const warn = [loose ? h('span', { class: 'hs-warn' }, loose === 1 ? 'תנועה אחת "לקניית הבית" עוד לא שויכה' : `${loose} תנועות "לקניית הבית" עוד לא שויכו`) : null,
-    twice ? h('a', { class: 'hs-warn', href: hrefOf('spend', 'cashflow') }, twice === 1 ? 'תשלום אחד מסווג אחרת בעו"ש' : `${twice} תשלומים מסווגים אחרת בעו"ש`) : null];
+    twice ? h('a', { class: 'hs-warn', href: hrefOf('spend', v.unsorted.some(r => !r.bucket) ? 'pending' : 'cashflow') }, twice === 1 ? 'תשלום אחד לא מסווג "לקניית הבית" בעו"ש' : `${twice} תשלומים לא מסווגים "לקניית הבית" בעו"ש`) : null];
   return panel('hs-st', 'תחנות התשלום', h('div', { class: 'hs-tools small' }, warn, h('label', null, 'היתר הבנייה ', permit), h('label', null, sure, ' כבר התקבל'),
     explain('היתר הבנייה', 'החוזה סופר את חודשי הבנייה מההיתר, ולכן כל התאריכים אחריו נגזרים ממנו. עד שההיתר מתקבל זו הנחה, ואפשר לשנות אותה ולראות מה זה עושה.')),
   h('div', { class: 'panel-b' },
