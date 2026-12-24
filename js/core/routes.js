@@ -20,7 +20,7 @@ export const WORLDS = [
       { id: 'strategy', label: 'אסטרטגיה', stage: 3, load: () => import('../screens/invest/strategy.js') },
       { id: 'transactions', label: 'תנועות', stage: 3, load: () => import('../screens/invest/transactions.js') },
       { id: 'tax', label: 'מס ועמלות', stage: 3, load: () => import('../screens/invest/tax.js') },
-      { id: 'stock', label: 'ניירות ויומן', stage: 3, load: () => import('../screens/invest/stock.js') },
+      { id: 'stock', label: 'כרטיס נייר', stage: 3, load: () => import('../screens/invest/stock.js') },
       { id: 'planner', label: 'תכנון קנייה', stage: 3 },
     ],
   },

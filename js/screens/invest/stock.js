@@ -1,45 +1,45 @@
 /* ================================================================
-   STOCK — כרטיס נייר. "מה עשיתי עם הנייר הזה, מה יצא לי, ומה יקרה
-   אם אמכור עכשיו". (יועד, 30.9.2026. כולל את יומן המחקר.)
-
-   בצד: כל הניירות — מוחזקים קודם, עם סימן אם יש תזה.
-   במרכז, לנייר שנבחר:
-     · גרף סגירות עם נקודות כניסה (▲) ויציאה (▼) וקו העלות הממוצעת
-     · נטו על הנייר: ממומש + לא ממומש − עמלות, ומול IVV
-     · "אם אמכור עכשיו": עמלה משוערת, מס 25% פחות זיכוי פתוח, נשאר ביד
-     · סטטיסטיקות מסחר: כניסות, יציאות, % מרוויחות, החזקה ממוצעת
-     · התזה, רשומה חדשה, וציר זמן של רשומות ועסקאות
+   STOCK — כרטיס נייר (24.12.2026). "מה עשיתי עם הנייר, מה יצא לי,
+   ומה אם אמכור עכשיו". כולל את יומן המחקר. הכול במסך אחד:
+     1. שלושה מספרים: הרווח אחרי עמלות, מול IVV בתקופת ההחזקה, ומה
+        מוחזק עכשיו.
+     2. המחיר, עם נקודה לכל חודש שבו פעלתי וקו העלות הממוצעת.
+     3. שורת כרטיסים מצומצמת. לחיצה פותחת את הפירוט ליד הגרף: התזה,
+        ההיסטוריה (מומש, עמלות, פעולות), סטטיסטיקות, אם אמכור עכשיו,
+        והקניות שעדיין מוחזקות.
    קישור ישיר: #/invest/stock/GOOGL. החישוב: engines/stock.js,
-   engines/journal.js, engines/efficiency.js. טקסט = textContent בלבד.
+   journal.js, efficiency.js, ledger.js. טקסט = textContent בלבד.
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, chip, note, kpi } from '../../ui/components.js';
 import { toast } from '../../ui/toast.js';
-import { usd, ils, pct, qty as fq, day, todayIso, dirClass } from '../../core/format.js';
+import { usd, pct, qty as fq, day, todayIso, dirClass } from '../../core/format.js';
 import { hrefOf, stockHref } from '../../core/routes.js';
 import { session } from '../../core/auth.js';
 import * as store from '../../core/store.js';
 import * as liveApi from '../../core/live.js';
 import { loadInvest, loadMarket, hasHistory, autoHistoryError } from './data.js';
-import { efficiency, verdictText } from '../../engines/efficiency.js';
-import { KINDS, normalizeEntry, currentThesis, timeline, targetGap, symbolsIndex } from '../../engines/journal.js';
-import { stockSummary, tradeMarkers, TAX_RATE } from '../../engines/stock.js';
+import { efficiency } from '../../engines/efficiency.js';
+import { KINDS, normalizeEntry, currentThesis, entriesFor, targetGap, symbolsIndex } from '../../engines/journal.js';
+import { stockSummary, stockYears, tradeMarkers, monthDots, TAX_RATE } from '../../engines/stock.js';
+import { tradeGroups } from '../../engines/ledger.js';
 import { friction } from '../../engines/friction.js';
-import { tradeChart, legend } from '../../ui/charts.js';
+import { tradeChart } from '../../ui/charts.js';
 import { comparePicker } from '../../ui/comparePicker.js';
 import { compareSymbols, rebasePct, closeBefore } from '../../engines/compare.js';
 import { BENCHMARK } from '../../config.js';
 import { lotsPanel } from './lots.js';
 
-let selected = null;
-let kind = 'thesis';
-/* טיוטה: מה שהוקלד נשמר כשמחליפים סוג רשומה (לא נמחק, ולא נקרא שוב מהמסד) */
-let draft = { text: '', date: '', target: '', exit: '' };
+const DAY = 86400000;
+const RANGES = [['1y', 'שנה'], ['3y', '3 שנים'], ['all', 'מהקנייה הראשונה']];
+let selected = null, view = 'thesis', range = 'all';
+/* מה שהוקלד ולא נשמר, לנייר שמוצג: לא נמחק כשעוברים בין הכרטיסים */
+let draft = {};
 
 export async function render(el, ctx) {
   const fromHash = decodeURIComponent(String(location.hash).split('/')[3] || '').toUpperCase();
   if (/^[A-Z][A-Z0-9.]{0,9}$/.test(fromHash)) selected = fromHash;
-  mount(el, head(), loading('card'), loading('table'));
+  mount(el, head(), loading('kpis'), loading('card'), loading('table'));
   let inv, market, live, entries;
   try {
     [inv, market, live, entries] = await Promise.all([loadInvest(), loadMarket(), liveApi.ready().catch(() => null), store.list('journal')]);
@@ -64,8 +64,8 @@ export async function render(el, ctx) {
   draw(el, ctx, { inv, market, live, entries, index, eff, creditsUsd, creditNote });
 }
 
-function head() {
-  return h('div', { class: 'world-head' }, h('h1', null, 'ניירות'), h('span', { class: 'question' }, 'מה עשיתי עם הנייר, מה יצא לי, ומה אם אמכור עכשיו'));
+function head(tools) {
+  return h('div', { class: 'world-head' }, h('h1', null, 'כרטיס נייר'), tools || null);
 }
 
 function priceOf(sym, live, market) {
@@ -76,213 +76,171 @@ function priceOf(sym, live, market) {
   return null;
 }
 
+function symbolPicker(index, onPick) {
+  const group = (label, list) => (list.length ? h('optgroup', { label }, list.map(s => h('option', { value: s.symbol, selected: s.symbol === selected ? true : null }, s.symbol))) : null);
+  const held = index.filter(s => s.qty > 0), rest = index.filter(s => !(s.qty > 0)).sort((a, b) => a.symbol.localeCompare(b.symbol));
+  const el = h('select', { class: 'btn st-pick', 'aria-label': 'נייר' }, group('מוחזקים, הגדולים קודם', held), group('לא מוחזקים', rest));
+  el.addEventListener('change', () => onPick(el.value));
+  return el;
+}
+
 function draw(el, ctx, data) {
-  const { index } = data;
-  const side = h('nav', { class: 'journal-list', 'aria-label': 'ניירות' },
-    index.map(s => h('button', {
-      type: 'button', class: 'journal-sym', 'aria-pressed': String(s.symbol === selected),
-      onclick: () => {
-        if (s.symbol !== selected) draft = { text: '', date: '', target: '', exit: '' };
-        selected = s.symbol;
-        history.replaceState(null, '', stockHref(s.symbol));      // קישור שאפשר לשתף, בלי טעינה מחדש
-        draw(el, ctx, data);
-      },
-    },
-    h('span', { class: 'sym' }, s.symbol),
-    h('span', { class: 'small muted' }, s.qty > 0 ? `${fq(s.qty)} יח'` : 'נסגר'),
-    s.thesis ? chip('תזה', 'accent') : (s.qty > 0 ? chip('אין תזה', 'attn') : null))));
-  mount(el, head(), h('div', { class: 'journal' }, side, main(el, ctx, data)));
-}
-
-function main(el, ctx, data) {
-  const { inv, market, live, entries, eff } = data;
-  const sym = selected;
+  const { inv, market, live, entries, index, eff } = data, sym = selected;
+  const redraw = () => draw(el, ctx, data);
+  const go = s => { selected = s; draft = {}; history.replaceState(null, '', stockHref(s)); redraw(); };   // קישור שאפשר לשתף, בלי טעינה מחדש
   const px = priceOf(sym, live, market);
-  const thesis = currentThesis(sym, entries);
-  const s = data.index.find(x => x.symbol === sym);
-  const found = eff && eff.bySymbol.find(x => x.symbol === sym);
-  const effRow = found && !found.incomplete ? found : null;
-
-  const header = h('div', { class: 'panel-h' },
-    h('h2', null, h('span', { class: 'sym' }, sym), ' ', s.qty > 0 ? chip(`מוחזק · ${fq(s.qty)}`, 'up') : chip('לא מוחזק')),
-    h('span', { class: 'chart-note' }, px ? num(`${usd(px.price, { digits: 2 })} · ${day(px.asOf)}`) : 'אין מחיר'));
-
-  const verdict = effRow
-    ? h('div', { class: `verdict ${effRow.worth ? 'good' : 'bad'}` },
-      h('span', { class: 'mark', 'aria-hidden': 'true' }, effRow.worth ? '✓' : '✗'),
-      h('b', null, effRow.worth ? `שווה מול ${BENCHMARK}` : `לא שווה מול ${BENCHMARK}`),
-      h('p', null, verdictText(effRow, BENCHMARK)))
-    : note(found && found.incomplete ? `חסרים מחירים לחלק מהעסקאות בנייר הזה, ולכן אין פסק דין מול ${BENCHMARK} — חלקי היה מטעה.`
-      : eff ? 'לנייר הזה עוד אין פרוסות למדידה מול המדד.'
-      : `אין עדיין היסטוריית מחירים${autoHistoryError ? ` (המשיכה האוטומטית נכשלה: ${autoHistoryError})` : ''}. אפשר למשוך ידנית במסך המיגרציה.`, { kind: 'info' });
-
-  /* התזה הנוכחית */
-  let thesisCard;
-  if (thesis) {
-    const gap = px ? targetGap(px.price, thesis.target) : null;
-    thesisCard = h('div', { class: 'card', style: { display: 'grid', gap: '8px' } },
-      h('div', { class: 'eyebrow' }, `התזה הנוכחית · ${day(thesis.date)} · ${session.nameOf(thesis.createdBy)}`),
-      h('p', { class: 'journal-text' }, thesis.text),
-      h('div', { style: { display: 'flex', gap: '16px', flexWrap: 'wrap' } },
-        thesis.target ? h('div', null, h('span', { class: 'small muted' }, 'מחיר יעד '), num(usd(thesis.target, { digits: 2 })),
-          gap === null ? null : h('span', { class: 'small' }, ' · ', gap > 0 ? num(`עוד ${pct(gap * 100)} ליעד`, 'muted') : num('היעד הושג', 'up'))) : null,
-        thesis.exit ? h('div', null, h('span', { class: 'small muted' }, 'תנאי יציאה: '), thesis.exit) : null));
-  } else {
-    thesisCard = h('div', { class: 'card' }, h('b', null, 'אין עדיין תזה לנייר הזה'),
-      h('p', { class: 'small muted' }, s.qty > 0 ? 'למה קנית? מה המחיר שבו תסתפק, ומתי תודה שטעית? שלוש שורות עכשיו יחסכו ניחוש בעוד חצי שנה.' : 'אפשר לכתוב לקח על העסקאות שנסגרו.'));
-  }
-
-  const tl = timeline(sym, entries, inv.rawRows);
-  const tlList = tl.length ? h('ol', { class: 'timeline' }, tl.map(it => timelineItem(it, el, ctx))) : h('p', { class: 'small muted' }, 'אין עדיין אירועים.');
-
-  /* ── מספרים ── */
   const S = stockSummary(sym, inv.rows, { price: px ? px.price : null, creditsUsd: data.creditsUsd });
-  const chartBox = h('div', { class: 'stock-chart' });
-  const hist = market.history[sym] || [];
-  const markers = tradeMarkers(sym, inv.rows);
-  /* השוואה לטיקר (יועד, 2.10.2026): כשנבחר נייר להשוואה, כל הגרף עובר לאחוזים
-     מתחילת הטווח — הנייר, העלות הממוצעת וקווי ההשוואה — כדי שיהיו על ציר אחד. */
-  const legendBox = h('div');
-  const pickerS = hist.length > 20 ? comparePicker({ key: 'stock', symbols: compareSymbols(market.history, { exclude: [sym] }), onChange: () => drawTrade() }) : null;
-  const chartPart = hist.length > 20
-    ? h('div', null, h('div', { class: 'cmp-bar' }, pickerS.el), chartBox, legendBox,
-        ...(market.splitsApplied || []).filter(x => x.symbol === sym).map(x => note(
-          `המחירים לפני ${day(x.date)} הוכפלו ב-${x.ratio < 1 ? `${Math.round(1 / x.ratio)} (איחוד מניות: כל ${Math.round(1 / x.ratio)} מניות הפכו לאחת)` : `1/${Math.round(x.ratio)} (פיצול מניות)`}, כדי שהגרף יהיה רציף. מחירי העסקאות ביומן נשארים כמו שבוצעו.`, { kind: 'info' })))
-    : note(hasHistory(market) ? `אין היסטוריית מחירים ל-${sym} בגיליון המחירים, ולכן אין גרף. כדי להוסיף: להוסיף את הנייר לגיליון "FinanceAPP — מחירים".`
-      : `אין עדיין היסטוריית מחירים${autoHistoryError ? ` (המשיכה האוטומטית נכשלה: ${autoHistoryError})` : ''}, ולכן אין גרף.`, { kind: 'info' });
-  let tc = null;
-  const fillNotes = (inv.splitFills || []).filter(x => x.symbol === sym).map(x => note(
-    `בתיק ${x.portfolio} הפיצול מ-${day(x.date)} עוד לא רשום בקובץ של הברוקר. הכמות חושבה לפי יחס הפיצול: ${fq(x.before)} הפכו ל-${fq(x.after)}.`, { kind: 'info' }));
-  const drawTrade = async () => {
-    /* שנה לפני הכניסה הראשונה, כדי לראות באיזו מגמה נקנה הנייר (יועד, 23.12.2026:
-       "מספיק זמן אחורה"; קודם 30 יום) */
-    const from = S.firstDate ? new Date(Date.parse(S.firstDate) - 365 * 86400000).toISOString().slice(0, 10) : '';
-    const cut = hist.filter(x => x.date >= from);
-    const closes = cut.length > 1 ? cut : hist;
-    const cmp = pickerS.selected();
-    let opts = { closes, markers, avgCost: S.qty > 0 ? S.avgCost : null, height: 300 };
-    if (cmp.length) {
-      const f0 = closes[0].date, base = closeBefore(hist, f0) || closes[0].close;
-      const p = v => `${v > 0 ? '+' : ''}${v.toFixed(Math.abs(v) < 10 ? 1 : 0)}%`;
-      opts = { ...opts, format: p,
-        closes: rebasePct(hist, f0).map(x => ({ date: x.time, close: x.value })),
-        avgCost: S.qty > 0 ? (S.avgCost / base - 1) * 100 : null,
-        overlays: cmp.map(c => ({ color: c.color, data: rebasePct(market.history[c.sym] || [], f0) })) };
-    }
-    mount(legendBox, legend([
-      { label: cmp.length ? `${sym} · % מתחילת הגרף` : 'סגירה', color: '--s-1' }, { label: '▲ קנייה', color: '--up' }, { label: '▼ מכירה', color: '--down' },
-      ...cmp.map(c => ({ label: `${c.sym} · %`, color: c.color })),
-      ...(S.qty > 0 ? [{ label: `עלות ממוצעת ${usd(S.avgCost, { digits: 2 })}`, color: '--fg-2', dashed: true }] : [])]));
-    if (tc) { tc.remove(); tc = null; }
-    chartBox.replaceChildren();
-    try { tc = await tradeChart(chartBox, opts); }
-    catch (e) { mount(chartBox, note(`הגרף לא נטען: ${e.message || e}`, { kind: 'bad' })); }
-  };
-  /* setTimeout ולא requestAnimationFrame: rAF לא רץ בלשונית מוסתרת, והגרף לא היה מצויר עד שחוזרים אליה */
-  if (hist.length > 20) setTimeout(drawTrade, 0);
+  const found = eff && eff.bySymbol.find(x => x.symbol === sym), E = found && !found.incomplete ? found : null;
+  const edge = E ? S.net - E.benchPnl : null, held = S.qty > 1e-9;
+  const thesis = currentThesis(sym, entries), lots = inv.positions.filter(p => p.symbol === sym);
+  const X = { el, ctx, data, sym, px, S, thesis, lots, redraw };
 
-  const edge = effRow ? effRow.edge : null;
-  const strip = h('div', { class: 'strip' },
-    kpi({ label: 'נטו על הנייר', value: usd(S.net, { sign: true }), cls: dirClass(S.net), ctx: S.qty > 0 ? 'כולל מה שעדיין מוחזק, לפי המחיר עכשיו' : 'כל העסקאות נסגרו',
-      trace: { title: `נטו על ${sym}`, total: S.net, totalText: usd(S.net),
-        formula: 'רווח ממומש (מכירות, FIFO) + רווח לא ממומש (מה שמוחזק × המחיר עכשיו − העלות שלו) − כל העמלות ששולמו על הנייר.',
-        parts: [{ label: 'ממומש', valueText: usd(S.realized) }, { label: 'לא ממומש', valueText: usd(S.unrealized ?? 0) }, { label: 'עמלות', valueText: usd(-S.commissions) }],
-        partsSum: S.realized + (S.unrealized ?? 0) - S.commissions } }),
-    kpi({ label: 'ממומש', value: usd(S.realized, { sign: true }), size: 'sm', cls: dirClass(S.realized), ctx: `${S.closedTrades} מכירות` }),
-    kpi({ label: 'לא ממומש', value: S.qty > 0 ? usd(S.unrealized, { sign: true }) : '—', size: 'sm', cls: dirClass(S.unrealized),
-      ctx: S.qty > 0 ? `${fq(S.qty)} יח' · עלות ${usd(S.openCost)}` : 'אין אחזקה' }),
-    kpi({ label: 'עמלות', value: usd(S.commissions), size: 'sm', ctx: `${S.entries + S.exits} עסקאות` }),
-    kpi({ label: `מול ${BENCHMARK}`, value: edge === null ? '—' : usd(edge, { sign: true }), size: 'sm', cls: dirClass(edge),
-      ctx: effRow ? (effRow.worth ? 'שווה — הכה את המדד' : 'לא שווה — המדד היה עושה יותר') : (found && found.incomplete ? 'חסרים מחירים' : 'דרושה היסטוריית מחירים') }));
+  const strip = h('div', { class: 'strip lead' },
+    kpi({ label: held ? 'הרווח על הנייר, אחרי עמלות' : 'הרווח על הנייר, אחרי עמלות. לא מוחזק', value: S.unrealized === null && held && !S.closedTrades ? '—' : usd(S.net, { sign: true }), cls: dirClass(S.net),
+      ctx: held ? (S.unrealized === null ? 'אין מחיר לנייר, ולכן אין רווח על מה שמוחזק' : ['מומש ', num(usd(S.realized, { sign: true })), ', על הנייר ', num(usd(S.unrealized, { sign: true })), ', עמלות ', num(usd(-S.commissions))]) : ['מומש ', num(usd(S.realized, { sign: true })), ', עמלות ', num(usd(-S.commissions))] }),
+    kpi({ label: `מול ${BENCHMARK} בתקופת ההחזקה`, value: edge === null ? '—' : usd(edge, { sign: true }), size: 'sm', cls: dirClass(edge),
+      ctx: E ? [`${BENCHMARK} על אותו כסף ובאותם ימים: `, num(usd(E.benchPnl, { sign: true }))] : found ? 'חסרים מחירים לחלק מהעסקאות' : 'אין עדיין מה למדוד' }),
+    kpi({ label: 'מוחזק עכשיו', value: held ? usd(S.value ?? S.openCost) : '—', size: 'sm',
+      ctx: held ? [num(fq(S.qty)), ' מניות, עלות ממוצעת ', num(usd(S.avgCost, { digits: 2 })), S.value === null ? ', לפי עלות' : ''] : 'אין אחזקה פתוחה' }));
 
-  const kv = (label, value, cls = '') => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), num(value, cls));
-  const N = S.sellNow;
-  const sellCard = h('div', { class: 'card', style: { display: 'grid', gap: '6px' } },
-    h('div', { class: 'card-title' }, 'אם אמכור עכשיו'),
-    N ? [
-      kv(`שווי שוק (${fq(S.qty)} × ${usd(px.price, { digits: 2 })})`, usd(N.value)),
-      kv(`עמלת מכירה משוערת${N.perPortfolio.length > 1 ? ` (${N.perPortfolio.length} תיקים)` : ''}`, usd(-N.fee)),
-      kv('רווח לפני מס', usd(N.gain, { sign: true }), dirClass(N.gain)),
-      kv(`מס רווח הון משוער (${Math.round(TAX_RATE * 100)}%)`, usd(-N.taxBefore)),
-      N.creditUsed > 0.005 ? kv('פחות זיכוי מס פתוח בתיק (הפסדים שמומשו השנה)', usd(N.creditUsed), 'up') : null,
-      h('hr', { class: 'sep' }),
-      kv('רווח אחרי מס ועמלה', usd(N.afterTax, { sign: true }), dirClass(N.afterTax)),
-      kv('נשאר ביד', usd(N.cashOut)),
-      kv('הנייר מההתחלה, אם אמכור עכשיו', usd(N.lifetimeAfterTax, { sign: true }), dirClass(N.lifetimeAfterTax)),
-      h('p', { class: 'small muted', style: { margin: 0 } }, 'הערכה: המס בפועל מחושב בשקלים וכולל את שינוי השער, והעמלה היא הממוצע של מכירות קודמות. זיכוי מס פתוח מקזז רק באותו תיק.'),
-      data.creditNote ? h('p', { class: 'small', style: { margin: 0 } }, data.creditNote) : null,
-    ] : h('p', { class: 'small muted' }, S.qty > 0 ? 'אין מחיר עדכני לנייר — אי אפשר להעריך.' : 'אין אחזקה פתוחה בנייר הזה.'));
+  /* הכרטיסים: מספר אחד לכל אחד, והפירוט ליד הגרף */
+  const gap = thesis && px ? targetGap(px.price, thesis.target) : null;
+  const tiles = [
+    { id: 'thesis', label: 'התזה שלי', value: thesis ? (thesis.target ? `יעד ${usd(thesis.target)}` : 'נכתבה') : 'עוד לא נכתבה', ctx: thesis ? (gap === null ? day(thesis.date) : gap > 0 ? `עוד ${pct(gap * 100, { sign: false })} ליעד` : 'היעד הושג') : 'למה אני מחזיק, ומתי אצא', body: thesisView },
+    { id: 'history', label: 'ההיסטוריה של הנייר', value: usd(S.realized, { sign: true }), cls: dirClass(S.realized), ctx: `מומש. עמלות ${usd(S.commissions)}`, body: historyView },
+    S.closedTrades ? { id: 'stats', label: 'סטטיסטיקות מסחר', value: pct(S.winRate * 100, { sign: false, digits: 0 }), ctx: 'מהמכירות היו ברווח', body: statsView } : null,
+    S.sellNow ? { id: 'sell', label: 'אם אמכור עכשיו', value: usd(S.sellNow.cashOut), ctx: 'נכנס ליד, אחרי מס ועמלה', body: sellView } : null,
+    lots.length ? { id: 'lots', label: 'הקניות שעדיין מוחזקות', value: String(lots.reduce((a, p) => a + p.lots.length, 0)), ctx: S.firstDate ? `הראשונה ${day(lots.flatMap(p => p.lots.map(l => String(l.date).slice(0, 10))).sort()[0])}` : '', body: lotsView } : null,
+  ].filter(Boolean);
+  const cur = tiles.find(t => t.id === view) || tiles[0];
 
-  const statsCard = h('div', { class: 'card', style: { display: 'grid', gap: '6px' } },
-    h('div', { class: 'card-title' }, 'סטטיסטיקות מסחר'),
-    kv('כניסות / יציאות', `${S.entries} / ${S.exits}`),
-    kv('מכירות מרוויחות', S.winRate === null ? '—' : `${S.wins} מתוך ${S.closedTrades} · ${pct(S.winRate * 100, { sign: false, digits: 0 })}`),
-    kv('החזקה ממוצעת עד מכירה', S.avgHoldDays === null ? '—' : `${Math.round(S.avgHoldDays)} ימים`),
-    kv('מחיר קנייה ממוצע', S.avgBuy === null ? '—' : usd(S.avgBuy, { digits: 2 })),
-    kv('מחיר מכירה ממוצע', S.avgSell === null ? '—' : usd(S.avgSell, { digits: 2 }), S.avgSell !== null && S.avgBuy !== null ? dirClass(S.avgSell - S.avgBuy) : ''),
-    kv('עמלה ממוצעת לעסקה', S.entries + S.exits ? usd(S.commissions / (S.entries + S.exits), { digits: 2 }) : '—'),
-    kv('פעיל מאז', S.firstDate ? day(S.firstDate) : '—'),
-    kv('תיקים', S.portfolios.join(', ') || '—'),
-    h('p', { class: 'small muted', style: { margin: 0 } }, 'מחירים ממוצעים מותאמים לפיצולים (מפרוסות ה-FIFO).'));
-
-  /* הקניות שעדיין מוחזקות — סגור כברירת מחדל (עבר ממסך האחזקות) */
-  const open = inv.positions.filter(p => p.symbol === sym);
-  const lots = open.length ? h('details', { class: 'fold' },
-    h('summary', null, `הקניות שעדיין מוחזקות · ${open.reduce((a, p) => a + p.lots.length, 0)}`),
-    open.map(p => lotsPanel(p, inv, px ? px.price : null))) : null;
-
-  return h('section', { class: 'panel' }, header,
-    h('div', { class: 'panel-b', style: { display: 'grid', gap: '14px' } },
-      chartPart, ...fillNotes, strip,
-      h('div', { class: 'grid cols-2' }, sellCard, statsCard), lots,
-      verdict,
-      h('div', { class: 'eyebrow' }, 'תזה ויומן'),
-      thesisCard, form(sym, px, el, ctx),
-      h('div', { class: 'eyebrow' }, `ציר זמן · ${tl.length}`), tlList));
+  mount(el, head(symbolPicker(index, go)), strip,
+    h('div', { class: 'one one-stock' }, chartPanel(X),
+      h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, cur.label), cur.id === 'thesis' && thesis ? h('span', { class: 'chart-note' }, `${day(thesis.date)}, ${session.nameOf(thesis.createdBy)}`) : null), h('div', { class: 'panel-b' }, cur.body(X))),
+      h('div', { class: 'st-tiles', role: 'group', 'aria-label': 'פירוט' }, tiles.map(t => h('button', { type: 'button', class: 'st-tile', 'aria-pressed': String(t === cur), onclick: () => { view = t.id; redraw(); } },
+        h('span', { class: 'label' }, t.label), /[א-ת]/.test(t.value) ? h('b', null, t.value) : num(t.value, t.cls || ''), h('small', null, t.ctx))))));
 }
 
-function form(sym, px, el, ctx) {
-  const date = h('input', { type: 'date', value: draft.date || todayIso(), 'aria-label': 'תאריך', max: todayIso() });
-  const text = h('textarea', { rows: '3', placeholder: kind === 'thesis' ? 'למה אני מחזיק את הנייר הזה?' : kind === 'lesson' ? 'מה למדתי?' : 'מה השתנה?', 'aria-label': 'טקסט', maxlength: '4000' });
-  const target = h('input', { type: 'number', step: '0.01', min: '0', placeholder: px ? `למשל ${Math.round(px.price * 1.2)}` : 'מחיר יעד', 'aria-label': 'מחיר יעד ($)' });
-  const exit = h('input', { type: 'text', placeholder: 'למשל: מתחת ל-$300, או אם הצמיחה בענן נעצרת', 'aria-label': 'תנאי יציאה', maxlength: '500' });
-  text.value = draft.text; target.value = draft.target; exit.value = draft.exit;
-  const keep = () => { draft = { text: text.value, date: date.value, target: target.value, exit: exit.value }; };
-  const msg = h('span', { class: 'small' });
-  const save = h('button', { class: 'btn primary', type: 'submit' }, 'שמירה');
-  const kinds = h('div', { class: 'seg', role: 'group', 'aria-label': 'סוג רשומה' },
-    Object.entries(KINDS).map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(kind === k), onclick: () => { keep(); kind = k; f.replaceWith(form(sym, px, el, ctx)); } }, l)));
-  const f = h('form', { class: 'card journal-form', style: { display: 'grid', gap: '8px' } },
-    h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' } }, h('b', null, 'רשומה חדשה'), kinds, date),
-    text,
-    kind === 'thesis' ? h('div', { class: 'grid cols-2' },
-      h('label', { class: 'small' }, 'מחיר יעד ($)', target),
-      h('label', { class: 'small' }, 'תנאי יציאה', exit)) : null,
-    h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center' } }, save, msg));
-  f.addEventListener('submit', async e => {
-    e.preventDefault();
-    const { entry, problems } = normalizeEntry({ symbol: sym, date: date.value, kind, text: text.value, target: target.value, exit: exit.value });
-    if (problems.length) { msg.textContent = problems.join(' · '); msg.className = 'small down'; return; }
-    save.disabled = true; msg.textContent = 'שומר…'; msg.className = 'small muted';
-    try {
-      const id = `j-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-      await store.put('journal', id, entry);
-      draft = { text: '', date: '', target: '', exit: '' };
-      toast('נשמר ביומן');
-      render(el, ctx);
-    } catch (err) { save.disabled = false; msg.textContent = `השמירה נכשלה: ${err.message || err}`; msg.className = 'small down'; }
-  });
+/* ── המחיר והפעולות ── */
+function chartPanel({ data, sym, S }) {
+  const { inv, market } = data, hist = market.history[sym] || [];
+  const notes = [
+    ...(market.splitsApplied || []).filter(x => x.symbol === sym).map(x => note(`${x.ratio < 1 ? `איחוד מניות ב-${day(x.date)}: כל ${Math.round(1 / x.ratio)} הפכו לאחת` : `פיצול מניות ב-${day(x.date)}: כל אחת הפכה ל-${Math.round(x.ratio)}`}. המחירים שלפני הותאמו כדי שהגרף יהיה רציף.`, { kind: 'info' })),
+    ...(inv.splitFills || []).filter(x => x.symbol === sym).map(x => note(`בתיק ${x.portfolio} הפיצול מ-${day(x.date)} עוד לא רשום בקובץ של הברוקר. הכמות חושבה: ${fq(x.before)} הפכו ל-${fq(x.after)}.`, { kind: 'info' }))];
+  const title = h('h2', null, 'המחיר והפעולות שלי');
+  if (hist.length <= 20) {
+    return h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, title), h('div', { class: 'panel-b' },
+      note(hasHistory(market) ? `אין היסטוריית מחירים ל-${sym}. כדי שיהיה גרף צריך להוסיף את הנייר לגיליון המחירים.` : `אין עדיין היסטוריית מחירים${autoHistoryError ? ` (המשיכה האוטומטית נכשלה: ${autoHistoryError})` : ''}.`, { kind: 'info' }), notes));
+  }
+  const box = h('div', { class: 'chart', style: { height: '280px' } }), read = h('div', { class: 'st-read' });
+  const dots = monthDots(tradeMarkers(sym, inv.rows)), last = data.market.history[sym][hist.length - 1];
+  const picker = comparePicker({ key: 'stock', symbols: compareSymbols(market.history, { exclude: [sym] }), onChange: () => paint() });
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'טווח' }, RANGES.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(range === k), onclick: ev => { range = k; [...seg.children].forEach(b => b.setAttribute('aria-pressed', String(b === ev.currentTarget))); paint(); } }, l)));
+  let chart = null, seq = 0;
+  const key = (c, t) => h('span', null, h('i', { style: { background: `var(${c})` } }), t);
+  const say = (cmp, at) => {
+    const did = at && !cmp.length ? dots.filter(d => d.date.slice(0, 7) === at.time.slice(0, 7)) : [];
+    mount(read, at ? [num(day(at.time), 'muted'), h('b', null, sym, ' ', num(cmp.length ? pct(at.value) : usd(at.value, { digits: 2 }))), did.map(d => h('span', { class: d.side === 'buy' ? 'up' : 'down' }, `${d.side === 'buy' ? 'קנייה' : 'מכירה'} החודש: ${fq(d.qty)} ב-`, num(usd(d.price, { digits: 2 }))))]
+      : [key('--up', 'קנייה'), key('--down', 'מכירה'), h('span', { class: 'muted' }, 'נקודה לכל חודש, גדולה יותר = יותר מניות'), ...cmp.map(c => key(c.color, `${c.sym}, באחוזים`))]);
+  };
+  const paint = async () => {
+    const my = ++seq, cmp = picker.selected(), end = Date.parse(last.date);
+    /* מהקנייה הראשונה = שנה לפניה, כדי לראות באיזו מגמה נקנה (יועד, 23.12.2026) */
+    const start = range === 'all' ? (S.firstDate ? Date.parse(S.firstDate) - 365 * DAY : 0) : end - (range === '1y' ? 365 : 3 * 365) * DAY;
+    const from = new Date(start).toISOString().slice(0, 10), cut = hist.filter(x => x.date >= from), closes = cut.length > 1 ? cut : hist, f0 = closes[0].date;
+    let opts = { closes, markers: dots.filter(d => d.date >= f0), avgCost: S.qty > 0 ? S.avgCost : null, height: null, onHover: at => say(cmp, at) };
+    if (cmp.length) {
+      const base = closeBefore(hist, f0) || closes[0].close;
+      opts = { ...opts, format: v => `${v > 0 ? '+' : ''}${v.toFixed(Math.abs(v) < 10 ? 1 : 0)}%`, closes: rebasePct(hist, f0).map(x => ({ date: x.time, close: x.value })),
+        avgCost: S.qty > 0 ? (S.avgCost / base - 1) * 100 : null, overlays: cmp.map(c => ({ color: c.color, data: rebasePct(market.history[c.sym] || [], f0) })) };
+    }
+    say(cmp, null);
+    if (chart) { chart.remove(); chart = null; }
+    try { const made = await tradeChart(box, opts); if (my !== seq) made.remove(); else chart = made; }
+    catch (e) { mount(box, note(`הגרף לא נטען: ${e.message || e}`, { kind: 'bad' })); }
+  };
+  setTimeout(paint, 0);                                  // ולא rAF: הוא לא רץ בלשונית מוסתרת
+  return h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, title, h('div', { class: 'tools' }, picker.el, seg)),
+    h('div', { class: 'panel-b fit' }, read, box), notes.length ? h('details', { class: 'fold st-notes' }, h('summary', null, 'פיצול מניות: איך זה חושב'), notes) : null);
+}
+
+const kv = (label, value, cls = '') => h('div', { class: 'kv' }, h('span', null, label), /[א-ת]/.test(value) ? h('span', null, value) : num(value, cls));
+
+/* ── ההיסטוריה: לפי שנה, ואז כל הפעולות ── */
+function historyView({ data, sym, S }) {
+  const Y = stockYears(sym, data.inv.rows), T = tradeGroups(data.inv.rawRows, data.inv.rows).filter(t => t.symbol === sym), many = S.portfolios.length > 1;
+  const money = v => num(usd(v, { sign: true }), dirClass(Math.round(v)));
+  return [
+    h('table', { class: 'dense st-years' }, h('thead', null, h('tr', null, ['שנה', 'מומש', 'עמלות', 'אחרי עמלות'].map((t, i) => h('th', { scope: 'col', class: i ? 'num' : '' }, t)))),
+      h('tbody', null, Y.map(y => h('tr', null, h('td', null, y.year), h('td', { class: 'num' }, y.sales ? money(y.realized) : '—'), h('td', { class: 'num' }, num(usd(-y.commissions))), h('td', { class: 'num' }, money(y.net)))),
+        Y.length > 1 ? h('tr', { class: 'total' }, h('td', null, 'ביחד'), h('td', { class: 'num' }, money(S.realized)), h('td', { class: 'num' }, num(usd(-S.commissions))), h('td', { class: 'num' }, money(S.realized - S.commissions))) : null)),
+    h('h3', { class: 'st-h' }, 'הפעולות'),
+    h('table', { class: 'dense' }, h('thead', null, h('tr', null, ['תאריך', 'פעולה', 'מניות', 'מחיר', 'רווח'].map((t, i) => h('th', { scope: 'col', class: i > 1 ? 'num' : '' }, t)))),
+      h('tbody', null, T.map(t => h('tr', null, h('td', null, num(day(t.date))), h('td', null, t.side === 'buy' ? 'קנייה' : 'מכירה', many ? h('small', { class: 'muted' }, ` ${t.portfolio}`) : null), h('td', { class: 'num' }, num(fq(t.qty))), h('td', { class: 'num' }, num(usd(t.price, { digits: 2 }))), h('td', { class: 'num' }, t.pnl !== null && t.side === 'sell' ? money(t.pnl) : ''))))),
+    h('p', { class: 'small muted' }, 'הרווח בכל מכירה הוא לפני עמלות. פעולה שבוצעה בכמה חלקים באותו יום היא שורה אחת.')];
+}
+
+/* ── סטטיסטיקות: רק מה שאומר משהו על איך סחרתי ── */
+function statsView({ S }) {
+  const max = Math.max(Math.abs(S.avgWin || 0), Math.abs(S.avgLoss || 0));
+  const bar = (label, v, cls) => h('div', { class: 'st-bar' }, h('span', null, label), h('div', null, h('i', { class: cls, style: { width: `${max ? (Math.abs(v || 0) / max) * 100 : 0}%` } })), num(v === null ? '—' : usd(v, { sign: true }), v === null ? '' : cls));
+  return [
+    bar('רווח ממוצע במכירה טובה', S.avgWin, 'up'), bar('הפסד ממוצע במכירה רעה', S.avgLoss, 'down'),
+    h('div', { class: 'st-kvs' },
+      kv('מכירות ברווח', `${S.wins} מתוך ${S.closedTrades}`), kv('זמן החזקה ממוצע עד מכירה', `${Math.round(S.avgHoldDays)} ימים`),
+      kv('קניתי במחיר ממוצע', usd(S.avgBuy, { digits: 2 })), kv('מכרתי במחיר ממוצע', usd(S.avgSell, { digits: 2 }), dirClass(S.avgSell - S.avgBuy))),
+    h('p', { class: 'small muted' }, 'לפני עמלות. המחירים מותאמים לפיצולים.')];
+}
+
+/* ── אם אמכור עכשיו ── */
+function sellView({ data, S }) {
+  const N = S.sellNow, seg = [['נכנס ליד', N.cashOut, 'var(--accent)'], ['מס משוער', N.tax, 'var(--s-3)'], ['עמלה', N.fee, 'var(--s-2)']].filter(x => x[1] > 0.5);
+  return [
+    h('div', { class: 'fr-bar', role: 'img', 'aria-label': seg.map(x => `${x[0]} ${usd(x[1])}`).join(', ') }, seg.map(([, v, c]) => h('i', { style: { flexGrow: String(v), background: c } }))),
+    h('div', { class: 'st-read' }, seg.map(([l, v, c]) => h('span', null, h('i', { style: { background: c } }), l, ' ', num(usd(v))))),
+    h('div', { class: 'st-kvs' },
+      kv('שווי עכשיו', usd(N.value)), kv('הרווח על מה שמוחזק, אחרי מס ועמלה', usd(N.afterTax, { sign: true }), dirClass(N.afterTax)),
+      kv('כל הרווח מהנייר מההתחלה, אחרי הכול', usd(N.lifetimeAfterTax, { sign: true }), dirClass(N.lifetimeAfterTax)),
+      N.creditUsed > 0.5 ? kv('מזה נחסך במס, בזכות הפסדים שמומשו השנה', usd(N.creditUsed), 'up') : null),
+    h('p', { class: 'small muted' }, `הערכה: מס של ${Math.round(TAX_RATE * 100)}% על הרווח בדולרים. בפועל הוא מחושב בשקלים וכולל את שינוי השער.${N.perPortfolio.length > 1 ? ' זיכוי מס מקזז רק באותו תיק.' : ''}${data.creditNote ? ` ${data.creditNote}` : ''}`)];
+}
+
+const lotsView = ({ data, lots, px }) => lots.map(p => lotsPanel(p, data.inv, px ? px.price : null));
+
+/* ── התזה: שלושה שדות. שמירה מוסיפה רשומה ליומן, הקודמת נשארת בו. ── */
+function thesisView(X) {
+  const { sym, px, thesis, data } = X, was = { text: thesis ? thesis.text : '', target: thesis && thesis.target ? String(thesis.target) : '', exit: thesis ? thesis.exit || '' : '' };
+  const field = (k, el) => { el.value = draft[k] ?? was[k]; el.addEventListener('input', () => { draft[k] = el.value; sync(); }); return el; };
+  const text = field('text', h('textarea', { rows: '4', maxlength: '4000', placeholder: 'עוד לא נכתב' })), target = field('target', h('input', { type: 'number', step: '0.01', min: '0', placeholder: px ? `עכשיו ${px.price.toFixed(2)}` : '' })), exit = field('exit', h('input', { type: 'text', maxlength: '500', placeholder: 'למשל: סגירה מתחת לתמיכה' }));
+  const save = h('button', { type: 'submit', class: 'btn primary sm' }, thesis ? 'שמירת תזה מעודכנת' : 'שמירה');
+  const sync = () => { save.disabled = !text.value.trim() || (text.value === was.text && target.value === was.target && exit.value === was.exit); };
+  sync();
+  const f = h('form', { class: 'st-form' }, h('label', null, 'למה אני מחזיק', text), h('div', { class: 'st-two' }, h('label', null, 'מחיר יעד, בדולרים', target), h('label', null, 'מה יגרום לי לצאת', exit)), save);
+  f.addEventListener('submit', async e => { e.preventDefault(); save.disabled = true; if (!await saveEntry(X, { kind: 'thesis', text: text.value, target: target.value, exit: exit.value })) save.disabled = false; });
+  const others = entriesFor(sym, data.entries).filter(e => !thesis || e.id !== thesis.id).sort((a, b) => b.date.localeCompare(a.date));
+  return [f, h('details', { class: 'fold', open: draft.more ? true : null, ontoggle: e => { draft.more = e.currentTarget.open; } }, h('summary', null, others.length ? `עוד מהיומן · ${others.length}` : 'הוספת עדכון או לקח'), noteForm(X), others.map(e => noteItem(X, e)))];
+}
+
+async function saveEntry({ el, ctx, sym }, input) {
+  const { entry, problems } = normalizeEntry({ symbol: sym, date: todayIso(), ...input });
+  if (problems.length) { toast(problems.join(', ')); return false; }
+  try {
+    await store.put('journal', `j-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, entry);
+    draft = { more: draft.more }; toast('נשמר ביומן'); render(el, ctx);
+    return true;
+  } catch (err) { toast(`השמירה נכשלה: ${err.message || err}`, { ms: 12000 }); return false; }
+}
+
+function noteForm(X) {
+  const kind = h('select', { class: 'btn sm', 'aria-label': 'סוג' }, ['update', 'lesson'].map(k => h('option', { value: k }, KINDS[k])));
+  const date = h('input', { type: 'date', class: 'btn sm', value: todayIso(), max: todayIso(), 'aria-label': 'תאריך' }), text = h('input', { type: 'text', class: 'btn sm', maxlength: '4000', placeholder: 'מה השתנה, או מה למדתי', 'aria-label': 'טקסט' });
+  text.value = draft.note || ''; text.addEventListener('input', () => { draft.note = text.value; });
+  const f = h('form', { class: 'st-note' }, kind, date, text, h('button', { type: 'submit', class: 'btn sm' }, 'הוספה'));
+  f.addEventListener('submit', e => { e.preventDefault(); saveEntry(X, { kind: kind.value, date: date.value, text: text.value }); });
   return f;
 }
 
-function timelineItem(it, el, ctx) {
-  if (it.type !== 'note') {
-    const label = { buy: 'קנייה', sell: 'מכירה', split: 'פיצול' }[it.type];
-    return h('li', { class: `tl-trade ${it.type}` },
-      num(day(it.date), 'muted'),
-      h('span', null, h('b', null, label), ' ', num(`${fq(it.qty)}${it.type !== 'split' && it.price ? ` @ ${usd(it.price, { digits: 2 })}` : ''}`), h('span', { class: 'small muted' }, ` · ${it.portfolio}`)));
-  }
-  const e = it.entry;
+function noteItem({ el, ctx }, e) {
   const del = h('button', { class: 'btn sm ghost', type: 'button' }, 'מחיקה');
   let armed = false;
   del.addEventListener('click', async () => {
@@ -291,14 +249,6 @@ function timelineItem(it, el, ctx) {
     try { await store.voidDoc('journal', e.id); toast('הרשומה נמחקה (נשמרת במסד כמבוטלת)'); render(el, ctx); }
     catch (err) { del.disabled = false; toast(`המחיקה נכשלה: ${err.message || err}`); }
   });
-  return h('li', { class: `tl-note ${e.kind}` },
-    num(day(e.date), 'muted'),
-    h('div', { style: { display: 'grid', gap: '4px' } },
-      h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } },
-        chip(KINDS[e.kind] || e.kind, e.kind === 'thesis' ? 'accent' : e.kind === 'lesson' ? 'attn' : ''),
-        h('span', { class: 'small muted' }, session.nameOf(e.createdBy)),
-        e.target ? h('span', { class: 'small' }, 'יעד ', num(usd(e.target, { digits: 2 }))) : null,
-        del),
-      h('p', { class: 'journal-text' }, e.text),
-      e.exit ? h('p', { class: 'small' }, h('span', { class: 'muted' }, 'תנאי יציאה: '), e.exit) : null));
+  return h('div', { class: 'st-entry' }, h('div', null, num(day(e.date), 'muted'), chip(KINDS[e.kind] || e.kind, e.kind === 'lesson' ? 'attn' : ''), h('span', { class: 'small muted' }, session.nameOf(e.createdBy)), e.target ? h('span', { class: 'small' }, 'יעד ', num(usd(e.target, { digits: 2 }))) : null, del),
+    h('p', { class: 'journal-text' }, e.text), e.exit ? h('p', { class: 'small muted' }, `יציאה: ${e.exit}`) : null);
 }

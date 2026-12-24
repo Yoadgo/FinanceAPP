@@ -36,6 +36,7 @@ export function stockSummary(symbol, rows, { price = null, creditsUsd = {} } = {
   const closed = PortfolioEngine.computeClosedTrades(mine);
   const realized = closed.reduce((s, t) => s + t.pnl, 0);
   const wins = closed.filter(t => t.pnl > 0).length, losses = closed.filter(t => t.pnl < 0).length;
+  const avgOfPnl = list => (list.length ? list.reduce((x, t) => x + t.pnl, 0) / list.length : null);
   const soldQty = closed.reduce((s, t) => s + t.qty, 0);
   const avgHoldDays = soldQty ? closed.reduce((s, t) => s + t.holdDays * t.qty, 0) / soldQty : null;
 
@@ -84,6 +85,7 @@ export function stockSummary(symbol, rows, { price = null, creditsUsd = {} } = {
     net: realized + (unrealized || 0) - commissions,
     entries: buys.length, exits: sells.length, closedTrades: closed.length, wins, losses,
     winRate: closed.length ? wins / closed.length : null,
+    avgWin: avgOfPnl(closed.filter(t => t.pnl > 0)), avgLoss: avgOfPnl(closed.filter(t => t.pnl < 0)),
     avgHoldDays, avgBuy, avgSell, sellFee,
     firstDate: trades.length ? trades.map(r => String(r.Date).slice(0, 10)).sort()[0] : null,
     portfolios: [...new Set(trades.map(r => r.Portfolio))],
@@ -112,4 +114,26 @@ export function tradeMarkers(symbol, rows) {
   seenBuy.forEach(b => add(b.date, 'buy', b.qty, b.px));
   return Object.values(by).map(g => ({ date: g.date, side: g.side, qty: g.qty, price: g.value / g.qty }))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.side === 'buy' ? -1 : 1));
+}
+
+/* ההיסטוריה של הנייר לפי שנה: מה מומש, כמה עמלות, ומה נשאר. הסכום על
+   כל השנים = realized ו-commissions של stockSummary (בדיקה). */
+export function stockYears(symbol, rows) {
+  const mine = rows.filter(r => symOf(r) === symbol), Y = {};
+  const get = d => { const y = String(d).slice(0, 4); return (Y[y] = Y[y] || { year: y, realized: 0, commissions: 0, sales: 0 }); };
+  PortfolioEngine.computeClosedTrades(mine).forEach(t => { const y = get(t.sellDate); y.realized += t.pnl; y.sales++; });
+  mine.filter(r => r.category === 'STOCKS').forEach(r => { get(r.Date).commissions += Math.abs(num(r.Commission)) + Math.abs(num(r.Fees)); });
+  return Object.values(Y).map(y => ({ ...y, net: y.realized - y.commissions })).sort((a, b) => b.year.localeCompare(a.year));
+}
+
+/* נקודה אחת לחודש ולכיוון, ביום הפעולה האחרון שלו ובמחיר הממוצע. בלי זה
+   עשרות סימנים מסתירים זה את זה. size: 1 = הפעולה הגדולה ביותר. */
+export function monthDots(markers) {
+  const M = {};
+  markers.forEach(m => {
+    const k = `${m.date.slice(0, 7)}|${m.side}`, g = (M[k] = M[k] || { date: m.date, side: m.side, qty: 0, value: 0 });
+    g.qty += m.qty; g.value += m.qty * m.price; if (m.date > g.date) g.date = m.date;
+  });
+  const list = Object.values(M), max = Math.max(0, ...list.map(g => g.qty));
+  return list.map(g => ({ date: g.date, side: g.side, qty: g.qty, price: g.value / g.qty, size: Math.sqrt(g.qty / max) })).sort((a, b) => a.date.localeCompare(b.date) || (a.side === 'buy' ? -1 : 1));
 }

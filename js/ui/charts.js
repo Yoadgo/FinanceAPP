@@ -136,15 +136,14 @@ export async function pnlChart(el, { pnl, hwm, dd, markers = [], overlays = [], 
   return chart;
 }
 
-/* גרף נייר: קו סגירות + נקודות כניסה (▲ ירוק, מתחת) ויציאה (▼ אדום,
-   מעל) + קו מקווקו של העלות הממוצעת של מה שעדיין מוחזק.
-   closes: [{ date, close }] · markers: [{ date, side, qty, price }]
+/* גרף נייר: קו סגירות + נקודות קנייה (ירוק) ומכירה (אדום) + קו מקווקו של העלות הממוצעת של מה שעדיין מוחזק.
+   closes: [{ date, close }] · markers: [{ date, side, qty, price, size }]
    נקודה בתאריך שאין לו סגירה (סוף שבוע, חור) נצמדת לסגירה הקודמת. */
 /* overlays: [{ color, data: [{ time, value }] }] — קווי השוואה. כשיש כאלה
    המסך שולח את הכול באחוזים מתחילת הטווח (גם closes ו-avgCost) ו-format של אחוז. */
-export async function tradeChart(el, { closes, markers = [], avgCost = null, height = 300, overlays = [], format = null }) {
+export async function tradeChart(el, { closes, markers = [], avgCost = null, height = 300, overlays = [], format = null, onHover = null }) {
   const L = await loadCharts();
-  el.style.height = `${height}px`;
+  if (height) el.style.height = `${height}px`;
   const grid = token('--grid'), muted = token('--muted'), fg = token('--fg-2');
   const fmt = format || (v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const chart = L.createChart(el, {
@@ -164,13 +163,14 @@ export async function tradeChart(el, { closes, markers = [], avgCost = null, hei
   const times = data.map(d => d.time);
   const snap = date => { let t = null; for (const x of times) { if (x <= date) t = x; else break; } return t || times[0]; };
   const up = token('--up'), down = token('--down');
+  /* נקודות (monthDots): במחיר הביצוע, גודל לפי הכמות. באחוזים אין מחיר ביצוע על הציר, והנקודה יושבת על הקו. */
   if (markers.length && L.createSeriesMarkers) {
-    const ms = markers.map(m => ({
-      time: snap(m.date), position: m.side === 'buy' ? 'belowBar' : 'aboveBar', color: m.side === 'buy' ? up : down,
-      shape: m.side === 'buy' ? 'arrowUp' : 'arrowDown', text: `${m.side === 'buy' ? '+' : '−'}${Math.round(m.qty)}`,
-    })).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
-    L.createSeriesMarkers(ser, ms);
+    L.createSeriesMarkers(ser, markers.map(m => ({
+      time: snap(m.date), color: m.side === 'buy' ? up : down, shape: 'circle', size: 0.5 + 1.5 * (m.size ?? 0.3),
+      ...(format ? { position: 'inBar' } : { position: 'atPriceMiddle', price: m.price }),
+    })).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0)));
   }
+  if (onHover) chart.subscribeCrosshairMove(e => { const v = e.time && e.seriesData.get(ser); onHover(v ? { time: String(e.time), value: v.value } : null); });
   if (avgCost !== null && (format ? isFinite(avgCost) : avgCost > 0)) ser.createPriceLine({ price: avgCost, color: fg, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'עלות' });
   overlays.forEach(o => {
     const c = o.color.startsWith('--') ? token(o.color) : o.color;
