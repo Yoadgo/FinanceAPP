@@ -22,7 +22,9 @@ section('בית — החודש והחודש הבא');
   eq(`${bars[2].left}|${bars[2].expected}|${bars[0].left}|${bars[0].expected}`, '-175|true|700|false', 'העמודה של החודש זהה למספר הראשי');
   const planned = { items: { a: { month: '2027-01', label: 'ביטוח', amount: 80 }, z: { month: '2027-03', label: 'טיול', amount: 500 }, gone: null } };
   const n = H.nextView({ flows, bank, planned, month: '2026-12' });
-  eq(`${n.month}|${n.income}|${n.running}|${n.planned}|${n.left}`, '2027-01|1000|375|80|545', 'הכנסות קבועות פחות חודש ממוצע פחות מה שתוכנן');
+  eq(`${n.month}|${n.income}|${n.running}|${n.planned}|${n.left}`, '2027-01|1000|375|80|545', 'הכנסה ממוצעת פחות חודש ממוצע פחות מה שתוכנן');
+  const bonus = flows.map(f => f.month === '2026-12' ? { ...f, income: 9000, fixedIncome: 9000 } : f);
+  eq(H.nextView({ flows: bonus, bank, planned, month: '2026-12' }).income, 1000, 'בונוס החודש לא נחשב הכנסה של החודש הבא');
   eq(`${n.items.length}|${n.later.length}`, '1|1', 'מה שתוכנן לחודש אחר לא נספר, ומה שהוסר נעלם');
   eq(H.nextView({ flows: [], bank: [], planned: null, month: '2026-12' }).left, null, 'בלי נתונים: לא 0');
 }
