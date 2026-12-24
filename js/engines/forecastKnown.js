@@ -34,7 +34,7 @@ export function loansKnown(view, capMonths, start) {
     if (!plan.length && !inAvg) return;
     const pays = {};
     plan.forEach(r => { const m = r.date.slice(0, 7); pays[m] = (pays[m] || 0) + r.pay; });
-    items.push({ id: l.id, name: l.name, end: l.end ? l.end.slice(0, 7) : null, payment: plan.length ? r2(plan[0].pay - (plan[0].extra || 0)) : 0, inAvg, pays, viaSalary: l.viaSalary, proposed: l.status === 'proposed' });
+    items.push({ id: l.id, name: l.name, end: l.end ? l.end.slice(0, 7) : null, payment: plan.length ? l.payment : 0, today: plan.length && l.pays.length ? l.payment : 0, inAvg, pays, viaSalary: l.viaSalary, proposed: l.status === 'proposed' });
   });
   return { items: items.sort((a, b) => (a.end || '').localeCompare(b.end || '')), missing };
 }
@@ -58,11 +58,12 @@ export function knownOf({ doc, planned, loans, start }) {
    event = סכום חד-פעמי (+נכנס / −יוצא).
    הוצאה מתוכננת בתרחיש "כמו בפועל": הממוצע שלו כבר כולל חד-פעמיות (special),
    ולכן נספר רק מה שמעליו. אחרת אותו טיול היה יורד פעמיים.
-   תרחיש בסכום קבוע: הסכום שהוקלד הוא אחרי ההחזר של היום. */
+   תרחיש בסכום קבוע: הסכום שהוקלד הוא אחרי ההחזר של היום (today). הלוואה
+   שהתשלום הראשון שלה עוד לא ירד מקטינה גם אותו. */
 export function knownAt(known, month, { base, special = 0 }) {
   if (!known) return { change: 0, event: 0 };
   const steps = sum(known.steps.filter(s => s.from <= month && (!s.to || month <= s.to)), s => s.amount);
-  const loans = sum(known.loans, l => (base === 'fixed' ? l.payment : l.inAvg) - (l.pays[month] || 0));
+  const loans = sum(known.loans, l => (base === 'fixed' ? l.today : l.inAvg) - (l.pays[month] || 0));
   const plan = sum(known.planned.filter(p => p.month === month), p => p.amount);
   const planned = base === 'actual' ? Math.max(0, plan - Math.max(0, special || 0)) : plan;
   return { change: steps + loans, event: 0 - sum(known.pays.filter(p => p.month === month), p => p.amount) - planned };

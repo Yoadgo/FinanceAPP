@@ -3,6 +3,8 @@
 import { section, ok, eq } from './lib.mjs';
 import * as V from '../js/engines/forecastView.js';
 import * as K from '../js/engines/forecastKnown.js';
+import * as F from '../js/engines/flowView.js';
+import { loansView } from '../js/engines/loans.js';
 
 const near = (a, b, msg, tol = 0.01) => ok(Math.abs(a - b) < tol, `${msg} — קיבלתי ${a}, ציפיתי ${b}`);
 const cap = { actual: 1000, regular: 1500, special: 500, n: 4, months: ['2026-08', '2026-09', '2026-10', '2026-11'].map(month => ({ month })) };
@@ -60,8 +62,8 @@ section('תחזית — הלוואות והוצאות מתוכננות');
   const plan = (from, n, pay) => Array.from({ length: n }, (_, i) => ({ src: 'plan', date: `${V.addMonths(from, i)}-01`, pay }));
   const past = ms => ms.map(m => ({ date: `${m}-01`, amount: 400, notes: [] }));
   const view = { loans: [
-    { id: 'sal', name: 'א', status: 'ok', viaSalary: true, balance: 1, end: '2027-03-01', pays: past(['2026-10', '2026-11', '2026-12']), rows: plan('2026-12', 4, 400) },
-    { id: 'dir', name: 'ב', status: 'proposed', viaSalary: false, balance: 1, end: '2027-02-01', pays: past(['2026-11']), rows: plan('2027-01', 2, 300) },
+    { id: 'sal', name: 'א', status: 'ok', viaSalary: true, balance: 1, end: '2027-03-01', pays: past(['2026-10', '2026-11', '2026-12']), payment: 400, rows: plan('2026-12', 4, 400) },
+    { id: 'dir', name: 'ב', status: 'proposed', viaSalary: false, balance: 1, end: '2027-02-01', pays: past(['2026-11']), payment: 300, rows: plan('2027-01', 2, 300) },
     { id: 'x', status: 'needs', viaSalary: true, balance: null, pays: [], rows: [], end: null },
   ] };
   const L = K.loansKnown(view, cap.months.map(m => m.month), start);
@@ -101,4 +103,45 @@ section('תחזית — כמה צריך לחסוך, וההתאמה לפירוק'
   const [r] = V.compareScenarios([sc], ctx, { points: [2] }), B = V.breakdown(r, 2, { funds: ctx.funds });
   near(B.today + B.deposits + B.saving + B.changes + B.events + B.growth, B.total, 'הפירוק מסתכם');
   eq(`${B.today}|${B.changes}|${B.events}`, `10500|${21 * 200}|-2960`, 'היום כולל הכסף בצד; שינויים וסכומים חד-פעמיים בנפרד');
+}
+
+/* מקצה לקצה, משורות העו"ש (יועד, 24.12.2026: "כל ההלוואות האלה מנוכות מהשכר,
+   בגלל זה המשכורת שלי יותר נמוכה"). ברוטו 10,000, הוצאות 6,000. ההחזר
+   מוקטן מהמשכורת החל מספטמבר; בעו"ש רואים אותו יוצא וחוזר באותו סכום. */
+section('תחזית — החזר שמנוכה מהשכר נספר פעם אחת');
+{
+  const terms = { principal: 12000, start: '2026-08-01', first: '2026-09-01', months: 8, rate: 0, rateType: 'fixed', method: 'spitzer' };   // 1,500 בחודש, עד 4/2027
+  const bank = []; let n = 0;
+  const add = (date, amount, bucket, category, o = {}) => bank.push({ id: `r${++n}`, date, amount, bucket, category, subcategory: '', desc: category, status: 'ok', ...o });
+  ['07', '08', '09', '10', '11', '12'].forEach(m => {
+    const on = m >= '09';
+    add(`2026-${m}-01`, on ? 8500 : 10000, 'הכנסה', 'משכורת'); add(`2026-${m}-02`, -6000, 'צריכה', 'דיור');
+    if (on) { add(`2026-${m}-01`, -1500, 'הון', 'החזר הלוואה', { opCode: '293', ref: '5', subcategory: 'קרן' }); add(`2026-${m}-01`, 1500, 'הון', 'הלוואה בניכוי שכר', { opCode: '212' }); }
+  });
+  add('2026-12-31', -1, 'הון', 'העברה');
+  const anchor = { ref: '5', date: '2026-09-01', amount: -1500 }, fresh = { principal: 7000, start: '2026-11-03', first: '2027-01-01', months: 14, rate: 0, rateType: 'fixed', method: 'spitzer' };
+  const settings = items => ({ items });
+  const run = (items, base = 'actual') => {
+    const data = { bank, expenses: [], rows: [], loans: settings(items), offsets: null, oneOff: null }, { flows } = F.flowsOf(data, '2026-12');
+    const c = V.capacity(F.fullMonths(flows, bank, '2026-12-31')), L = K.loansKnown(loansView(bank, settings(items), '2026-12-31'), c.months.map(m => m.month), start);
+    const known = { ...none, loans: L.items }, p = V.projectScenario({ base, amount: 2500, into: 'deposit', funds: 'keep', events: [] }, { cap: c, start, years: 2, level: 0, known });
+    return { c, L, step: i => p.rows[i].saved - p.rows[i - 1].saved };
+  };
+  const a = run({ x: { ...terms, anchor } });
+  ok(a.L.items[0].viaSalary, 'ההחזר מזוהה כמנוכה מהשכר');
+  eq(`${a.c.n}|${a.c.actual}|${a.L.items[0].inAvg}`, '5|3100|900', 'הממוצע: 2 חודשים של 4,000 ו-3 של 2,500; ההחזר בתוכו 3 מ-5');
+  near(a.step(1), 2500, 'ינואר: 10,000 פחות 6,000 פחות החזר אחד של 1,500');
+  near(a.step(4), 2500, 'אפריל, ההחזר האחרון: עדיין פעם אחת');
+  near(a.step(5), 4000, 'ממאי ההחזר חוזר למשכורת, במלואו ופעם אחת');
+  /* הלוואה שהתקבלה וההחזר שלה מתחיל רק בינואר */
+  const b = run({ x: { ...terms, anchor }, y: fresh });
+  near(b.step(1), 2000, 'החזר חדש של 500 מוריד עוד 500, פעם אחת');
+  near(b.step(15), 4000, 'ואחרי ששתיהן נגמרו: בלי החזרים');
+  const f = run({ x: { ...terms, anchor }, y: fresh }, 'fixed');
+  near(f.step(1), 2000, 'סכום קבוע: ההחזר של היום כבר בפנים, והחדש עוד לא');
+  near(f.step(15), 4000, 'ובסוף משתחרר רק מה שהיה בפנים');
+  /* ריבית על הימים הראשונים מגדילה תשלום אחד, לא את מה שמתפנה */
+  const e = run({ y: { ...fresh, rate: 4.06 } }).L.items.find(l => l.id === 'y');
+  ok(e.pays['2027-01'] > e.pays['2027-02'] + 1, 'התשלום הראשון גבוה יותר');
+  near(e.payment, e.pays['2027-02'], 'ומה שמוצג הוא ההחזר הרגיל');
 }
