@@ -15,6 +15,7 @@
    ל-1/יחס (= גולמי) מאשר ל-1 (= כבר מותאם), הסגירות שלפני מוכפלות
    ב-1/יחס. כך פיצול ישן שכבר מותאם לא מותאם פעמיים.
    ================================================================ */
+import { isTransfer, fromOf, movedQty } from './transfers.js';
 
 const num = v => parseFloat((v == null ? '0' : v).toString().replace(/[^\d.-]/g, '')) || 0;
 const day = v => String(v || '').slice(0, 10);
@@ -28,7 +29,7 @@ const sameEvent = (e, p, d, ratio) => e.date === d
   || (!e.ports.has(p) && Date.parse(d) - Date.parse(e.date) <= 7 * 86400000 && Math.abs(Math.log(ratio / e.ratio)) < 0.02);
 
 export function splitEvents(rows) {
-  const sorted = (rows || []).filter(r => r.subCategory === 'SPLIT' || r.category === 'STOCKS')
+  const sorted = (rows || []).filter(r => r.subCategory === 'SPLIT' || r.category === 'STOCKS' || movedQty(r))
     .map((r, i) => ({ r, i, d: day(r.Date) }))
     .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i));
   const held = {}, ev = {};
@@ -42,7 +43,8 @@ export function splitEvents(rows) {
         if (same) same.ports.add(p); else list.push({ date: d, ratio, ports: new Set([p]) });
         held[k] = h + q;
       }
-    } else if (r.subCategory === 'BUY_STOCK') held[k] = h + Math.abs(q);
+    } else if (movedQty(r)) held[k] = h + movedQty(r);
+    else if (r.subCategory === 'BUY_STOCK') held[k] = h + Math.abs(q);
     else if (r.subCategory === 'SELL_STOCK') held[k] = h - Math.abs(q);
   });
   return Object.fromEntries(Object.entries(ev).map(([s, list]) => [s, list.map(({ date, ratio }) => ({ date, ratio }))]));
@@ -83,18 +85,20 @@ export function applyMarketSplits(rows, market) {
   const fills = [];
   [...(market || [])].sort((a, b) => (a.date < b.date ? -1 : 1)).forEach(({ symbol, date, ratio }) => {
     if (!(ratio > 0) || ratio === 1) return;
-    const mine = out.filter(r => sym(r) === symbol && (r.category === 'STOCKS' || r.subCategory === 'SPLIT'));
+    const mine = out.filter(r => sym(r) === symbol && (r.category === 'STOCKS' || r.subCategory === 'SPLIT' || isTransfer(r)));
     if (!mine.some(r => day(r.Date) < date)) return;
     const isRec = r => sym(r) === symbol && r.subCategory === 'SPLIT' && near(day(r.Date), date);
     const recorded = new Set(mine.filter(isRec).map(r => (r.Portfolio || '').trim()));
     const held = {};
     mine.filter(r => day(r.Date) < date && !isRec(r)).forEach(r => {
       const p = (r.Portfolio || '').trim(), q = num(r.Qty);
+      /* מניות שעברו תיק לפני הפיצול: הפיצול חסר (או רשום) בתיק שבו הן היו באותו יום */
+      if (isTransfer(r)) { held[p] = (held[p] || 0) + q; held[fromOf(r)] = (held[fromOf(r)] || 0) - q; return; }
       held[p] = (held[p] || 0) + (r.subCategory === 'SPLIT' ? q : r.subCategory === 'BUY_STOCK' ? Math.abs(q) : -Math.abs(q));
     });
     const missing = Object.keys(held).filter(p => held[p] > 0.01 && !recorded.has(p));
     if (!recorded.size && !missing.length) {
-      out = out.map(r => (sym(r) === symbol && day(r.Date) < date && (r.category === 'STOCKS' || r.subCategory === 'SPLIT')
+      out = out.map(r => (sym(r) === symbol && day(r.Date) < date && (r.category === 'STOCKS' || r.subCategory === 'SPLIT' || isTransfer(r))
         ? { ...r, Qty: num(r.Qty) * ratio, ExecutionRate: num(r.ExecutionRate) / ratio } : r));
       return;
     }

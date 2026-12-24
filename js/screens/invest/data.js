@@ -9,6 +9,7 @@ import { Classifier } from '../../engines/classifier.js';
 import { PortfolioEngine } from '../../engines/fifo.js';
 import { historyFromDocs } from '../../engines/series.js';
 import { adjustHistory, applyMarketSplits } from '../../engines/splits.js';
+import { resolveTransfers } from '../../engines/transfers.js';
 import { makeFxSeries, seriesFromYearDocs } from '../../engines/fx.js';
 import { refreshHistory, fillFxGaps, fillPriceGaps, marketSplits } from '../../core/market.js';
 import { BENCHMARK } from '../../config.js';
@@ -25,11 +26,12 @@ async function readInvest() {
   const [docs, splits] = await Promise.all([store.list('transactions'), marketSplits()]);
   /* rawRows — כפי שהברוקר רשם, לתצוגת התנועות. rows — אחרי התאמה לפיצולים, לכל חישוב. */
   const rawRows = Classifier.enrichAll(docs.map(toEngineRow));
-  const { rows, fills: splitFills } = applyMarketSplits(rawRows, splits);
+  const { rows: splitRows, fills: splitFills } = applyMarketSplits(rawRows, splits);
+  const { rows, issues: transferIssues } = resolveTransfers(splitRows);
   const positions = PortfolioEngine.computePositions(rows);
   const portfolios = [...new Set(rows.map(r => r.Portfolio).filter(Boolean))].sort();
   const lastDate = rawRows.reduce((m, r) => (r.Date > m ? r.Date : m), '');
-  cache = { docs, rows, rawRows, splits, splitFills, positions, portfolios, lastDate };
+  cache = { docs, rows, rawRows, splits, splitFills, transferIssues, positions, portfolios, lastDate };
   return cache;
 }
 

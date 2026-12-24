@@ -58,7 +58,7 @@ function draw(el, inv, market) {
   catch (err) { mount(el, head(), errorState({ title: 'החישוב נכשל', error: err })); return; }
 
   let S = null, deposits = null, error = null;
-  try { S = investSeries(rows, market.history, market.fx, BENCHMARK); deposits = depositsUsd(rows, market.fx); }
+  try { S = investSeries(rows, market.history, market.fx, BENCHMARK); deposits = depositsUsd(rows, market.fx, market.history); }
   catch (err) { error = err && err.code === 'fx-missing' && autoFxError ? new Error(`${err.message}. ההשלמה האוטומטית של השערים נכשלה: ${autoFxError}.`) : err; }
 
   const filters = h('div', { class: 'seg', role: 'group', 'aria-label': 'תיק' },

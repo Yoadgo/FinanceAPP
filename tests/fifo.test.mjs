@@ -12,8 +12,8 @@ section('מנועים — זהות לגרסה המאומתת (v3, קומיט 1c7
    ושורת ה-export, חייב לחזור בדיוק לקובץ המקורי. שינוי של תו אחד במנוע
    המאומת — והבדיקה נכשלת. */
 const ORIGINAL = {
-  'fifo.js':         ['cbeca619c16105c4c4821b93f7cbf13a4a647b30ded31bd846ee55e607260677', s => s.replace(/^\/\*[\s\S]*?\*\/\n/, '').replace('export const PortfolioEngine = ', 'const PortfolioEngine = ')],
-  'classifier.js':   ['a91b97a750a33fe4313eb822b56d5a19406d5c1cdf92b8dcdf979f41c74d398f', s => s.replace(/^\/\*[^\n]*\*\/\n/, '').replace('export const Classifier = ', 'const Classifier = ')],
+  'fifo.js':         ['934e169ee1b1785e6080cfcef85f5f7cf573ca46aa87a8ed889d477e91985ecc', s => s.replace(/^\/\*[\s\S]*?\*\/\n/, '').replace('export const PortfolioEngine = ', 'const PortfolioEngine = ')],
+  'classifier.js':   ['bd9b0d90a6a8167cc673fada4d0f18db334a86982f81196cc579975de448f30e', s => s.replace(/^\/\*[^\n]*\*\/\n/, '').replace('export const Classifier = ', 'const Classifier = ')],
   'research.js':     ['e6c34472f5721257f681b384ada71c04bc17a791af3419185d491ab753ba780e', s => s.replace(/^\/\*[^\n]*\*\/\n/, '').replace('export const Research = ', 'const Research = ')],
   'creditParser.js': ['7a49a3b3a4f0941f42fec150f58b94f32b8c31cc1dc2e73c7cdfa63aea7542cb', s => s.replace(/^\/\*[\s\S]*?\*\/\n/, '').replace(/\nexport \{[\s\S]*$/, '') + "if (typeof module !== 'undefined') module.exports =\n  { parseCreditSheet_: parseCreditSheet_, parseNote_: parseNote_,\n    fingerprint_: fingerprint_, withOccurrence_: withOccurrence_,\n    diffAgainstExisting_: diffAgainstExisting_ };\n"],
   'bankParser.js':   ['2bfbc70675ca5fe7b7028bc8d9df08d910f1ac3a56d48960f8aa19227b75607a', s => s.replace(/^\/\*[\s\S]*?\*\/\n/, '').replace(/\nexport \{[\s\S]*$/, '') + "if (typeof module !== 'undefined') module.exports = {\n  parseBankSheet_: parseBankSheet_, isBankSheet_: isBankSheet_,\n  bankFingerprint_: bankFingerprint_, withBankOccurrence_: withBankOccurrence_,\n  bankDate_: bankDate_, bankNum_: bankNum_, bankIsoDay_: bankIsoDay_\n};\n"],

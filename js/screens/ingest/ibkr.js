@@ -11,19 +11,21 @@ import { table, chip, note, loading, errorState } from '../../ui/components.js';
 import { toast } from '../../ui/toast.js';
 import { ils, usd, qty as fq, day } from '../../core/format.js';
 import { planIbkr, ibkrImportRecord } from '../../engines/ibkrImport.js';
+import { TRANSFER_TYPE } from '../../engines/transfers.js';
 import { makeFxSeries, seriesFromYearDocs } from '../../engines/fx.js';
 import { withoutPrice } from '../../engines/priceCoverage.js';
 import * as store from '../../core/store.js';
+import { marketSplits } from '../../core/market.js';
 import { ibkrLabel } from './log.js';
 import { rowCols, gapsBlock } from './ibi.js';
 import { clearInvestCache } from '../invest/data.js';
 import { hrefOf } from '../../core/routes.js';
 
 async function loadContext() {
-  const [existing, imports, market] = await Promise.all([
-    store.list('transactions', { includeVoided: true }), store.list('imports', { includeVoided: true }), store.list('market'),
+  const [existing, imports, market, splits] = await Promise.all([
+    store.list('transactions', { includeVoided: true }), store.list('imports', { includeVoided: true }), store.list('market'), marketSplits(),
   ]);
-  return { existing, imports, fx: makeFxSeries(seriesFromYearDocs(market.filter(d => /^fx_\d{4}$/.test(d.id)))) };
+  return { existing, imports, splits, fx: makeFxSeries(seriesFromYearDocs(market.filter(d => /^fx_\d{4}$/.test(d.id)))) };
 }
 
 export async function showIbkr(status, wb, report = () => {}, keep = {}) {
@@ -33,8 +35,8 @@ export async function showIbkr(status, wb, report = () => {}, keep = {}) {
   catch (e) { mount(status, errorState({ title: 'לא ניתן לקרוא את התנועות הקיימות', error: e })); report({ state: 'bad', type: 'IBKR', text: 'הנתונים הקיימים לא נקראו' }); return; }
   const ctx = { fileName: wb.name, hash: wb.hash, ...data };
   const show = async () => {
-    const plan = await planIbkr(wb.text, { ...ctx, portfolio: keep.portfolio });
-    mount(status, card(plan, wb, ctx, report, p => { keep.portfolio = p; return show(); }));
+    const plan = await planIbkr(wb.text, { ...ctx, portfolio: keep.portfolio, from: keep.from });
+    mount(status, card(plan, wb, ctx, report, patch => { Object.assign(keep, patch); return show(); }));
   };
   await show();
 }
@@ -42,7 +44,7 @@ export async function showIbkr(status, wb, report = () => {}, keep = {}) {
 const FIELD = { date: 'תאריך', type: 'סוג', symbol: 'נייר', qty: 'כמות', price: 'שער', currency: 'מטבע', commission: 'עמלה', fees: 'מסים בעסקה', totalFx: 'סכום $', totalIls: 'סכום ₪', cashBalanceIls: 'יתרה שקלית' };
 const moneyOf = kind => v => (kind === 'qty' ? fq(v, 4) : kind === 'ils' ? ils(v, { digits: 2 }) : usd(v, { digits: 2 }));
 
-function card(plan, wb, ctx, report, setPortfolio) {
+function card(plan, wb, ctx, report, choose) {
   const parts = [h('div', { class: 'card-title' }, plan.fileName, chip('דוח IBKR', 'accent'), plan.portfolio ? chip(plan.portfolio) : null)];
   if (plan.range) parts.push(h('div', null, `${day(plan.range.from)} → ${day(plan.range.to)} · חשבון שמסתיים ב-`, num(plan.account)));
   plan.warnings.forEach((w, i) => parts.push(note(w, { kind: plan.status !== 'ok' && i === 0 ? 'bad' : '' })));
@@ -53,9 +55,16 @@ function card(plan, wb, ctx, report, setPortfolio) {
   if (plan.range && !known && !plan.problems.length) {
     const name = h('input', { type: 'text', value: plan.portfolio || plan.suggested, 'aria-label': 'שם התיק', style: { width: '180px' } });
     parts.push(h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, 'זו הקליטה הראשונה של החשבון. שם התיק באפליקציה:', name,
-      h('button', { class: 'btn sm', type: 'button', onclick: () => { const v = name.value.trim(); if (v) setPortfolio(v); } }, 'לשנות')));
+      h('button', { class: 'btn sm', type: 'button', onclick: () => { const v = name.value.trim(); if (v) choose({ portfolio: v }); } }, 'לשנות')));
   }
 
+  if (plan.transfers.length && plan.sources.length) {
+    parts.push(h('h3', null, `ניירות שעברו לכאן מתיק אחר (${plan.transfers.length})`));
+    parts.push(note('העברה אינה קנייה ואינה מכירה: לא נרשם רווח, והמניות שומרות על תאריך הקנייה והמחיר המקוריים. ההנחה היא שהקניות הישנות עברו קודם.', { kind: 'info' }));
+    parts.push(h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } }, 'מאיזה תיק:',
+      plan.sources.map(s => h('button', { class: s === plan.from ? 'btn sm primary' : 'btn sm', type: 'button', 'aria-pressed': String(s === plan.from), onclick: () => choose({ from: s }) }, s))));
+    parts.push(table({ columns: rowCols.filter(c => ['date', 'name', 'qty'].includes(c.key)), rows: plan.transfers.map((d, i) => ({ ...d, id: i })) }));
+  }
   if (plan.checks.length) {
     parts.push(h('h3', null, 'האם יהיה שווה לדוח של IBKR'));
     parts.push(table({ columns: [
@@ -69,7 +78,7 @@ function card(plan, wb, ctx, report, setPortfolio) {
 
   const type = ibkrLabel(plan.portfolio), group = `ibkr-${plan.account}`;
   if (plan.status !== 'ok') {
-    report({ state: 'bad', type, text: plan.warnings[0] || 'הקובץ נעצר', group });
+    report({ state: plan.status === 'needs-source' ? 'check' : 'bad', type, text: plan.warnings[0] || 'הקובץ נעצר', group });
     return h('div', { class: 'card', style: { display: 'grid', gap: '12px' } }, parts);
   }
 
@@ -79,7 +88,7 @@ function card(plan, wb, ctx, report, setPortfolio) {
     plan.revived ? chip(`${plan.revived} חוזרות אחרי ביטול קליטה קודמת`, 'attn') : null));
   if (plan.add.length) {
     parts.push(h('h3', null, `שורות חדשות (${plan.add.length})`));
-    parts.push(table({ columns: rowCols, rows: plan.add.map(a => ({ ...a.data, id: a.id })) }));
+    parts.push(table({ columns: rowCols.map(c => (c.key === 'total' ? { ...c, render: d => (d.type === TRANSFER_TYPE ? '' : c.render(d)) } : c)), rows: plan.add.map(a => ({ ...a.data, id: a.id })) }));
   }
   if (plan.updates.length) {
     const vals = (u, o) => Object.keys(u.fields).map(k => (typeof o[k] === 'number' ? fq(o[k], 4) : o[k] || '—')).join(' · ');
