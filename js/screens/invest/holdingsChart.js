@@ -23,7 +23,7 @@ const kUsd = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return a >= 1
 
 /* series = holdingsSeries(...) · error = למה הגרף לא חושב · hasPrices = יש היסטוריית מחירים */
 export function holdingsChart({ series, error, hasPrices }) {
-  const body = h('div', { class: 'panel-b' });
+  const body = h('div', { class: 'panel-b fit' });
   if (error || !hasPrices) {
     mount(body, error ? errorState({ title: 'הגרף לא חושב', error })
       : emptyState({ title: 'אין עדיין היסטוריית מחירים', text: 'הגרף יופיע אחרי משיכת ההיסטוריה במסך המיגרציה.' }));

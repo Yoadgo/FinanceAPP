@@ -81,11 +81,11 @@ function draw(el, inv, market) {
   const tools = h('div', { class: 'range-in' }, seg('טווח', RANGES, st.range, v => set('range', v)), h('label', { class: 'vs-sel small muted' }, 'מול:', benchSel));
 
   const G = A.groups.find(g => g.id === st.open);
-  mount(el, head(portfolios), tools, strip(A),
+  mount(el, head(h('div', { class: 'range-in' }, tools, portfolios)), strip(A),
     A.benchMissing ? note(`ב-${A.benchMissing} ימים חסרה סגירה של ${bench()}, ולכן הפער בטווח הזה לא שלם.`, { kind: 'attn' }) : null,
-    partsPanel(A, id => set('open', id)),
-    G.symbols.length ? [monthsPanel(G, A.total.months), gapPanel(G, () => draw(el, inv, market))]
-      : note(`אין ניירות ב"${G.label}" בטווח הזה.`, { kind: 'info' }));
+    h('div', { class: 'one one-strat' }, partsPanel(A, id => set('open', id)),
+      G.symbols.length ? [monthsPanel(G, A.total.months), gapPanel(G, () => draw(el, inv, market))]
+      : note(`אין ניירות ב"${G.label}" בטווח הזה.`, { kind: 'info' })));
 }
 
 /* ── 1. שלושה מספרים ── */
@@ -108,7 +108,7 @@ function partsPanel(A, onPick) {
   const cell = (label, v, cls) => h('span', { class: 'part-n' }, h('small', null, label), num(v === null ? '—' : money(v), cls));
   const names = g => (!g.symbols.length ? 'אין ניירות' : g.symbols.length <= 3 ? g.symbols.map(s => s.symbol).join(', ') : `${g.symbols.length} ניירות`);
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'ארבעת החלקים'), h('span', { class: 'chart-note' }, 'לחיצה על חלק מציגה אותו בגרפים שמתחת')),
+    h('div', { class: 'panel-h' }, h('h2', null, 'ארבעת החלקים'), h('span', { class: 'chart-note' }, 'לחיצה על חלק מציגה אותו בגרפים')),
     h('div', { class: 'panel-b' },
       h('div', { class: 'parts' }, A.groups.map(g => h('button', { type: 'button', class: 'part', 'aria-pressed': String(g.id === st.open), onclick: () => onPick(g.id) },
         h('span', { class: 'part-t' }, h('b', null, g.label), h('small', null, names(g), g.weight ? ` · ${pct(g.weight * 100, { sign: false, digits: 0 })} מהתיק` : '')),
@@ -132,7 +132,7 @@ function monthsPanel(G, months) {
   };
   hover(null);
   return h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, title)),
-    h('div', { class: 'panel-b' }, periodBars({ items, colors: ['--s-2'], format: axisMoney, onHover: hover, label: title }), read));
+    h('div', { class: 'panel-b fit' }, periodBars({ items, colors: ['--s-2'], format: axisMoney, onHover: hover, label: title }), read));
 }
 
 /* ── 4. מאיפה בא הפער, וכל הניירות בלחיצה ── */

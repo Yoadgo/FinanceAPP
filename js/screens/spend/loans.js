@@ -45,7 +45,7 @@ function draw(el, data) {
   const strip = h('div', { class: 'strip ln-strip' },
     kpi({ label: 'נשאר להחזיר (קרן)', value: ils0(V.balance), asOf: V.asOf, ctx: V.unknownBalance ? `חסרה יתרה של ${V.unknownBalance}` : null,
       trace: { title: 'נשאר להחזיר', total: V.balance, totalText: ils0(V.balance), formula: 'לכל הלוואה: הסכום שהתקבל, פחות הקרן שכבר הוחזרה. בלי הריבית שעוד תשולם.', parts: parts(V.loans.filter(l => l.balance !== null), l => l.balance), partsSum: V.balance } }),
-    kpi({ label: 'החזר חודשי', value: V.payment ? ils0(V.payment) : '—', ctx: (V.viaSalary ? (Math.abs(V.viaSalary - V.payment) < 1 ? 'מנוכה מהשכר' : `מזה ${ils0(V.viaSalary)} מנוכה מהשכר`) : '') + partial }),
+    kpi({ label: 'החזר חודשי', value: V.payment ? ils0(V.payment) : '—', ctx: (V.viaSalary ? (Math.abs(V.viaSalary - V.payment) < 1 ? 'מנוכה מהשכר' : `מזה ${ils0(V.viaSalary)} מנוכה מהשכר`) : '') + (V.viaSalary ? partial : partial.replace(' · ', '')) }),
     kpi({ label: 'סיום אחרון', value: monthOf(V.end), size: 'sm', ctx: V.end ? partial.replace(' · ', '') : null }),
     kpi({ label: 'ריבית', value: known.length ? ils0(V.interestLeft) : '—', size: 'sm', ctx: known.length ? `עוד צפויה · ${ils0(V.interestPaid)} כבר שולמה` : null }));
 
@@ -53,17 +53,18 @@ function draw(el, data) {
   const chart = balanceChart(balanceSeries(V.loans, V.asOf), V.loans.length > 1 ? balanceLines(V.loans, V.asOf) : [], V.asOf);
   mount(el,
     head('הלוואות', QUESTION, add), strip,
-    todo.length ? h('section', { class: 'panel' },
+    todo.length ? h('section', { class: 'panel ln-todo' },
       h('div', { class: 'panel-h' }, h('h2', null, `מחכה לך · ${todo.length}`), h('span', { class: 'chart-note' }, 'שום דבר לא נשמר בלי אישור')),
       h('div', { class: 'panel-b flush' }, h('div', { class: 'actionlist' }, todo.map(l => todoRow(l, data, openForm, redraw))))) : null,
     formBox,
-    h('section', { class: 'panel' },
-      h('div', { class: 'panel-h' }, h('h2', null, 'היתרה לאורך זמן'), h('span', { class: 'chart-note' }, 'כחול: הכול יחד · דק: כל הלוואה · מקווקו: צפוי')),
-      h('div', { class: 'panel-b' }, chart.el, V.needs.length ? h('p', { class: 'small muted' }, 'הלוואה שחסרים לה פרטים נשארת בגרף בסכום קבוע, עד שיוזנו.') : null)),
-    h('section', { class: 'panel' },
-      h('div', { class: 'panel-h' }, h('h2', null, 'ההלוואות'), h('span', { class: 'chart-note' }, 'לחיצה פותחת את הלוח המלא')),
-      h('div', { class: 'panel-b flush' }, V.loans.map(loanRow))),
-    h('div', { class: 'grid cols-2 ln-two' }, yearsPanel(known, V.asOf), simPanel(known)),
+    h('div', { class: 'one one-loans' },
+      h('section', { class: 'panel' },
+        h('div', { class: 'panel-h' }, h('h2', null, 'היתרה לאורך זמן'), h('span', { class: 'chart-note' }, 'כחול: הכול יחד · דק: כל הלוואה · מקווקו: צפוי')),
+        h('div', { class: 'panel-b fit' }, chart.el, V.needs.length ? h('p', { class: 'small muted sb-note' }, 'הלוואה שחסרים לה פרטים נשארת בגרף בסכום קבוע, עד שיוזנו.') : null)),
+      h('section', { class: 'panel' },
+        h('div', { class: 'panel-h' }, h('h2', null, 'ההלוואות'), h('span', { class: 'chart-note' }, 'לחיצה פותחת את הלוח המלא')),
+        h('div', { class: 'panel-b flush' }, V.loans.map(loanRow))),
+      yearsPanel(known, V.asOf), simPanel(known)),
     V.orphans.length ? note(`${V.orphans.length} שורות ריבית בעו"ש לא שויכו לאף הלוואה.`) : null);
 }
 

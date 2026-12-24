@@ -69,9 +69,10 @@ function draw(el, inv, market) {
     head(filters),
     strip(e.total),
     partial.length ? note(`ל-${partial.length} ניירות חסרים מחירים לחלק מהעסקאות (${partial.slice(0, 6).join(', ')}${partial.length > 6 ? '…' : ''}). הסך הכולל לא כולל את העסקאות האלה.`, { kind: 'info' }) : null,
-    performanceChart({ S, deposits, history: market.history, error }),
-    gapPanel(e),
-    S ? valueBreakdown({ rows, market, S, deposits }) : null);
+    h('div', { class: 'one one-perf' },
+      performanceChart({ S, deposits, history: market.history, error }),
+      gapPanel(e),
+      S ? valueBreakdown({ rows, market, S, deposits }) : null));
 }
 
 /* ── 1. התיק מול IVV: שלושה מספרים, ו-IVV ליד כל אחד ── */

@@ -69,11 +69,11 @@ function draw(el, data) {
   mount(el,
     head('על מה הוצאנו', null, tools),
     strip(V.headline(all, months, ui.month), months, all),
-    monthsPanel({ list: all, months, set }),
-    comparePanel({ items, months, span, open, set }),
-    open ? groupPanel({ g: open, months, span, data, redraw }) : null,
-    movedPanel({ data, wash, redraw }),
-    extras({ data, wash, redraw }));
+    h('div', { class: `one one-spend${open ? '' : ' solo'}` },
+      monthsPanel({ list: all, months, set }),
+      comparePanel({ items, months, span, open, set }),
+      open ? groupPanel({ g: open, months, span, data, redraw }) : null),
+    h('div', { class: 'feet' }, movedPanel({ data, wash, redraw }), extras({ data, wash, redraw })));
 }
 
 /* ── שלושה מספרים: חודש רגיל, החודש שנבחר, וטיולים וחד-פעמי ── */
@@ -100,10 +100,10 @@ function monthsPanel({ list, months, set }) {
   show(ui.month);
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'הוצאות לפי חודש'), read),
-    h('div', { class: 'panel-b' }, stackBars({ items, order, color: k => KIND[k][1], format: short, selected: ui.month,
+    h('div', { class: 'panel-b fit' }, stackBars({ items, order, color: k => KIND[k][1], format: short, selected: ui.month,
       line: items.length > 1 ? { value: Math.max(0, V.headline(list, months).regularAvg), label: 'חודש רגיל' } : null,
       onPick: k => set({ month: k, view: 'month' }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש' }),
-    h('p', { class: 'small muted' }, ui.basis === 'date' ? 'כל חודש הוא החודש שבו קנינו. הכסף יורד מהחשבון בחודש שאחריו.' : 'כל חודש הוא החודש שבו הכסף ירד מהחשבון. רוב הקניות הן מהחודש שלפניו.')));
+    h('p', { class: 'small muted sb-note' }, ui.basis === 'date' ? 'כל חודש הוא החודש שבו קנינו. הכסף יורד מהחשבון בחודש שאחריו.' : 'כל חודש הוא החודש שבו הכסף ירד מהחשבון. רוב הקניות הן מהחודש שלפניו.')));
 }
 
 const spanName = ms => (ms.length === 1 ? monthName(ms[0]) : `${monthShort(ms[0])} עד ${monthShort(ms[ms.length - 1])}`);
@@ -176,7 +176,7 @@ function movedPanel({ data, wash, redraw }) {
   const rows = ['העברות', 'הון'].flatMap(cat => S.rowsIn(data.rows, { ...opt, cat }));
   if (!rows.length) return null;
   const total = rows.reduce((a, r) => a + S.net(r), 0);
-  const box = h('details', { class: 'fold sp-extra sp-moved', open: ui.moved ? true : null },
+  const box = h('details', { class: 'fold foot sp-extra sp-moved', open: ui.moved ? true : null },
     h('summary', null, `העברות והון, לא נספרים: ${rows.length === 1 ? 'שורה אחת' : `${rows.length} שורות`}, ${ils0(total)}`),
     rowsTable(rows, data, redraw, { max: 500 }));
   box.addEventListener('toggle', () => { ui.moved = box.open; });
@@ -188,7 +188,7 @@ function extras({ data, wash, redraw }) {
   const inst = S.openInstallments(data.rows);
   const floating = S.unlinkedCredits(data.rows, wash);
   const owed = inst.reduce((a, x) => a + x.remaining, 0), loose = floating.reduce((a, r) => a - r.charge, 0);
-  const box = h('details', { class: 'fold sp-extra', open: ui.extra ? true : null },
+  const box = h('details', { class: 'fold foot sp-extra', open: ui.extra ? true : null },
     h('summary', null, `עוד פתוח: תשלומים שנשארו ${ils0(owed)} · זיכויים שלא שויכו ${ils0(loose)}`),
     h('div', { class: 'grid cols-2' }, installmentsPanel(inst), creditsPanel(floating, wash, data, redraw)));
   box.addEventListener('toggle', () => { ui.extra = box.open; });

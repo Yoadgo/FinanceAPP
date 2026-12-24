@@ -97,7 +97,7 @@ function draw(el, inv, market) {
   const lines = [{ sym: BENCHMARK, color: '--s-2' }, ...picker.selected()];
   const V = withReturns(A.periods, C.points, Object.fromEntries(lines.map(l => [l.sym, market.history[l.sym] || []])));
 
-  const contribBox = h('div');
+  const contribBox = h('div', { class: 'cell' });
   const showContrib = () => mount(contribBox, contribPanel(V.periods, () => pick(null)));
   const chart = chartPanel({ V, lines, picker, set, money, pick: k => pick(k) });
   function pick(key) {
@@ -111,8 +111,8 @@ function draw(el, inv, market) {
     C.error ? note(`התשואה באחוזים לא חושבה: ${C.error.message}`, { kind: 'attn' }) : null,
     cur === 'ils' && A.total === null ? note('חסרים שערי דולר–שקל לחלק מהימים, ולכן אין סכום בשקלים. אפשר לעבור לדולר.', { kind: 'info' }) : null,
     gaps.length ? note(`פיצול או איחוד של ${gaps.join(', ')} לא רשום בכל התיקים. הקפיצה בכמות לא נספרה כרווח, אבל שווי האחזקות לא מדויק עד שייקלט הקובץ החסר.`, { kind: 'attn' }) : null,
-    chart.el, contribBox,
-    allPeriods(V.periods, money, key => { if (st.picked !== key) pick(key); contribBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+    h('div', { class: 'one one-perf' }, chart.el, contribBox,
+    allPeriods(V.periods, money, key => { if (st.picked !== key) pick(key); contribBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); })));
 }
 
 /* ── 1. שלושה מספרים ── */
@@ -154,7 +154,7 @@ function chartPanel({ V, lines, picker, set, money, pick }) {
   return { redraw, el: h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, title), h('div', { class: 'tools' }, picker.el,
       seg('אורך התקופה', RES, st.res, v => set('res', v)), seg('יחידות', UNITS, st.unit, v => set('unit', v)), seg('טווח', RANGES, st.range, v => set('range', v)))),
-    h('div', { class: 'panel-b' }, box, read)) };
+    h('div', { class: 'panel-b fit' }, box, read)) };
 }
 
 const axisMoney = (v, money) => (Math.abs(v) >= 1000 ? `${money(v / 1000, { digits: Number.isInteger(v / 1000) ? 0 : 1 })}K` : money(v, { digits: 0 }));
