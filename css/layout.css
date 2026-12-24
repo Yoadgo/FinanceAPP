@@ -146,6 +146,8 @@
   .ln-todo .actionlist { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
   .one-stock { grid-template: "chart side" minmax(0, 1fr) "tiles tiles" auto / minmax(0, 1.55fr) minmax(0, 1fr); --below: 32px; }
   .one-stock > :nth-child(1) { grid-area: chart; } .one-stock > :nth-child(2) { grid-area: side; } .one-stock > .st-tiles { grid-area: tiles; }
+  .one-flow { grid-template: "chart month" minmax(0, 1.15fr) "src rows" minmax(0, 1fr) / minmax(0, 1.25fr) minmax(0, 1fr); --below: 56px; }
+  .one-flow > :nth-child(1) { grid-area: chart; } .one-flow > :nth-child(2) { grid-area: month; } .one-flow > :nth-child(3) { grid-area: src; } .one-flow > :nth-child(4) { grid-area: rows; }
   .one-pend { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
   .world-body:has(> .ln-form:not(:empty)) { height: auto; }
   .one-loans:not(:has(> :nth-child(3))) { grid-template: "chart" minmax(0, 1fr) "list" minmax(0, 1fr) / minmax(0, 1fr); }
@@ -157,5 +159,7 @@
   .one-strat > :nth-child(1) .panel-b { padding-block: var(--s2); }
   .one-spend { --below: 36px; }
   .one .sb-note { display: none; }
+  .one-flow .fl-line { padding-block: 5px; }
+  .one-flow .panel-b { gap: var(--s2); }
   .one-loans { --below: 58px !important; }
 }
