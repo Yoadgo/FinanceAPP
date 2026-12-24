@@ -55,6 +55,10 @@ const WATCH = ['commission', 'fees', 'currency'];
 
 /* סף הדחייה של שכבה 6: יותר מזה "חדשות בתוך תקופה מכוסה" = כנראה
    שהפורמט השתנה, והקובץ נדחה כולו. */
+/* סוגי התנועה בנייר שאיביאי רושם. כל סוג אחר עם סימול של מניה עוצר את הקובץ. */
+const SHARE_TYPES = new Set(['קניה חול מטח', 'מכירה חול מטח', 'קניה שח', 'מכירה שח', 'הטבה', 'הפקדה דיבידנד מטח', 'משיכת מס חול מטח']);
+const dmy = iso => iso.split('-').reverse().join('.');
+
 export const INSIDE_LIMIT = { abs: 3, ratio: 0.05 };
 
 export const clean = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
@@ -292,6 +296,16 @@ export async function planIbi(values, ctx) {
     if (Classifier.classify(toEngineRow(x.doc)).category === 'UNCLASSIFIED') flag(x.doc, 'unclassified');
   });
   base.attention = [...att.values()];
+  /* תנועה בניירות שאינה מוכרת עוצרת את הקובץ (24.12.2026): כך כנראה תיראה יציאת
+     מניות ל-IBKR. אם תירשם "הפחתת הון" היא תיראה כאיחוד מניות ותוריד גם את
+     המניות שנשארו, ולכן איחוד מתקבל רק כשהוא ברשימת הפיצולים בשוק. */
+  const strange = fresh.map(x => x.doc).filter(d => /^[A-Z]{1,5}$/i.test(clean(d.symbol)) && !SHARE_TYPES.has(clean(d.type))
+    && !(clean(d.type) === 'הפחתת הון' && (ctx.splits || []).some(s => s.symbol === clean(d.symbol).toUpperCase() && Math.abs(Date.parse(s.date) - Date.parse(d.date)) <= 14 * 86400000)));
+  if (strange.length) {
+    return { ...base, status: 'rejected',
+      warnings: [`תנועה בניירות שהאפליקציה לא מכירה: ${strange.slice(0, 5).map(d => `${clean(d.type)} · ${clean(d.symbol)} · ${dmy(d.date)}`).join(', ')}${strange.length > 5 ? '…' : ''}. לא נכתב כלום.`,
+        'אם אלה מניות שעברו ל-IBKR, צריך קודם ללמד את האפליקציה איך איביאי רושם יציאה. אם זה איחוד מניות, הוא מזוהה לבד תוך לילה ואפשר לגרור שוב מחר.'] };
+  }
   const suspicious = base.attention.filter(a => !a.edge && (a.kinds.includes('inside') || a.kinds.includes('near'))).length;
   const limit = Math.max(INSIDE_LIMIT.abs, Math.ceil(fileDocs.length * INSIDE_LIMIT.ratio));
   if (suspicious > limit) {

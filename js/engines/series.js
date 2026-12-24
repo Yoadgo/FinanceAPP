@@ -11,7 +11,7 @@
    ================================================================ */
 import { PortfolioEngine } from './fifo.js';
 import { splitEvents } from './splits.js';
-import { movedQty } from './transfers.js';
+import { movedQty, movePrice } from './transfers.js';
 
 const DAY = 86400000;
 
@@ -56,9 +56,8 @@ export function transferFlows(rows, history = {}) {
   if (!moved.length) return [];
   const splits = splitEvents(rows), by = {};
   moved.forEach(r => {
-    const s = String(r.Symbol || '').trim().toUpperCase(), date = String(r.Date).slice(0, 10);
-    const later = (splits[s] || []).reduce((f, e) => (e.date > date ? f * e.ratio : f), 1), close = closeAt(history[s] || [], date);
-    by[date] = (by[date] || 0) + movedQty(r) * (close ? close * later : r.MarketPrice || 0);
+    const date = String(r.Date).slice(0, 10);
+    by[date] = (by[date] || 0) + movedQty(r) * movePrice(r, history, splits);
   });
   return Object.entries(by).filter(([, usd]) => Math.abs(usd) > 1e-6).map(([date, usd]) => ({ date, usd })).sort((a, b) => (a.date < b.date ? -1 : 1));
 }

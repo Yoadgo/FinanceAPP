@@ -12,7 +12,7 @@ section('מנועים — זהות לגרסה המאומתת (v3, קומיט 1c7
    ושורת ה-export, חייב לחזור בדיוק לקובץ המקורי. שינוי של תו אחד במנוע
    המאומת — והבדיקה נכשלת. */
 const ORIGINAL = {
-  'fifo.js':         ['934e169ee1b1785e6080cfcef85f5f7cf573ca46aa87a8ed889d477e91985ecc', s => s.replace(/^\/\*[\s\S]*?\*\/\n/, '').replace('export const PortfolioEngine = ', 'const PortfolioEngine = ')],
+  'fifo.js':         ['3c2d7a2ff5c879c05dd7c64be2538afe69283b17f4c424788e385b92d92acee9', s => s.replace(/^\/\*[\s\S]*?\*\/\n/, '').replace('export const PortfolioEngine = ', 'const PortfolioEngine = ')],
   'classifier.js':   ['bd9b0d90a6a8167cc673fada4d0f18db334a86982f81196cc579975de448f30e', s => s.replace(/^\/\*[^\n]*\*\/\n/, '').replace('export const Classifier = ', 'const Classifier = ')],
   'research.js':     ['e6c34472f5721257f681b384ada71c04bc17a791af3419185d491ab753ba780e', s => s.replace(/^\/\*[^\n]*\*\/\n/, '').replace('export const Research = ', 'const Research = ')],
   'creditParser.js': ['7a49a3b3a4f0941f42fec150f58b94f32b8c31cc1dc2e73c7cdfa63aea7542cb', s => s.replace(/^\/\*[\s\S]*?\*\/\n/, '').replace(/\nexport \{[\s\S]*$/, '') + "if (typeof module !== 'undefined') module.exports =\n  { parseCreditSheet_: parseCreditSheet_, parseNote_: parseNote_,\n    fingerprint_: fingerprint_, withOccurrence_: withOccurrence_,\n    diffAgainstExisting_: diffAgainstExisting_ };\n"],

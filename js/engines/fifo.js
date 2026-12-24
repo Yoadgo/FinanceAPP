@@ -359,6 +359,10 @@ export const PortfolioEngine = (() => {
       const act = _action(r); if (!act || !q) return;
       runQ[key] = (runQ[key] || 0) + (act === 'BUY' ? q : -q);
     });
+    /* Events of ALL portfolios, stamped on the rows (engines/splits.js). A filtered,
+       single-portfolio view may have no SPLIT row of its own when it had already
+       sold or moved every share, while the price history is adjusted anyway. */
+    relevant.forEach(r => { if (r.SplitEvents) splitEv[r.Symbol.toString().trim().toUpperCase()] = r.SplitEvents.map(e => ({ t: new Date(e.date).getTime(), ratio: e.ratio })); });
     const factorAfter = (sym, t) => { let f = 1; (splitEv[sym] || []).forEach(e => { if (e.t > t) f *= e.ratio; }); return f; };
 
     // Realized (cumulative) from closed trades — keep symbol for per-symbol breakdown.

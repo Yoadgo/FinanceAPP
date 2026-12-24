@@ -21,6 +21,7 @@
    ================================================================ */
 import { PortfolioEngine } from './fifo.js';
 import { Research } from './research.js';
+import { measuredAtMove } from './transfers.js';
 
 const num = v => parseFloat(String(v ?? '').replace(/[^\d.-]/g, '')) || 0;
 
@@ -29,10 +30,10 @@ const num = v => parseFloat(String(v ?? '').replace(/[^\d.-]/g, '')) || 0;
    opts.bench — 'IVV'
    opts.fx    — { rateOn(date) } להמרת עמלה בשקלים (אם יש)           */
 export function efficiency(rows, historyMap, { bench = 'IVV', fx = null } = {}) {
-  const slices = PortfolioEngine.computeLotSlices(rows);
+  const slices = PortfolioEngine.computeLotSlices(measuredAtMove(rows, historyMap));
   const seriesMap = Research.buildSeriesMap(historyMap);
   const alpha = Research.alpha(slices, seriesMap, bench);
-  const closed = PortfolioEngine.computeClosedTrades(rows);
+  const closed = PortfolioEngine.computeClosedTrades(measuredAtMove(rows, historyMap, { out: false }));
 
   const S = {};
   const get = sym => (S[sym] = S[sym] || {

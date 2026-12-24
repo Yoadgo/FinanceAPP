@@ -94,7 +94,7 @@ export function dailyPnl(rows, history, { fx = null, to = null } = {}) {
     const dow = new Date(t * DAY).getUTCDay();
     let flowUsd = 0, flowIls = 0;
     const bySymFlow = {}, other = { usd: 0, ils: 0 };
-    const startQty = { ...qty }, splitDelta = {}, moved = {};
+    const startQty = { ...qty }, splitDelta = {}, moved = {}, lastSeen = {};
     let had = false;
     while (ei < events.length && events[ei].date === d) {
       const { r } = events[ei++]; had = true;
@@ -105,12 +105,14 @@ export function dailyPnl(rows, history, { fx = null, to = null } = {}) {
         qty[s] = (qty[s] || 0) + (r.subCategory === 'BUY_STOCK' ? q : -q);
         if (num(r.ExecutionRate) > 0) lastTrade[s] = { date: d, px: num(r.ExecutionRate) / factor(s, d) };   // מותאם פיצול, כמו ההיסטוריה
       }
-      if (movedQty(r) && isTicker(s)) { qty[s] = (qty[s] || 0) + movedQty(r); moved[s] = (moved[s] || 0) + movedQty(r); continue; }
+      if (movedQty(r) && isTicker(s)) { qty[s] = (qty[s] || 0) + movedQty(r); moved[s] = (moved[s] || 0) + movedQty(r); lastSeen[s] = r.LastTrade; continue; }
       const f = flowOf(r); if (!f) continue;
       flowUsd += f.usd; flowIls += f.ils;
       if (r.category === 'STOCKS' && isTicker(s)) { const x = (bySymFlow[s] = bySymFlow[s] || { usd: 0, ils: 0 }); x.usd += f.usd; x.ils += f.ils; }
       else { other.usd += f.usd; other.ils += f.ils; }
     }
+    /* העסקה האחרונה בכל התיקים, ולא רק בתיק שמוצג: שני צדי ההעברה באותו מחיר */
+    Object.entries(lastSeen).forEach(([s, t]) => { if (t && !(lastTrade[s] && lastTrade[s].date > t.date)) lastTrade[s] = { date: t.date, px: t.px / factor(s, t.date) }; });
     if ((dow === 0 || dow === 6) && !had) continue;                // סוף שבוע בלי תנועות
 
     let mv = 0;

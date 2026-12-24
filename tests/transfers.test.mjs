@@ -112,3 +112,32 @@ section('העברה — אין מספיק מניות בתיק המוסר');
   eq(r.issues[0].missing, 3, 'מדווח כמה חסר'); eq(P[0].qty, 8, 'הכמות נכונה'); eq(P[0].totalCost, 500 + 3 * 140, 'החסרות לפי מחיר ההעברה, לא ב-0');
   const plain = Classifier.enrichAll(TR); ok(resolveTransfers(plain).rows === plain, 'בלי העברות: אותן שורות בדיוק');
 }
+
+section('העברה — תיק בודד: כל המספרים במסך נמדדים אותו דבר (ממצאי המבקר, 24.12)');
+{
+  /* הרווח בכל תיק, משלושה מנועים: הטבלה (efficiency), הרווח היומי, והגרף (שווי פחות הון).
+     כאן בלי עמלות, ובלי מזומן: השווי = אחזקות + תמורת המכירות פחות הקניות. */
+  const flat = (Date, side, q, px, p) => t(Date, side, q, px, p, { Commission: 0, TotalFX: (side === 'buy' ? -1 : 1) * q * px });
+  const hist = f => ({ [S]: days.map(date => ({ date, close: f(date) })).filter(x => x.close), IVV: days.map(date => ({ date, close: 600 })) });
+  const view = (rs, p, h) => {
+    const r = p ? rs.filter(x => x.Portfolio === p) : rs, s = investSeries(r, h, fx), last = a => a[a.length - 1].value;
+    return [efficiency(r, h, { fx }).total.net, dailyPnl(r, h, { fx }).days.reduce((x, d) => x + d.pnlUsd, 0), last(s.value) - last(s.invested)];
+  };
+  const same = (rs, h, want, m) => [[A, want[0]], [B, want[1]], [null, want[0] + want[1]]].forEach(([p, w]) => view(rs, p, h).forEach((v, i) => near(v, w, `${m} · ${p || 'כל התיקים'} · ${['טבלה', 'יומי', 'גרף'][i]}`)));
+
+  /* קנייה 10 ב-100, הכול עובר ב-160, ואחר כך פיצול 1:2; בסוף 95 = 190 לפני הפיצול */
+  const px = d => (d < '2026-04-01' ? 100 : d < '2026-05-01' ? 160 : 190), sp = [{ symbol: S, date: '2026-05-20', ratio: 2 }];
+  const full = [flat('2026-01-05', 'buy', 10, 100, A), move('2026-04-01', 10, 160)];
+  same(run(full, sp).rows, hist(d => px(d) / 2), [600, 300], 'פיצול אחרי שהתיק המוסר התרוקן');
+  /* אותו מקרה בלי העברה: תיק אחד מכר הכול לפני הפיצול ותיק אחר עוד החזיק */
+  same(run([flat('2026-01-05', 'buy', 10, 100, A), flat('2026-04-01', 'sell', 10, 160, A), flat('2026-04-01', 'buy', 10, 160, B)], sp).rows, hist(d => px(d) / 2), [600, 300], 'מכירה לפני פיצול');
+  /* 3 קניות, מכירה, העברת 12 ב-160, קנייה ומכירה אחריה. ביד: איביאי 1,280, IBKR 400 */
+  const mix = [flat('2026-01-05', 'buy', 10, 100, A), flat('2026-02-02', 'buy', 10, 120, A), flat('2026-03-02', 'buy', 10, 150, A), flat('2026-03-10', 'sell', 5, 130, A), move('2026-04-01', 12, 160),
+    flat('2026-04-10', 'buy', 4, 155, B), flat('2026-05-05', 'sell', 3, 170, A), flat('2026-05-06', 'sell', 10, 180, B)];
+  same(run(mix).rows, hist(px), [1280, 400], 'העברה חלקית');
+  const eA = efficiency(run(mix).rows.filter(r => r.Portfolio === A), hist(px), { fx }).bySymbol[0]; eq(eA.exits, 2, 'ההעברה לא נספרת כמכירה'); eq(eA.entries, 3, 'ולא כקנייה');
+  /* אין סגירה סביב ההעברה, והעסקה האחרונה (158) חדשה מהסגירה (100): אותו מחיר בשני הצדדים */
+  const gap = [flat('2026-01-05', 'buy', 10, 100, A), flat('2026-03-31', 'buy', 2, 158, A), move('2026-04-01', 5, 160)];
+  same(run(gap).rows, hist(d => (d > '2026-03-24' && d < '2026-04-04' ? 0 : px(d))), [804, 160], 'חור במחירים');
+  same(run([flat('2026-01-05', 'buy', 10, 100, A), move('2026-04-01', 10, 160)]).rows, { IVV: hist(px).IVV }, [0, 0], 'נייר בלי שום מחיר: בלי הפסד מדומה');
+}

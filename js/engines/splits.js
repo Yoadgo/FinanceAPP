@@ -28,6 +28,14 @@ const sym = r => String(r.Symbol || '').trim().toUpperCase();
 const sameEvent = (e, p, d, ratio) => e.date === d
   || (!e.ports.has(p) && Date.parse(d) - Date.parse(e.date) <= 7 * 86400000 && Math.abs(Math.log(ratio / e.ratio)) < 0.02);
 
+/* אירועי הפיצול של כל התיקים, על השורות עצמן (24.12.2026). מסך של תיק בודד מסנן
+   שורות, ותיק שכבר התרוקן מהנייר לפני הפיצול לא מכיר אותו, אבל המחירים שלפני
+   הפיצול כבר מותאמים: קנייה 10 ב-100 שנראית כאילו נקנתה ב-50. */
+export function withSplitEvents(rows) {
+  const ev = splitEvents(rows);
+  return Object.keys(ev).length ? rows.map(r => (ev[sym(r)] ? { ...r, SplitEvents: ev[sym(r)] } : r)) : rows;
+}
+
 export function splitEvents(rows) {
   const sorted = (rows || []).filter(r => r.subCategory === 'SPLIT' || r.category === 'STOCKS' || movedQty(r))
     .map((r, i) => ({ r, i, d: day(r.Date) }))
@@ -47,7 +55,9 @@ export function splitEvents(rows) {
     else if (r.subCategory === 'BUY_STOCK') held[k] = h + Math.abs(q);
     else if (r.subCategory === 'SELL_STOCK') held[k] = h - Math.abs(q);
   });
-  return Object.fromEntries(Object.entries(ev).map(([s, list]) => [s, list.map(({ date, ratio }) => ({ date, ratio }))]));
+  const out = Object.fromEntries(Object.entries(ev).map(([s, list]) => [s, list.map(({ date, ratio }) => ({ date, ratio }))]));
+  (rows || []).forEach(r => { if (r.SplitEvents) out[sym(r)] = r.SplitEvents; });
+  return out;
 }
 
 /* מחיר "אחרי" לבדיקה: הסגירה הראשונה מיום האירוע והלאה, ואם אין — מחיר
