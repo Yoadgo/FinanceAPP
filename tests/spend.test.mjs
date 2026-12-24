@@ -2,7 +2,7 @@
    הוסבו מ-v3 (tests/test_expenses.js) — אותם מספרים, על מסמכי v4.
    רצות על קבצי הבנק האמיתיים ב-tests/private (לא בריפו); בלעדיהם —
    רק הבדיקות הסינתטיות. */
-import { rowLoanIds } from '../js/engines/loans.js';
+import { detect } from '../js/engines/loans.js';
 import { readFileSync, existsSync } from 'node:fs';
 import { section, ok, eq, info } from './lib.mjs';
 import { privateJson, revive } from './private.mjs';
@@ -84,7 +84,7 @@ section('הוצאות — מנוע (סינתטי)');
   eq(oi[0].remaining, 100 * (48 - 8), 'נשאר = תשלום × מה שנותר אחרי החיוב האחרון');
 }
 
-section('עו"ש — ריבית לפי הלוואה, וסילוק בלי פירוט');
+section('עו"ש — ריבית על הלוואה, וסילוק בלי פירוט');
 {
   const bank = [
     { id: 'b1', date: '2026-07-01', desc: 'ריבית על הלוואה 31/05 00550', ref: '11', amount: -40.5, bucket: 'הון', category: 'החזר הלוואה', subcategory: 'ריבית' },
@@ -97,16 +97,14 @@ section('עו"ש — ריבית לפי הלוואה, וסילוק בלי פיר�
   /* שתי הלוואות, תשלום לכל אחת. שורת הריבית נצמדת להלוואה שהתשלום שלה משתנה */
   const pay = (id, date, ref, amount) => ({ id, date, desc: 'הלואה-תשלום', ref, amount, opCode: '293', bucket: 'הון', category: 'החזר הלוואה', subcategory: 'קרן' });
   bank.push(pay('p1', '2026-07-01', '7', -300), pay('p2', '2026-08-01', '7', -290), pay('q1', '2026-07-01', '8', -900), pay('q2', '2026-08-01', '8', -900));
-  const ids = rowLoanIds(bank, null);
+  const ids = {}; detect(bank, null).loans.forEach(l => l.rows.forEach(r => { ids[r.id] = l.id; }));
   eq(ids.b1, ids.p1, 'ריבית → ההלוואה המשתנה, לא לפי המספר שבסוף התיאור (הוא הריבית)');
-  let eff = S.bankEffective(bank, exp, null);
-  eq(eff[0].effBucket, 'צריכה', 'ריבית — ברירת מחדל: הוצאה');
-  eff = S.bankEffective(bank, exp, { items: { [ids.p1]: { anchor: { ref: '7', date: '2026-07-01', amount: -300 }, interestIsExpense: false } } });
-  eq(`${eff[0].effBucket}|${eff[1].effBucket}`, 'הון|הון', 'הגדרה לפי הלוואה');
+  const eff = S.bankEffective(bank, exp);
+  eq(`${eff[0].effBucket}|${eff[1].effBucket}`, 'הון|הון', 'ריבית: חלק מההחזר, לא הוצאה');
   eq(eff[2].effBucket, 'העברה', 'סילוק עם פירוט תואם → העברה');
   eq(eff[3].effBucket, 'צריכה', 'סילוק בלי פירוט → הוצאה מרוכזת');
   const m = monthSavings({ month: '2026-07', bank: eff, credit: exp, goal: 0, creditBucket });
-  eq(m.spendActual, 700 + 1000, 'חיסכון: מרוכזת + פירוט; לא הסילוק התואם ולא ריבית שהוגדרה כהלוואה');
+  eq(m.spendActual, 700 + 1000, 'חיסכון: מרוכזת + פירוט; לא הסילוק התואם ולא ריבית על הלוואה');
   const cf = S.cashflow(eff);
   eq(cf[0].consume, 700, 'תזרים: צריכה בעו"ש לפי הדלי האפקטיבי');
   eq(cf[0].income, 13000, 'תזרים: הכנסה');
@@ -171,7 +169,7 @@ section('קיזוז החזר מחוץ לכרטיס');
     { id: 'b2', date: '2026-10-06', desc: 'משכורת', amount: 300, bucket: 'הכנסה', category: 'משכורת' },
     { id: 'b3', date: '2026-10-07', desc: 'יוצא', amount: -300, bucket: 'צריכה' },
   ];
-  const eff = S.bankEffective(bank, docs, null, off);
+  const eff = S.bankEffective(bank, docs, off);
   const credit = S.applyOffsets(docs, off);
   const m = monthSavings({ month: '2026-10', bank: eff, credit, creditBucket });
   eq(m.incomeActual, 350, '200 שקוזזו מההעברה אינם הכנסה');
@@ -207,6 +205,6 @@ else {
     }
     eq(same, total, `כל ${total} השורות: אותו מזהה ואותם שדות כמו קליטה מחדש של הקבצים`);
   }
-  const eff = S.bankEffective(r.bank.map(b => ({ id: b.id, ...b.data })), r.expenses.map(e => e.data), null);
+  const eff = S.bankEffective(r.bank.map(b => ({ id: b.id, ...b.data })), r.expenses.map(e => e.data));
   eq(eff.filter(x => x.effWhy.startsWith('חיוב כרטיס בלי פירוט')).length, 3, 'יוני 2026: 3 חיובי כרטיס בלי פירוט → הוצאה מרוכזת');
 }

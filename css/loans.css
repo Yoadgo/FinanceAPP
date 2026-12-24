@@ -37,8 +37,6 @@
 .ln-sim-out b { font-size: 18px; font-weight: 600; }
 
 .ln-rates { display: flex; gap: 4px 20px; flex-wrap: wrap; margin-top: 4px; }
-.ln-exp { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--grid); padding-top: var(--s3); font-size: 13px; }
-.ln-exp p { flex-basis: 100%; }
 .ln-sched > summary { cursor: pointer; list-style: none; }
 .ln-sched > summary::-webkit-details-marker { display: none; }
 

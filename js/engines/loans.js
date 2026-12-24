@@ -132,14 +132,11 @@ export function detect(bank, settings) {
   /* מנוכה מהשכר: באותו חודש נכנס לעו"ש זיכוי באותו סכום בדיוק */
   const credits = of('salary').filter(r => r.amount > 0);
   loans.forEach(l => { l.viaSalary = l.pays.filter(p => credits.some(c => c.date.slice(0, 7) === p.date.slice(0, 7) && Math.abs(c.amount - p.amount) < 0.005)).length * 2 > l.pays.length; });
+  /* הלוואה חדשה בעו"ש, לפני התשלום הראשון: מנוכה מהשכר כמו כל השאר (יועד,
+     24.12.2026). מרגע שיש תשלום, העו"ש קובע. */
+  const paying = loans.filter(l => l.pays.length);
+  if (paying.length && paying.every(l => l.viaSalary)) loans.forEach(l => { if (!l.pays.length && l.receipt) l.viaSalary = true; });
   return { loans: loans.filter(l => !(l.saved && l.saved.hidden)), orphans };
-}
-
-/* שורת עו"ש → מזהה ההלוואה שלה (להגדרה "הריבית היא הוצאה") */
-export function rowLoanIds(bank, settings) {
-  const out = {};
-  detect(bank, settings).loans.forEach(l => l.rows.forEach(r => { out[r.id] = l.id; }));
-  return out;
 }
 
 /* ================================================================
@@ -289,7 +286,7 @@ export function loanState(l, { asOf, bankFrom }) {
   const s = l.saved || {};
   const own = s.principal > 0 && s.months > 0 && s.first && s.start && s.rate >= 0 ? s : null;
   const T = own || propose(l);
-  const base = { id: l.id, ref: l.ref, name: s.name || '', viaSalary: l.viaSalary, anchor: l.anchor, saved: l.saved, pays: l.pays, interestIsExpense: s.interestIsExpense !== false };
+  const base = { id: l.id, ref: l.ref, name: s.name || '', viaSalary: l.viaSalary, anchor: l.anchor, saved: l.saved, pays: l.pays };
   if (!T) {
     const got = l.receipt ? l.receipt.amount : null;
     /* בלי תשלומים היתרה היא כל הסכום; עם תשלומים ובלי תנאים אי אפשר לדעת */
@@ -299,7 +296,7 @@ export function loanState(l, { asOf, bankFrom }) {
   const past = W.rows.filter(r => r.src !== 'plan'), plan = W.rows.filter(r => r.src === 'plan'), bankRows = past.filter(r => r.src === 'bank');
   const balance = past.length ? past[past.length - 1].balance : T.principal;
   const st = { ...base, status: own ? 'ok' : 'proposed', terms: T, principal: T.principal, start: T.start, rows: W.rows, rates: W.rates,
-    balance, payment: plan.length ? plan[0].pay - plan[0].extra : 0, rate: W.rates[W.rates.length - 1].rate,
+    balance, payment: plan.length ? plan[0].pay - plan[0].extra : 0, interestNow: plan.length ? plan[0].interest - plan[0].extra : 0, rate: W.rates[W.rates.length - 1].rate,
     end: plan.length ? plan[plan.length - 1].date : past.length ? past[past.length - 1].date : null, left: plan.length,
     interestPaid: sum(past, r => r.interest) + W.preInterest, interestLeft: sum(plan, r => r.interest), preInterest: W.preInterest,
     paidPct: ((T.principal - balance) / T.principal) * 100,
@@ -331,7 +328,7 @@ export function loansView(bank, settings, today = new Date().toISOString().slice
     asOf, orphans,
     loans: list.sort((a, b) => (b.balance || 0) - (a.balance || 0)),
     balance: sum(list, l => l.balance || 0), unknownBalance: list.filter(l => l.balance === null).length,
-    payment: sum(open, l => l.payment || 0), viaSalary: sum(open.filter(l => l.viaSalary), l => l.payment || 0),
+    payment: sum(open, l => l.payment || 0), viaSalary: sum(open.filter(l => l.viaSalary), l => l.payment || 0), interestNow: sum(open, l => l.interestNow || 0),
     interestPaid: sum(known, l => l.interestPaid), interestLeft: sum(known, l => l.interestLeft),
     end: ends[ends.length - 1] || null, needs: list.filter(l => l.status === 'needs'), proposed: list.filter(l => l.status === 'proposed'),
   };

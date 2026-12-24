@@ -34,7 +34,7 @@ export function loansKnown(view, capMonths, start) {
     if (!plan.length && !inAvg) return;
     const pays = {};
     plan.forEach(r => { const m = r.date.slice(0, 7); pays[m] = (pays[m] || 0) + r.pay; });
-    items.push({ id: l.id, name: l.name, end: l.end ? l.end.slice(0, 7) : null, payment: plan.length ? plan[0].pay : 0, inAvg, pays, viaSalary: l.viaSalary, proposed: l.status === 'proposed' });
+    items.push({ id: l.id, name: l.name, end: l.end ? l.end.slice(0, 7) : null, payment: plan.length ? r2(plan[0].pay - (plan[0].extra || 0)) : 0, inAvg, pays, viaSalary: l.viaSalary, proposed: l.status === 'proposed' });
   });
   return { items: items.sort((a, b) => (a.end || '').localeCompare(b.end || '')), missing };
 }

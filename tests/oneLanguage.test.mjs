@@ -26,7 +26,7 @@ exp.push(e('2026-09-10', '2026-10', 1800, 'נסיעות', { tag: 'טיול' }));
 exp.push(e('2026-07-30', '2026-08', 135, 'קניות', { merchant: 'x', merchantNorm: 'x' }), e('2026-08-01', '2026-09', -135, 'קניות', { merchant: 'x', merchantNorm: 'x' }));
 const oneOff = { items: { [bank.find(r => r.desc === 'מזגן').id]: { note: 'מזגן' } } };
 const offsets = { items: { [exp[0].id]: { amount: 150, src: bank.find(r => r.desc === 'פייבוקס').id, note: '' } } };
-const data = { bank, expenses: exp, loans: null, offsets, oneOff, rows: exp.map(d => S.rowOf(d, oneOff, offsets)) };
+const data = { bank, expenses: exp, offsets, oneOff, rows: exp.map(d => S.rowOf(d, oneOff, offsets)) };
 const today = '2026-12-24', { eff, flows } = F.flowsOf(data, '2026-12'), full = F.fullMonths(flows, bank, today);
 
 section('שפה אחת — "על מה הוצאנו" מול העו"ש');
@@ -41,7 +41,7 @@ section('שפה אחת — "על מה הוצאנו" מול העו"ש');
   const cats = l => { const m = {}; l.forEach(([c, v]) => { m[c] = r2((m[c] || 0) + v); }); return JSON.stringify(Object.entries(m).filter(x => x[1]).sort()); };
   const f = flows.find(x => x.month === '2026-11');
   eq(cats(list.filter(x => x.month === '2026-11' && x.kind === 'regular').map(x => [x.cat, x.v])), cats(H.byCategory(flows, '2026-11', 99).rows.map(r => [r.cat, r.now])), 'אותן קטגוריות ואותם סכומים כמו בבית');
-  ok(f.runningRows.some(x => F.catOf(x) === F.INTEREST), 'ריבית נקראת בשמה');
+  ok(![...f.runningRows, ...f.specialRows].some(x => !x.credit && S.isInterest(x.row)) && f.movedRows.some(S.isInterest), 'ריבית על הלוואה: חלק מההחזר, לא הוצאה');
   const total = l => add(l, x => x.v), byDate = [...S.consumeRows(data.rows, { basis: 'date' }), ...F.bankConsume(eff, { basis: 'date', oneOff })];
   eq(total(byDate), add(flows, x => x.running + x.special), 'לפי קנייה: אותו כסף, בחודשים אחרים');
   eq(byDate.find(x => x.cat === F.CARD_LUMP).month, '2026-05', 'כרטיס בלי פירוט שייך לחודש שלפני החיוב');
