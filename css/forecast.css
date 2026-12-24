@@ -1,0 +1,53 @@
+/* ================================================================
+   FORECAST — תחזית (screens/save/forecast.js). קידומת .fc-. רק טוקנים.
+   המסך: .one-fc = יכולת החיסכון והגרף, ומתחתיהם תרחישים, עריכה והשוואה.
+   ================================================================ */
+@media (min-width: 1100px) and (min-height: 680px) {
+  .one-fc { grid-template: "cap chart chart" minmax(0, 1.2fr) "list edit points" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.45fr); --below: 0px; }
+  .one-fc > :nth-child(1) { grid-area: cap; } .one-fc > :nth-child(2) { grid-area: chart; } .one-fc > :nth-child(3) { grid-area: list; } .one-fc > :nth-child(4) { grid-area: edit; } .one-fc > :nth-child(5) { grid-area: points; }
+}
+.fc-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fc-tools .seg { margin-inline-start: 6px; }
+@media (min-width: 761px) { .strip.fc-strip { grid-template-columns: 1.15fr 1fr 1.25fr 1fr; } }
+.fc-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); padding: 0 var(--s4) 6px; }
+.fc-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 5px; }
+.fc-key i + i { margin-inline-start: -3px; }
+.fc-sc small, .fc-f small, .fc-events > small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.panel-b.fc-list { gap: 0; }
+.fc-sc { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 5px 8px; border-top: 1px solid var(--grid); cursor: pointer; border-radius: var(--r-chip); font-size: 13.5px; }
+.fc-sc:first-child { border-top: 0; }
+.fc-sc:hover { background: var(--sunken); }
+.fc-sc.on { background: var(--accent-soft); border-top-color: transparent; }
+.fc-sc.on + .fc-sc { border-top-color: transparent; }
+.fc-sc small .num { font-size: 12px; }
+.fc-sc .fc-warn { color: var(--attn); }
+.fc-v { text-align: end; }
+.fc-v > .num { font-weight: 600; font-size: 15px; }
+.fc-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--c); background: var(--c); padding: 0; cursor: pointer; }
+.fc-dot.off { background: transparent; }
+.fc-dot:disabled { cursor: default; }
+.fc-add { margin-top: 8px; border-style: dashed; color: var(--accent); justify-self: stretch; }
+.panel-b.fc-edit { gap: var(--s3); container-type: inline-size; }
+@container (max-width: 400px) { .fc-grid { grid-template-columns: minmax(0, 1fr); } }
+.fc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.fc-f { display: grid; gap: 3px; min-width: 0; }
+.fc-f select, .fc-f input, .fc-new input, .fc-new select { width: 100%; min-width: 0; text-align: start; justify-content: flex-start; height: 30px; }
+.fc-pair { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 6px; }
+.fc-events { display: grid; gap: 4px; }
+.fc-ev { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font-size: 13px; padding: 2px 0; }
+.fc-ev .btn { padding: 0 6px; }
+.fc-new { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1fr); gap: 6px; align-items: center; }
+.fc-new > input[type=text] { grid-column: span 2; }
+.fc-name { display: inline-flex; align-items: center; gap: 7px; }
+.fc-name.on { font-weight: 600; }
+.fc-name i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.fc-notes { display: grid; gap: 4px; padding-inline-start: 18px; margin: 0; }
+.fc-target input { width: 130px; display: inline-block; height: 26px; }
+@media (max-width: 760px) { .fc-grid { grid-template-columns: minmax(0, 1fr); } .fc-new { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fc-feet { display: flex; flex-wrap: wrap; gap: 0 var(--s6); align-items: start; }
+.fc-feet > details[open] { flex: 1 1 100%; }
+@media (min-width: 1100px) { .one-fc table.dense td:first-child { max-width: 0; width: 38%; } }
+@media (max-width: 1099px) { .one-fc .fc-name > span { white-space: normal; } }
+.fc-name { max-width: 100%; }
+.fc-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-f input[type=number], .fc-new input[type=number], .fc-target input { direction: ltr; text-align: end; font-family: var(--mono); }
