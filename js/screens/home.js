@@ -90,7 +90,7 @@ function strip(f) {
         formula: 'מה שנכנס ומה שקבוע ועוד צפוי להיכנס, פחות ההוצאות שירדו ומה שקבוע ועוד צפוי לרדת. לפי מועד החיוב. העברות לתיק והחזר קרן הלוואה אינם הוצאה.',
         parts: [...line(P.income, 'נכנס', 1), ...line(P.expIncome, 'צפוי, הופיע בחודש הקודם', 1), ...line(P.credit, 'אשראי', -1), ...line(P.spendBank, 'עו"ש', -1), ...line(P.expSpend, 'צפוי, קבוע מהחודש הקודם', -1)],
         partsSum: o.left } }),
-    kpi({ label: 'בלי הוצאות חד-פעמיות', value: signed(o.leftRunning), cls: dir(o.leftRunning), size: 'sm', ctx: ['חד-פעמיות החודש: ', num(ils0(o.special))] }),
+    kpi({ label: 'בלי חד-פעמיות', value: signed(o.leftRunning), cls: dir(o.leftRunning), size: 'sm', ctx: ['הוצאות: ', num(ils0(o.special)), o.specialIn ? [', מתנות והחזרי ביטוח: ', num(ils0(o.specialIn))] : null] }),
     h('div', { class: 'kpi' }, h('div', { class: 'label' }, 'לאן הלכו ההכנסות'),
       h('div', { class: 'hm-bar', role: 'img', 'aria-label': `נכנס ${ils0(o.income)}, הוצאות שוטפות ${ils0(o.running)}, חד-פעמיות ${ils0(o.special)}` },
         seg(o.running, COLORS.running, true), seg(o.special, COLORS.special), seg(o.left, 'var(--up-soft)'),
@@ -106,7 +106,7 @@ function savingPanel(flows, month) {
     h('div', { class: 'panel-b fit hm-saving' },
       periodBars({ items: bars.map(b => ({ key: b.month, label: `${shortOf(b.month)}${b.expected ? ', צפי' : ''}`, value: b.left, others: [b.leftRunning] })), colors: ['--s-2'],
         format: v => (v ? kIls(v).replace('+', '').replace('.0', '') : '0'), valueText: kIls, read: false, label: 'חיסכון לפי חודש' })),
-    h('div', { class: 'hm-key hm-foot' }, h('span', null, h('i', { style: { background: 'var(--up)' } }), h('i', { style: { background: 'var(--down)' } }), 'חיסכון'), key('var(--s-2)', 'בלי הוצאות חד-פעמיות')));
+    h('div', { class: 'hm-key hm-foot' }, h('span', null, h('i', { style: { background: 'var(--up)' } }), h('i', { style: { background: 'var(--down)' } }), 'חיסכון'), key('var(--s-2)', 'בלי חד-פעמיות')));
 }
 
 /* ── מה צפוי בחודש הבא ── */
@@ -115,7 +115,7 @@ function nextPanel(D, full, month, redraw) {
   const goal = D.goals && Number(D.goals.monthly) > 0 ? Number(D.goals.monthly) : null;
   const body = h('div', { class: 'panel-b hm-next' });
   const main = () => mount(body,
-    row('הכנסה ממוצעת', null, N.income === null ? '—' : signed(N.income)),
+    row('הכנסה ממוצעת', N.avg && N.avg.specialIn ? 'בלי מתנות והחזרי ביטוח' : null, N.income === null ? '—' : signed(N.income)),
     row('חודש שוטף', N.avg ? `ממוצע ${nameOf(N.avg.from)}${N.avg.n > 1 ? ` עד ${nameOf(N.avg.to)}` : ''}, כולל מנויים ותשלומים` : 'אין עדיין חודש שלם', N.running === null ? '—' : signed(-N.running)),
     h('div', { class: 'hm-line' }, h('b', null, 'הוצאות מתוכננות'), h('button', { class: 'btn sm ghost', type: 'button', onclick: () => mount(body, plannedForm(D, N, main, redraw)) }, '+ הוספה')),
     N.items.map(x => plannedRow(D, x, redraw)),

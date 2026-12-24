@@ -11,7 +11,8 @@
 
    יכולת החיסכון באה מ-engines/flowView.js — אותם מספרים כמו בבית
    וב"עו"ש ותזרים": "בפועל" = נשאר אחרי הכול, "חודש רגיל" = בלי
-   הוצאות חד-פעמיות. ממוצע של חודשים מלאים בלבד.
+   הוצאות חד-פעמיות. ממוצע של חודשים מלאים בלבד. מתנות והחזרי ביטוח לא
+   ממשיכים קדימה (יועד, 24.12.2026): הם ב-left, ולא ב-actual / regular / income.
 
    תשואה ריאלית (אחרי אינפלציה) → הכול בשקלים של היום. שלוש רמות
    לכל תרחיש: [נמוך, אמצע, גבוה]. הקו = האמצע, הפס = נמוך עד גבוה.
@@ -58,8 +59,8 @@ export function capacity(flows, { skip = [], months = 12 } = {}) {
   return {
     months: full.map(f => ({ month: f.month, left: f.left, leftRunning: f.leftRunning, special: f.special })),
     n: full.length, from: avg ? avg.from : null, to: avg ? avg.to : null,
-    actual: avg ? avg.left : null, regular: avg ? avg.leftRunning : null, special: avg ? avg.special : null,
-    income: avg ? avg.income : null, running: avg ? avg.running : null,
+    actual: avg ? r2(avg.left - avg.specialIn) : null, regular: avg ? avg.leftRunning : null, special: avg ? avg.special : null,
+    left: avg ? avg.left : null, specialIn: avg ? avg.specialIn : null, income: avg ? avg.steady : null, running: avg ? avg.running : null,
   };
 }
 

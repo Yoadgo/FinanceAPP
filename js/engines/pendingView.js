@@ -52,12 +52,12 @@ export function headline(credit, bank, rows) {
    שתנועה שסווגה ביד ותנועה שכלל זיהה ייספרו יחד.
      hint   מה הסוג עושה למספרים, במילים.
      pick   בוחרים קטגוריית הוצאה. optional = יש ברירת מחדל (category). */
-const IN = 'נספר כהכנסה.', NOT_SPEND = 'לא הוצאה: הכסף נשאר שלכם.', MOVED = 'לא נספר: כסף שזז.';
+const IN = 'נספר כהכנסה.', ONCE = 'נספר כהכנסה של החודש, ולא ממשיך לתחזית.', NOT_SPEND = 'לא הוצאה: הכסף נשאר שלכם.', MOVED = 'לא נספר: כסף שזז.';
 export const BANK_KINDS = {
   in: [
     { id: 'salary', label: 'משכורת', bucket: BUCKET.income, category: 'משכורת', hint: IN },
-    { id: 'gift', label: 'מתנה', bucket: BUCKET.income, category: 'מתנות', hint: IN, ask: 'ממי, למשל: ההורים' },
-    { id: 'insurance', label: 'החזר מביטוח', bucket: BUCKET.income, category: 'החזר מביטוח', hint: IN, ask: 'על מה, למשל: טיפול שיניים' },
+    { id: 'gift', label: 'מתנה', bucket: BUCKET.income, category: 'מתנות', hint: ONCE, ask: 'ממי, למשל: ההורים' },
+    { id: 'insurance', label: 'החזר מביטוח', bucket: BUCKET.income, category: 'החזר מביטוח', hint: ONCE, ask: 'על מה, למשל: טיפול שיניים' },
     { id: 'person', label: 'העברה מאדם', bucket: BUCKET.income, category: 'העברה מאדם', hint: IN, ask: 'ממי ועל מה' },
     { id: 'other', label: 'הכנסה אחרת', bucket: BUCKET.income, category: 'הכנסה אחרת', hint: IN },
     { id: 'refund', label: 'החזר על הוצאה', offset: true, bucket: BUCKET.transfer, category: 'כסף שחוזר אליי', hint: 'לא הכנסה: מקטין את ההוצאה שהוא מחזיר.' },
