@@ -93,8 +93,13 @@ label.sp-rule { display: inline-flex; gap: 6px; align-items: center; color: var(
 .sb-stack { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); width: min(56%, 68px); display: flex; flex-direction: column; gap: 1px; border-radius: 4px 4px 0 0; overflow: hidden; }
 .sb-stack i { display: block; flex-basis: 0; min-height: 0; }
 .sb-total { position: absolute; left: 50%; transform: translateX(-50%); z-index: 3; margin-bottom: 3px; padding: 0 3px; border-radius: 3px; line-height: 1.3; background: var(--card); white-space: nowrap; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.sb-label { display: block; text-align: center; padding: 6px 0; font-size: 12px; color: var(--muted); direction: rtl; }
+.sb-label { display: block; text-align: center; padding: 6px 0; font-size: 12px; color: var(--muted); direction: rtl; white-space: nowrap; }
+.sb-mark { position: absolute; left: 50%; transform: translate(-50%, 50%); width: min(78%, 92px); height: 3px; border-radius: 2px; background: var(--fg); z-index: 2; }
+.sb-foot { display: block; text-align: center; font: 600 12px var(--mono); padding-bottom: 6px; white-space: nowrap; direction: ltr; }
+.sb-foot.up { color: var(--up); } .sb-foot.down { color: var(--down); }
+.sb:not(:has(> .sb-line)) { grid-template-columns: 46px minmax(0, 1fr); }
 .sb-read { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; }
+.panel > .sb-note { margin: 0; padding: 8px var(--s4) 10px; }
 .sb-read i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-inline-end: 5px; }
 
 /* פתיחת שורה: ממה מורכב, איפה, והשורות */
@@ -130,6 +135,20 @@ label.sp-rule { display: inline-flex; gap: 6px; align-items: center; color: var(
 .sp-dt i.less { right: 50%; background: var(--s-2); }
 .sp-extra > summary { color: var(--fg-2); }
 
+.sb-read i.ln { height: 3px; border-radius: 2px; background: var(--fg); vertical-align: 3px; }
+
+/* עו"ש ותזרים: החודש בארבע שורות */
+.fl-line { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 130px minmax(0, 1fr) 92px; gap: var(--s3); align-items: center; width: 100%; padding: 9px 8px; border-top: 1px solid var(--grid); font-size: 13.5px; }
+.fl-line:first-child { border-top: 0; }
+button.fl-line { cursor: pointer; border-radius: 6px; }
+button.fl-line:hover, .fl-line[aria-pressed="true"] { background: var(--accent-soft); }
+button.fl-line:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fl-line > .num { text-align: end; }
+.fl-line.sum { border-top: 2px solid var(--fg); }
+.fl-line.sum .num { font-size: 18px; font-weight: 600; }
+.fl-once { display: inline-flex; gap: 5px; align-items: center; }
+.fl-once[hidden] { display: none; }
+
 /* זיכויים */
 .sp-pair { display: inline-block; margin-inline-start: 8px; padding: 1px 6px; border-radius: var(--r-chip); background: var(--sunken); font-family: var(--mono); font-size: 11px; }
 .sp-credit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; padding: 8px 0; border-top: 1px solid var(--grid); }
@@ -159,9 +178,13 @@ label.sp-rule { display: inline-flex; gap: 6px; align-items: center; color: var(
   .sp-r { grid-template-columns: minmax(74px, 1fr) 62px 62px 62px; gap: var(--s2); padding-inline: 4px; font-size: 13px; }
   .sp-r > .spark, .sp-r > .spark-h, .sp-r > .sp-dt, .sp-r > .sp-dh, .sp-r > .sp-track { display: none; }
   .sb { --sb-h: 210px; grid-template-columns: 38px minmax(0, 1fr) 46px; }
+  .sb:not(:has(> .sb-line)) { grid-template-columns: 38px minmax(0, 1fr); }
   .sb-col { flex-basis: 37px; }
   .sb-total { font-size: 10px; padding: 0 1px; }
   .sb-label { font-size: 10.5px; }
+  .sb-foot { font-size: 10px; letter-spacing: -.03em; }
+  .panel-h:has(> .sb-read) { flex-wrap: wrap; }
+  .fl-line { grid-template-columns: 104px minmax(0, 1fr) 84px; }
   .sp-two { grid-template-columns: minmax(0, 1fr); }
   .sp-w { grid-template-columns: minmax(0, 1fr) 60px 58px; }
   .sp-w > :last-child { display: none; }

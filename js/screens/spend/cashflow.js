@@ -1,31 +1,38 @@
 /* ================================================================
-   CASHFLOW — "עו"ש ותזרים". מה נכנס, מה יצא, ולאן.
+   CASHFLOW — "עו"ש ותזרים": כמה נשאר בחודש, ולאן הלך השאר.
+   (יועד, 24.12.2026: הוצאות שוטפות מול חד-פעמיות. טיול הוא חלק
+   מהחד-פעמיות, לא עניין בפני עצמו.)
 
-   כל תנועת עו"ש נכנסת לדלי אחד, ורק "הכנסה" ו"צריכה" משנים כמה כסף
-   יש. שלושה כללים שנבדקים כאן בגלוי:
-   · סילוק כרטיס שיש לו פירוט = העברה (ההוצאה היא הפירוט). בלי פירוט —
-     "הוצאה מרוכזת", נספרת במלואה. פער — דגל אדום עם הסכום.
-   · ריבית הלוואה — לפי ההלוואה (יועד, 29.9.2026). ברירת מחדל: הוצאה.
-     ההגדרה בכרטיס ההלוואה (screens/spend/loan.js).
-   · שורה שאף כלל לא זיהה נשארת "בהמתנה" בלי דלי — לא מנחשים.
-   החישוב החודשי זהה לבית (engines/savings.js), בלי ה"צפוי".
+   (1) מה נשאר בחודש ממוצע; (2) נכנס מול יצא, עמודה לחודש; (3) החודש
+   שנבחר בארבע שורות; (4) מאיפה נכנס הכסף; (5) התנועות של השורה
+   שנבחרה, ושם גם מתקנים. בתחתית, בלחיצה: כסף שזז, וחיובי הכרטיס.
+
+   המספרים: engines/flowView.js, אותו חישוב כמו בבית. כללי הדליים:
+   · סילוק כרטיס שיש לו פירוט = העברה. בלי פירוט = הוצאה מרוכזת.
+   · ריבית הלוואה לפי ההגדרה בכרטיס ההלוואה.
+   · תנועה שלא סווגה לא נספרת, ומחכה ב"לסיווג".
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
-import { emptyState, errorState, loading, kpi, note, chip, table } from '../../ui/components.js';
+import { emptyState, errorState, loading, kpi, chip, table } from '../../ui/components.js';
+import { stackBars } from '../../ui/stackBars.js';
 import { toast } from '../../ui/toast.js';
 import { ils } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
 import * as store from '../../core/store.js';
 import * as S from '../../engines/spend.js';
-import { loansView } from '../../engines/loans.js';
-import { monthSavings } from '../../engines/savings.js';
-import { creditBucket } from '../../engines/ingestPlan.js';
-import { loadSpend, applyLocal } from './data.js';
-import { head, seg, monthName, dm } from './common.js';
+import * as F from '../../engines/flowView.js';
+import { loadSpend, applyLocal, markOneOff } from './data.js';
+import { head, seg, monthName, monthShort, dm } from './common.js';
 
-const ui = { month: null, all: false };
+const ui = { month: null, range: 6, line: 'all', moved: false, cards: false };
 const BUCKETS = ['הכנסה', 'צריכה', 'העברה', 'הון'];
-const BUCKET_KIND = { 'הכנסה': 'up', 'צריכה': 'down', 'העברה': '', 'הון': 'accent' };
+const BUCKET_KIND = { 'הכנסה': 'up', 'צריכה': '', 'העברה': '', 'הון': 'accent' };
+const BUCKET_NAME = { 'צריכה': 'הוצאה' };
+export const PART = { running: ['שוטפות', 'var(--accent)'], special: ['חד-פעמיות', '#f2b45c'] };
+const ils0 = v => ils(v, { digits: 0 });
+const signed = v => ils(v, { digits: 0, sign: true });
+const short = v => (Math.abs(v) >= 1000 ? `₪${Math.round(v / 100) / 10}K` : `₪${Math.round(v)}`);
+const dir = v => (v >= 0 ? 'up' : 'down');
 
 export async function render(el, ctx) {
   mount(el, head('עו"ש ותזרים', ctx.world.question), loading('kpis'), loading('table', 8));
@@ -33,145 +40,160 @@ export async function render(el, ctx) {
   try { data = await loadSpend(); } catch (e) { mount(el, head('עו"ש ותזרים'), errorState({ error: e, onRetry: () => render(el, ctx) })); return; }
   if (!data.bank.length) {
     mount(el, head('עו"ש ותזרים', ctx.world.question), emptyState({
-      title: 'אין עדיין תנועות עו"ש במסד', text: 'אחרי קליטת דוח העו"ש (או העברה מהגיליון) — כאן: הכנסות מול צריכה בכל חודש, התאמת חיובי האשראי, וריבית ההלוואות.',
-      actions: [h('a', { class: 'btn primary', href: hrefOf('ingest', 'migrate') }, 'להעברה מהגיליון'), h('a', { class: 'btn', href: hrefOf('ingest', 'upload') }, 'לקליטת קובץ')],
+      title: 'אין עדיין תנועות עו"ש במסד', text: 'אחרי קליטת דוח העו"ש יופיע כאן כמה נכנס, כמה יצא וכמה נשאר בכל חודש.',
+      actions: [h('a', { class: 'btn primary', href: hrefOf('ingest', 'upload') }, 'לקליטת קובץ')],
     }));
     return;
   }
-  draw(el, ctx, data);
+  draw(el, data);
 }
 
-function draw(el, ctx, data) {
-  const redraw = () => draw(el, ctx, data);
+function draw(el, data) {
+  const set = patch => { Object.assign(ui, patch); draw(el, data); };
   const eff = S.bankEffective(data.bank, data.expenses, data.loans, data.offsets);
-  const flow = S.cashflow(eff);
-  const months = flow.map(f => f.month);
-  if (!ui.month || !months.includes(ui.month)) ui.month = months[months.length - 1];
-  const m = monthSavings({ month: ui.month, bank: eff, credit: S.applyOffsets(data.expenses, data.offsets), goal: 0, creditBucket });
-  const saved = m.incomeActual - m.spendActual;
-  const creditSpend = m.parts.credit.reduce((a, x) => a + x.value, 0);
-  const f = flow.find(x => x.month === ui.month) || {};
-
-  const monthsBar = h('div', { class: 'sp-months', role: 'group', 'aria-label': 'חודש' },
-    months.map(v => h('button', { type: 'button', class: 'btn sm', 'aria-pressed': String(ui.month === v), onclick: () => { ui.month = v; redraw(); } }, monthName(v))));
-
-  const incomeTrace = { title: `הכנסות · ${monthName(ui.month)}`, total: m.incomeActual, totalText: ils(m.incomeActual),
-    formula: 'תנועות עו"ש בדלי "הכנסה" בחודש הזה — כולל חד-פעמיות.', parts: m.parts.income.map(p => ({ label: p.label, src: dm(p.date), valueText: ils(p.value) })), partsSum: m.incomeActual };
-  const spendTrace = { title: `צריכה · ${monthName(ui.month)}`, total: m.spendActual, totalText: ils(m.spendActual),
-    formula: 'צריכה מהעו"ש (כולל ריבית שמוגדרת כהוצאה, וחיוב כרטיס בלי פירוט) + שורות האשראי שחויבו החודש בדלי "צריכה". סילוק כרטיס שיש לו פירוט לא נספר — הפירוט הוא ההוצאה.',
-    parts: [...m.parts.spendBank.map(p => ({ label: p.label, src: `עו"ש ${dm(p.date)}`, valueText: ils(p.value) })), ...m.parts.credit.map(p => ({ label: p.label, src: 'אשראי', valueText: ils(p.value) }))], partsSum: m.spendActual };
-
-  const strip = h('div', { class: 'strip' },
-    kpi({ label: 'נכנס (הכנסות)', value: ils(m.incomeActual, { digits: 0 }), cls: 'up', trace: incomeTrace, ctx: m.oneTime ? `מזה חד-פעמי ${ils(m.oneTime, { digits: 0 })}` : 'הכול קבוע' }),
-    kpi({ label: 'צריכה', value: ils(m.spendActual, { digits: 0 }), trace: spendTrace, ctx: `אשראי ${ils(creditSpend, { digits: 0 })} · עו"ש ${ils(m.spendActual - creditSpend, { digits: 0 })}` }),
-    kpi({ label: 'נשאר (חיסכון)', value: ils(saved, { digits: 0, sign: true }), cls: saved >= 0 ? 'up' : 'down', ctx: 'הכנסות פחות צריכה' }),
-    kpi({ label: 'להון ולהלוואות', value: ils(f.capital || 0, { digits: 0, sign: true }), size: 'sm', ctx: 'תיקים, קרן הלוואה' }),
-    kpi({ label: 'בהמתנה', value: ils(f.pending || 0, { digits: 0, sign: true }), size: 'sm', cls: f.pending ? 'attn' : '', ctx: 'תנועות בלי דלי' }));
-
-  const creditNote = !m.creditKnown ? note(`אין פירוט אשראי לחודש החיוב ${monthName(ui.month)} — חיובי הכרטיס נספרים כ"הוצאה מרוכזת" עד שהפירוט ייקלט.`, { kind: 'info' }) : null;
-  /* חודש חלקי: העו"ש נקלט רק עד יום מסוים, אבל פירוט האשראי של החודש
-     כבר כולו כאן — בלי האזהרה ה"חיסכון" נראה שלילי בלי סיבה. */
-  const lastBank = data.bank.reduce((mx, r) => (r.date > mx ? r.date : mx), '');
-  const [yy, mm] = ui.month.split('-').map(Number);
-  const monthEnd = `${ui.month}-${String(new Date(Date.UTC(yy, mm, 0)).getUTCDate()).padStart(2, '0')}`;
-  const partialNote = lastBank && lastBank.slice(0, 7) === ui.month && lastBank < monthEnd
-    ? note(`העו"ש נקלט עד ${dm(lastBank)} — ${monthName(ui.month)} חלקי. הכנסות שעוד לא נכנסו לא מופיעות, ולכן ה"נשאר" עדיין לא אומר הרבה.`, { kind: 'bad' }) : null;
+  const every = F.flowMonths(data.bank), months = ui.range && ui.range < every.length ? every.slice(-ui.range) : every;
+  if (!months.includes(ui.month)) ui.month = months[months.length - 1];
+  const flows = months.map(month => F.monthFlow({ month, bank: eff, rows: data.rows, oneOff: data.oneOff }));
+  const partial = F.partialMonth(data.bank), avg = F.averages(flows, partial);
+  const f = flows.find(x => x.month === ui.month);
+  const open = S.bankPending(data.bank).reduce((a, g) => a + g.rows.length, 0);
+  const span = avg && (avg.n === 1 ? monthName(avg.from) : `${monthName(avg.from)} עד ${monthName(avg.to)}`);
 
   mount(el,
-    head('עו"ש ותזרים', 'מה נכנס, מה יצא, ולאן'),
-    monthsBar, strip, partialNote, creditNote,
-    pendingNote(data),
-    h('div', { class: 'grid main-side' }, flowPanel(flow), loansPanel(data)),
-    reconcilePanel(eff),
-    rowsPanel(eff.filter(r => String(r.date).slice(0, 7) === ui.month), data, redraw));
+    head('עו"ש ותזרים', null, every.length > 6 ? seg([[6, '6 חודשים'], [0, 'הכול']], ui.range, v => set({ range: v }), 'טווח') : null),
+    h('div', { class: 'strip lead' },
+      kpi({ label: 'נשאר בחודש ממוצע', value: avg ? signed(avg.left) : '—', cls: avg ? dir(avg.left) : '', ctx: span || 'אין עדיין חודש שלם' }),
+      kpi({ label: 'בלי הוצאות חד-פעמיות', value: avg ? signed(avg.leftRunning) : '—', cls: avg ? dir(avg.leftRunning) : '', size: 'sm', ctx: avg ? ['חד-פעמיות: ', num(ils0(avg.special)), ' בחודש ממוצע'] : null }),
+      kpi({ label: 'תנועות שעוד לא סווגו', value: String(open), size: 'sm', cls: open ? 'attn' : '', ctx: open ? ['לא נספרות עד שמחליטים. ', h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')] : 'הכול סווג' })),
+    h('div', { class: 'one one-flow' },
+      chartPanel(flows, partial, set), monthPanel(f, partial, set), sourcesPanel(flows), rowsPanel(f, data, set, () => draw(el, data))),
+    h('div', { class: 'feet' }, movedPanel(eff, every), cardsPanel(eff)));
 }
 
-/* ── תזרים לפי חודש ── */
-function flowPanel(flow) {
+/* ── נכנס מול יצא ── */
+function chartPanel(flows, partial, set) {
+  const items = flows.map(f => ({ key: f.month, name: monthName(f.month), label: monthShort(f.month), total: f.running + f.special,
+    parts: { running: f.running, special: f.special }, mark: f.income, foot: { text: `${f.left > 0 ? '+' : '−'}${short(Math.abs(f.left))}`, cls: dir(f.left) } }));
+  const read = h('div', { class: 'sb-read' });
+  const show = key => {
+    const f = flows.find(x => x.month === key);
+    read.replaceChildren(h('b', null, monthName(key)), h('span', null, h('i', { class: 'ln' }), 'נכנס ', num(ils0(f.income))),
+      ...Object.keys(PART).map(k => h('span', null, h('i', { style: { background: PART[k][1] } }), PART[k][0], ' ', num(ils0(f[k])))));
+  };
+  show(ui.month);
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'חודש אחרי חודש'), h('span', { class: 'chart-note' }, 'עו"ש בלבד · לפי הדלי שבו התנועה נספרת')),
-    h('div', { class: 'panel-b flush' }, table({
-      columns: [
-        { key: 'month', label: 'חודש', render: x => monthName(x.month) },
-        { key: 'income', label: 'הכנסה', num: true, render: x => num(ils(x.income, { digits: 0 }), 'up') },
-        { key: 'consume', label: 'צריכה', num: true, render: x => num(ils(x.consume, { digits: 0 })) },
-        { key: 'transfer', label: 'העברה', num: true, render: x => num(ils(x.transfer, { digits: 0, sign: true }), 'muted') },
-        { key: 'capital', label: 'הון', num: true, render: x => num(ils(x.capital, { digits: 0, sign: true }), 'muted') },
-        { key: 'pending', label: 'בהמתנה', num: true, render: x => num(x.pending ? ils(x.pending, { digits: 0, sign: true }) : '—', x.pending ? 'attn' : 'muted') },
-      ], rows: flow.map(x => ({ ...x, id: x.month })),
-    })));
+    h('div', { class: 'panel-h' }, h('h2', null, 'נכנס מול יצא'), read),
+    h('div', { class: 'panel-b fit' }, stackBars({ items, order: ['running', 'special'], color: k => PART[k][1], format: short, selected: ui.month,
+      onPick: k => set({ month: k }), onHover: k => show(k || ui.month), label: 'נכנס מול יצא לפי חודש' })),
+    h('p', { class: 'small muted sb-note' }, `העמודה היא מה שיצא, הקו הוא מה שנכנס, ומתחת: כמה נשאר. לפי מועד החיוב.${partial && flows.some(f => f.month === partial.month) ? ` ${monthName(partial.month)} נקלט עד ${dm(partial.until)}.` : ''}`));
 }
 
-/* ── הלוואות: המצב בשורה, והמסך המלא בלחיצה ── */
-function loansPanel(data) {
-  const V = loansView(data.bank, data.loans);
-  if (!V.loans.length) return null;
+/* ── החודש שנבחר: ארבע שורות, לחיצה מציגה את התנועות שלהן ── */
+function monthPanel(f, partial, set) {
+  const max = Math.max(1, f.income, f.running, f.special);
+  const line = (key, label, v, color, text, cls = '') => h('button', { type: 'button', class: 'fl-line', 'aria-pressed': String(ui.line === key), onclick: () => set({ line: ui.line === key ? 'all' : key }) },
+    h('span', null, label), h('span', { class: 'sp-track' }, v > 0 ? h('i', { style: { width: `${Math.max(1, (v / max) * 100)}%`, background: color } }) : null), num(text, cls));
+  const cut = partial && partial.month === f.month;
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'הלוואות'), h('a', { class: 'btn sm', href: hrefOf('spend', 'loans') }, 'למסך ההלוואות')),
+    h('div', { class: 'panel-h' }, h('h2', null, monthName(f.month)), cut ? h('span', { class: 'chart-note' }, `נקלט עד ${dm(partial.until)}`) : null),
     h('div', { class: 'panel-b' },
-      h('div', { class: 'kv' }, h('span', null, 'נשאר להחזיר'), num(ils(V.balance, { digits: 0 }))),
-      h('div', { class: 'kv' }, h('span', null, 'החזר חודשי'), num(ils(V.payment, { digits: 0 })))));
+      line('in', 'נכנס', f.income, 'var(--up)', signed(f.income), 'up'),
+      line('running', 'הוצאות שוטפות', f.running, PART.running[1], signed(-f.running)),
+      line('special', 'הוצאות חד-פעמיות', f.special, PART.special[1], signed(-f.special)),
+      h('div', { class: 'fl-line sum' }, h('b', null, 'נשאר'), h('span'), num(signed(f.left), dir(f.left))),
+      cut && (f.expIncome || f.expSpend) ? h('p', { class: 'small muted' }, 'עוד צפוי עד סוף החודש, לפי החודש הקודם: ',
+        [f.expIncome ? ['נכנס ', num(ils0(f.expIncome))] : null, f.expIncome && f.expSpend ? ', ' : null, f.expSpend ? ['יוצא ', num(ils0(f.expSpend))] : null], '.') : null,
+      f.creditKnown ? null : h('p', { class: 'small muted' }, 'אין פירוט אשראי לחודש הזה. חיובי הכרטיס נספרים כסכום אחד, בשוטפות.')));
 }
 
-/* ── התאמת אשראי ↔ עו"ש ── */
-function reconcilePanel(eff) {
-  const rec = eff.filter(r => r.rec).map(r => ({ ...r.rec, id: r.id }));
-  if (!rec.length) return null;
-  const st = x => x.status === 'match' ? chip('תואם לאגורה', 'up') : x.status === 'gap' ? chip(`פער ${ils(x.gap)}`, 'down') : chip('בלי פירוט — הוצאה מרוכזת', 'attn');
+/* ── מאיפה נכנס הכסף ── */
+function sourcesPanel(flows) {
+  const src = F.incomeSources(flows);
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'חיובי כרטיס מול הפירוט'), h('span', { class: 'chart-note' }, 'הבדיקה שיכולה להגיד "לא"')),
-    h('div', { class: 'panel-b flush' }, table({
-      columns: [
-        { key: 'date', label: 'יום חיוב', render: x => num(dm(x.date)) },
-        { key: 'card', label: 'כרטיס', render: x => num(x.card) },
-        { key: 'bank', label: 'בעו"ש', num: true, render: x => num(ils(x.bank)) },
-        { key: 'detail', label: 'בפירוט', num: true, render: x => num(x.detail === null ? '—' : ils(x.detail), x.detail === null ? 'muted' : '') },
-        { key: 'st', label: 'מצב', render: st },
-      ], rows: rec.sort((a, b) => b.date.localeCompare(a.date)),
-    })));
+    h('div', { class: 'panel-h' }, h('h2', null, 'מאיפה נכנס הכסף')),
+    h('div', { class: 'panel-b flush' }, src.length ? table({
+      columns: [{ key: 'label', label: 'מקור', render: g => h('span', { class: 'sp-clip', title: g.label }, g.label) },
+        ...flows.map((f, i) => ({ key: f.month, label: monthShort(f.month), num: true, render: g => num(g.per[i] ? ils0(g.per[i]) : '—', g.per[i] ? '' : 'muted') }))],
+      rows: src, rowKey: g => g.key,
+    }) : h('p', { class: 'small muted', style: { padding: '12px 16px' } }, 'לא נכנס כסף בחודשים האלה.')));
 }
 
-/* ── תנועות בלי דלי: ההחלטה ב"לסיווג", יחד עם האשראי ── */
-function pendingNote(data) {
-  const n = S.bankPending(data.bank).reduce((a, g) => a + g.rows.length, 0);
-  return n ? note([`${n === 1 ? 'תנועה אחת עוד לא סווגה' : `${n} תנועות עוד לא סווגו`}, ולא נספרות כהכנסה או כהוצאה. `, h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')], { kind: 'info' }) : null;
-}
-
-/* ── כל תנועות החודש ── */
-function rowsPanel(rows, data, redraw) {
-  const sorted = rows.slice().sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount);
+/* ── התנועות של החודש ── */
+const LINES = [['all', 'כל תנועות העו"ש'], ['in', 'נכנס'], ['running', 'שוטפות'], ['special', 'חד-פעמיות']];
+function rowsPanel(f, data, set, redraw) {
+  const bankRows = [...f.incomeRows.map(x => x.row), ...[...f.runningRows, ...f.specialRows].filter(x => !x.credit).map(x => x.row), ...f.movedRows, ...f.openRows];
+  const byDate = (a, b) => b.date.localeCompare(a.date) || a.amount - b.amount;
+  const asBank = r => ({ id: r.id, bank: r, date: r.date, desc: r.desc, v: r.amount });
+  const parts = k => F.compact(f[`${k}Rows`]).map(x => (x.kind === 'bank' ? asBank(x.row) : { id: `c-${x.label}`, date: '', desc: x.label, n: x.n, v: -x.v }));
+  const rows = ui.line === 'all' ? bankRows.sort(byDate).map(asBank) : ui.line === 'in' ? f.incomeRows.map(x => x.row).sort(byDate).map(asBank) : parts(ui.line);
+  const col = {
+    date: { key: 'date', label: 'תאריך', render: r => (r.bank ? num(dm(r.date), 'muted') : h('span', { class: 'small muted' }, 'אשראי')) },
+    desc: { key: 'desc', label: 'תיאור', render: r => h('span', { class: 'sp-clip', title: r.desc }, r.desc, r.n ? h('span', { class: 'small muted' }, r.n === 1 ? ' שורה אחת' : ` ${r.n} שורות`) : null) },
+    v: { key: 'v', label: 'סכום', num: true, render: r => num(ils(r.v, { sign: true }), r.v > 0 ? 'up' : '') },
+    b: { key: 'b', label: 'נספר כ', render: r => { const b = r.bank && r.bank.effBucket; return b ? chip(BUCKET_NAME[b] || b, BUCKET_KIND[b]) : chip(r.bank ? 'לא סווג' : 'הוצאה', r.bank ? 'attn' : ''); } },
+  };
+  const credit = rows.some(r => !r.bank);
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, `תנועות ${monthName(ui.month)} · ${rows.length}`)),
-    h('div', { class: 'panel-b flush' }, table({
-      columns: [
-        { key: 'date', label: 'תאריך', render: r => num(dm(r.date), 'muted') },
-        { key: 'desc', label: 'תיאור', render: r => h('span', { class: 'sp-clip', title: r.desc }, r.desc) },
-        { key: 'amount', label: 'סכום', num: true, render: r => num(ils(r.amount, { sign: true }), r.amount > 0 ? 'up' : '') },
-        { key: 'b', label: 'נספר כ-', render: r => r.effBucket ? chip(r.effBucket, BUCKET_KIND[r.effBucket]) : chip('בהמתנה', 'attn') },
-        { key: 'cat', label: 'קטגוריה', render: r => h('span', { class: 'small' }, [r.category, r.subcategory].filter(Boolean).join(' · ')) },
-        { key: 'why', label: 'למה', render: r => h('span', { class: 'small muted' }, r.effWhy || (r.status === 'ok' ? 'אושר' : r.ruleId ? `כלל (${r.ruleId})` : '')) },
-      ],
-      rows: sorted,
-      onRow: (r, tr) => editRow(r, tr, data, redraw),
-    })));
+    h('div', { class: 'panel-h' }, h('h2', null, `התנועות, ${monthName(f.month)}`), h('div', { class: 'tools' }, seg(LINES, ui.line, v => set({ line: v }), 'מה מוצג'))),
+    h('div', { class: 'panel-b flush' }, rows.length ? table({ columns: ui.line === 'all' ? [col.date, col.desc, col.v, col.b] : [col.date, col.desc, col.v], rows,
+      onRow: (r, tr) => (r.bank ? editRow(r.bank, tr, data, redraw) : (location.hash = hrefOf('spend', 'breakdown').slice(1))) })
+      : h('p', { class: 'small muted', style: { padding: '12px 16px' } }, 'אין תנועות כאלה בחודש הזה.')),
+    h('p', { class: 'small muted sb-note' }, credit ? 'לחיצה על תנועת עו"ש פותחת תיקון. שורות אשראי מתקנים ב"על מה הוצאנו".' : 'לחיצה על תנועה פותחת תיקון: סוג, קטגוריה, וסימון חד-פעמית.'));
 }
 
 function editRow(r, tr, data, redraw) {
   const next = tr.nextElementSibling;
   if (next && next.classList.contains('detail')) { next.remove(); return; }
   tr.parentElement.querySelectorAll('tr.detail').forEach(x => x.remove());
-  const b = h('select', { class: 'btn sm' }, h('option', { value: '' }, 'דלי…'), BUCKETS.map(x => h('option', { value: x, selected: x === r.bucket ? true : null }, x)));
-  const cat = h('input', { class: 'btn sm', value: r.category || '', placeholder: 'קטגוריה' });
-  const sub = h('input', { class: 'btn sm', value: r.subcategory || '', placeholder: 'תת-קטגוריה' });
-  const save = h('button', { type: 'button', class: 'btn sm primary' }, 'שמור');
+  const was = !!(data.oneOff && data.oneOff.items && data.oneOff.items[r.id]);
+  const b = h('select', { class: 'btn sm', 'aria-label': 'סוג' }, h('option', { value: '' }, 'סוג…'), BUCKETS.map(x => h('option', { value: x, selected: x === r.bucket ? true : null }, BUCKET_NAME[x] || x)));
+  const cat = h('input', { class: 'btn sm', value: r.category || '', placeholder: 'קטגוריה', 'aria-label': 'קטגוריה' });
+  const sub = h('input', { class: 'btn sm', value: r.subcategory || '', placeholder: 'תת-קטגוריה', 'aria-label': 'תת-קטגוריה' });
+  const once = h('input', { type: 'checkbox', checked: was ? true : null });
+  const onceBox = h('label', { class: 'small fl-once' }, once, 'חד-פעמית');
+  const sync = () => { onceBox.hidden = b.value !== S.BUCKET.consume; };
+  b.addEventListener('change', sync); sync();
+  const save = h('button', { type: 'button', class: 'btn sm primary' }, 'שמירה');
   save.addEventListener('click', async () => {
-    if (!b.value) { toast('בחר דלי — בלי דלי התנועה נשארת בהמתנה.'); return; }
+    if (!b.value) { toast('צריך לבחור סוג. בלי סוג התנועה לא נספרת.'); return; }
     save.disabled = true;
     const items = [{ id: r.id, fields: { bucket: b.value, category: cat.value.trim(), subcategory: sub.value.trim(), status: 'ok' } }];
-    try { await store.patchMany('bank', items); applyLocal('bank', items); toast('נשמר.'); redraw(); }
-    catch (e) { save.disabled = false; toast(`השמירה נכשלה: ${e.message || e}`); }
+    const mark = once.checked && b.value === S.BUCKET.consume;
+    try {
+      await store.patchMany('bank', items); applyLocal('bank', items);
+      if (mark !== was) await markOneOff(data, [{ id: r.id, note: mark ? '' : null }]);
+      toast('נשמר.'); redraw();
+    } catch (e) { save.disabled = false; toast(`השמירה נכשלה: ${e.message || e}`); }
   });
-  tr.after(h('tr', { class: 'detail' }, h('td', { colspan: '6' }, h('div', { class: 'sp-fix' },
-    h('span', { class: 'small muted' }, 'דלי:'), b, cat, sub, save,
-    r.settlesCard ? h('span', { class: 'small muted' }, `סילוק כרטיס ${r.settlesCard} — הדלי בפועל נקבע מול הפירוט`) : null))));
+  const why = [r.effWhy || (r.status === 'ok' ? '' : r.ruleId ? `סווג לפי כלל (${r.ruleId})` : ''), r.settlesCard ? `סילוק כרטיס ${r.settlesCard}: הסוג בפועל נקבע מול הפירוט` : ''].filter(Boolean).join('. ');
+  tr.after(h('tr', { class: 'detail' }, h('td', { colspan: String(tr.children.length) }, h('div', { class: 'sp-fix' }, b, cat, sub, onceBox, save), why ? h('p', { class: 'small muted' }, why) : null)));
+}
+
+/* ── לא הכנסה ולא הוצאה ── */
+function fold(key, title, body) {
+  const box = h('details', { class: 'fold foot sp-extra', open: ui[key] ? true : null }, h('summary', null, title), body);
+  box.addEventListener('toggle', () => { ui[key] = box.open; });
+  return box;
+}
+
+function movedPanel(eff, months) {
+  const flow = S.cashflow(eff).filter(x => months.includes(x.month));
+  const cell = (k, label) => ({ key: k, label, num: true, render: x => num(x[k] ? signed(x[k]) : '—', 'muted') });
+  return fold('moved', 'כסף שזז, לא הכנסה ולא הוצאה: העברות, תיקים והלוואות', h('div', null, table({
+    columns: [{ key: 'month', label: 'חודש', render: x => monthName(x.month) }, cell('transfer', 'העברות וסילוק כרטיסים'), cell('capital', 'תיקי השקעות וקרן הלוואות'), cell('pending', 'עוד לא סווג')],
+    rows: flow.slice().reverse(), rowKey: x => x.month }),
+  h('p', { class: 'small muted' }, 'היתרות והתנאים: ', h('a', { href: hrefOf('spend', 'loans') }, 'למסך ההלוואות'))));
+}
+
+function cardsPanel(eff) {
+  const rec = eff.filter(r => r.rec).map(r => ({ ...r.rec, id: r.id })).sort((a, b) => b.date.localeCompare(a.date));
+  if (!rec.length) return null;
+  const gaps = rec.filter(x => x.status === 'gap').length, bare = rec.filter(x => x.status === 'no-detail').length;
+  const st = x => (x.status === 'match' ? chip('תואם', 'up') : x.status === 'gap' ? chip(`פער ${ils(x.gap)}`, 'down') : chip('בלי פירוט, נספר כסכום אחד', 'attn'));
+  return fold('cards', `חיובי הכרטיס מול הפירוט: ${[gaps ? `${gaps} עם פער` : '', bare ? `${bare} בלי פירוט` : ''].filter(Boolean).join(', ') || 'הכול תואם'}`, table({
+    columns: [
+      { key: 'date', label: 'יום חיוב', render: x => num(dm(x.date)) }, { key: 'card', label: 'כרטיס', render: x => num(x.card) },
+      { key: 'bank', label: 'בעו"ש', num: true, render: x => num(ils(x.bank)) },
+      { key: 'detail', label: 'בפירוט', num: true, render: x => num(x.detail === null ? '—' : ils(x.detail), x.detail === null ? 'muted' : '') },
+      { key: 'st', label: 'מצב', render: st }], rows: rec }));
 }

@@ -12,10 +12,11 @@ function step(max, n = 4) {
 
 /* items: [{ key, label, name, total, parts: { מפתח: סכום } }] · order: סדר המפתחות מלמטה למעלה
    color(k) · line = { value, label } קו ממוצע
+   לכל item, לא חובה: mark = קו קצר על העמודה (הכנסה מול הוצאה) · foot = { text, cls } מתחת לשם
    from: 'start' = נפתח על התקופה הראשונה (לוח שמסתכל קדימה) */
 export function stackBars({ items, order, color, format, selected = null, line = null, onPick, onHover, label, from = 'end' }) {
   const sums = items.map(i => order.reduce((a, k) => a + Math.max(0, i.parts[k] || 0), 0));
-  const max = Math.max(1, ...sums, line ? line.value : 0);
+  const max = Math.max(1, ...sums, ...items.map(i => i.mark || 0), line ? line.value : 0);
   const st = step(max), top = Math.ceil((max * 1.08) / st) * st;
   const at = v => `${(v / top) * 100}%`;
   const ticks = [];
@@ -27,8 +28,9 @@ export function stackBars({ items, order, color, format, selected = null, line =
   }, h('span', { class: 'sb-area' },
     h('span', { class: 'sb-total', style: { bottom: at(sums[i]) } }, format(it.total)),
     h('span', { class: 'sb-stack', style: { height: at(sums[i]) } },
-      order.filter(k => (it.parts[k] || 0) > 0).map(k => h('i', { style: { flexGrow: String(it.parts[k]), background: color(k) } })).reverse())),
-  h('span', { class: 'sb-label' }, it.label)));
+      order.filter(k => (it.parts[k] || 0) > 0).map(k => h('i', { style: { flexGrow: String(it.parts[k]), background: color(k) } })).reverse()),
+    it.mark ? h('span', { class: 'sb-mark', style: { bottom: at(it.mark) } }) : null),
+  h('span', { class: 'sb-label' }, it.label), it.foot ? h('span', { class: `sb-foot ${it.foot.cls || ''}` }, it.foot.text) : null));
   const scroll = h('div', { class: 'sb-scroll', onpointerleave: () => onHover(null) }, h('div', { class: 'sb-cols' },
     h('div', { class: 'sb-grid', 'aria-hidden': 'true' }, ticks.map(t => h('i', { style: { bottom: at(t) } })), line ? h('b', { style: { bottom: at(line.value) } }) : null), cols));
   if (from === 'end') requestAnimationFrame(() => { scroll.scrollLeft = scroll.scrollWidth; });

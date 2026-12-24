@@ -27,7 +27,7 @@ import { rowsTable } from './rowTools.js';
 const ui = { basis: 'date', range: 12, kind: 'regular', month: null, view: 'month', slice: 'cat', open: undefined, more: false, extra: false, moved: false };
 const ils0 = v => ils(v, { digits: 0 });
 const short = v => (Math.abs(v) >= 1000 ? `₪${Math.round(v / 100) / 10}K` : `₪${Math.round(v)}`);
-const KIND = { regular: ['רגיל', 'var(--accent)'], trip: ['טיולים', '#8fb2f7'], oneoff: [S.ONEOFF, '#f2b45c'] };
+const KIND = { regular: ['שוטפות', 'var(--accent)'], trip: ['טיולים', '#8fb2f7'], oneoff: ['חד-פעמיות', '#f2b45c'] };
 const SLICE = [['cat', 'קטגוריה'], ['merchant', 'בית עסק'], ['trip', 'טיול'], ['card', 'כרטיס']];
 const TOP = 10;
 
@@ -83,9 +83,9 @@ function strip(hl, months, list) {
   const trace = (title, total, parts) => ({ title, total, totalText: ils(total), parts, partsSum: total,
     formula: 'סכום שורות האשראי, אחרי קיזוז החזרים. לא כולל העברות, הון, וזוגות של עסקה וביטול.' });
   return h('div', { class: 'strip lead' },
-    kpi({ label: 'חודש רגיל בממוצע', value: ils0(hl.regularAvg), ctx: 'בלי טיולים וחד-פעמי' }),
-    kpi({ label: `${name}, רגיל`, value: ils0(hl.month.regular), size: 'sm', ctx: `סך הכול ${ils0(hl.month.total)}`, trace: trace(`${name}, רגיל`, hl.month.regular, by('regular', V.SLICES.cat, ui.month)) }),
-    kpi({ label: `טיולים וחד-פעמי, ${n}`, value: ils0(hl.special), size: 'sm', ctx: `מתוך ${ils0(hl.total)}`, trace: trace(`טיולים וחד-פעמי, ${n}`, hl.special, by('special', x => (x.kind === 'trip' ? x.tag : S.ONEOFF))) }));
+    kpi({ label: 'הוצאות שוטפות, חודש ממוצע', value: ils0(hl.regularAvg), ctx: 'בלי טיולים והוצאות חד-פעמיות' }),
+    kpi({ label: `${name}, שוטפות`, value: ils0(hl.month.regular), size: 'sm', ctx: `סך הכול ${ils0(hl.month.total)}`, trace: trace(`${name}, שוטפות`, hl.month.regular, by('regular', V.SLICES.cat, ui.month)) }),
+    kpi({ label: `טיולים וחד-פעמיות, ${n}`, value: ils0(hl.special), size: 'sm', ctx: `מתוך ${ils0(hl.total)}`, trace: trace(`טיולים וחד-פעמיות, ${n}`, hl.special, by('special', x => (x.kind === 'trip' ? x.tag : S.ONEOFF))) }));
 }
 
 /* ── הוצאות לפי חודש: רגיל, טיולים וחד-פעמי. לחיצה בוחרת חודש. ── */
@@ -101,7 +101,7 @@ function monthsPanel({ list, months, set }) {
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'הוצאות לפי חודש'), read),
     h('div', { class: 'panel-b fit' }, stackBars({ items, order, color: k => KIND[k][1], format: short, selected: ui.month,
-      line: items.length > 1 ? { value: Math.max(0, V.headline(list, months).regularAvg), label: 'חודש רגיל' } : null,
+      line: items.length > 1 ? { value: Math.max(0, V.headline(list, months).regularAvg), label: 'שוטפות בממוצע' } : null,
       onPick: k => set({ month: k, view: 'month' }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש' }),
     h('p', { class: 'small muted sb-note' }, ui.basis === 'date' ? 'כל חודש הוא החודש שבו קנינו. הכסף יורד מהחשבון בחודש שאחריו.' : 'כל חודש הוא החודש שבו הכסף ירד מהחשבון. רוב הקניות הן מהחודש שלפניו.')));
 }
@@ -133,7 +133,7 @@ function comparePanel({ items, months, span, open, set }) {
     h('div', { class: 'panel-b' },
       h('div', { class: 'sp-tools sp-views' },
         seg([['month', monthName(ui.month)], ...(months.length >= 4 ? [['recent', `${V.span(months, 'recent').now.length} חודשים אחרונים`]] : []), ['total', 'כל התקופה']], ui.view, v => set({ view: v }), 'מה משווים'),
-        ui.slice === 'trip' ? null : seg([['regular', 'רגיל'], ['special', 'טיולים וחד-פעמי'], ['all', 'הכול']], ui.kind, v => set({ kind: v, open: undefined }), 'מה נכלל')),
+        ui.slice === 'trip' ? null : seg([['regular', 'שוטפות'], ['special', 'טיולים וחד-פעמיות'], ['all', 'הכול']], ui.kind, v => set({ kind: v, open: undefined }), 'מה נכלל')),
       items.length ? h('div', null,
         h('div', { class: 'sp-r top' }, h('span'), h('span', { class: 'spark-h' }, `${months.length} חודשים`), h('span', { class: 'sp-now' }, total ? 'סכום' : span.now.length === 1 ? monthName(ui.month).split(' ')[0] : 'לחודש'),
           h('span', { class: 'sp-was' }, total ? 'לחודש' : !vs ? '' : ui.view === 'month' ? 'ממוצע' : 'קודם'), h('span', { class: 'sp-dh' }, vs ? 'פחות או יותר' : ''), h('span')),
