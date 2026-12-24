@@ -32,7 +32,7 @@ import { lotsPanel } from './lots.js';
 
 const DAY = 86400000;
 const RANGES = [['1y', 'שנה'], ['3y', '3 שנים'], ['all', 'מהקנייה הראשונה']];
-let selected = null, view = 'thesis', range = 'all';
+let selected = null, view = null, range = 'all';
 /* מה שהוקלד ולא נשמר, לנייר שמוצג: לא נמחק כשעוברים בין הכרטיסים */
 let draft = {};
 
@@ -112,7 +112,7 @@ function draw(el, ctx, data) {
     S.sellNow ? { id: 'sell', label: 'אם אמכור עכשיו', value: usd(S.sellNow.cashOut), ctx: 'נכנס ליד, אחרי מס ועמלה', body: sellView } : null,
     lots.length ? { id: 'lots', label: 'הקניות שעדיין מוחזקות', value: String(lots.reduce((a, p) => a + p.lots.length, 0)), ctx: S.firstDate ? `הראשונה ${day(lots.flatMap(p => p.lots.map(l => String(l.date).slice(0, 10))).sort()[0])}` : '', body: lotsView } : null,
   ].filter(Boolean);
-  const cur = tiles.find(t => t.id === view) || tiles[0];
+  const cur = tiles.find(t => t.id === view) || tiles[thesis ? 0 : 1]   // בלי תזה: ההיסטוריה, לא טופס ריק;
 
   mount(el, head(symbolPicker(index, go)), strip,
     h('div', { class: 'one one-stock' }, chartPanel(X),
