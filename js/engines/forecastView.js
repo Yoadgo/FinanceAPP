@@ -60,7 +60,7 @@ export function capacity(flows, { skip = [], months = 12 } = {}) {
     months: full.map(f => ({ month: f.month, left: f.left, leftRunning: f.leftRunning, special: f.special })),
     n: full.length, from: avg ? avg.from : null, to: avg ? avg.to : null,
     actual: avg ? r2(avg.left - avg.specialIn) : null, regular: avg ? avg.leftRunning : null, special: avg ? avg.special : null,
-    left: avg ? avg.left : null, specialIn: avg ? avg.specialIn : null, income: avg ? avg.steady : null, running: avg ? avg.running : null,
+    left: avg ? avg.left : null, specialIn: avg ? avg.specialIn : null, income: avg ? avg.steady : null, salary: avg ? avg.salary : null, running: avg ? avg.running : null,
   };
 }
 

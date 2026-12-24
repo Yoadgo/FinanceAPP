@@ -80,6 +80,9 @@ section('הדירה — משכנתה וסגירת הלוואות');
   eq(`${P.closing}|${P.freed}|${P.kept}`, '4400|100|500', 'סוגרים את ב');
   eq(P.need, 6250, '(2,000 + 500) חלקי 40%');
   eq(P.own, 150000 + 4400 + 100000, 'הון עצמי: מה שהמשכנתה לא מכסה, הסגירה והמסירה');
+  const w = view(doc, loansView([], { items: { ...items, b: { ...items.b, rate: 6 } } }, today)), Q = H.mortgagePlan(w, doc), lb = w.loans.find(l => l.id === 'b');
+  near(Q.interestSaved, lb.rows.filter(r => r.date.slice(0, 7) > '2028-04').reduce((a, r) => a + r.interest, 0), 'ריבית שנחסכת: רק של ההלוואה שנסגרת, רק אחרי הסגירה', 0.01);
+  ok(Q.interestSaved > 0 && P.interestSaved === 0, 'בלי ריבית אין מה לחסוך');
   eq(H.mortgagePlan(v, { ...doc, mortgage: null }), null, 'בלי משכנתה');
   eq(H.mortgagePlan(v, { ...doc, mortgage: { amount: 900000 } }).fromMortgage, 750000, 'המשכנתה לא מממנת יותר מהתחנה');
 }

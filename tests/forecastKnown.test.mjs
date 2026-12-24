@@ -60,7 +60,7 @@ section('תחזית — לוח תשלומים');
 section('תחזית — הלוואות והוצאות מתוכננות');
 {
   const plan = (from, n, pay) => Array.from({ length: n }, (_, i) => ({ src: 'plan', date: `${V.addMonths(from, i)}-01`, pay }));
-  const past = ms => ms.map(m => ({ date: `${m}-01`, amount: 400, notes: [] }));
+  const past = ms => ms.map(m => ({ date: `${m}-01`, amount: 400, salary: 400, notes: [] }));
   const view = { loans: [
     { id: 'sal', name: 'א', status: 'ok', viaSalary: true, balance: 1, end: '2027-03-01', pays: past(['2026-10', '2026-11', '2026-12']), payment: 400, rows: plan('2026-12', 4, 400) },
     { id: 'dir', name: 'ב', status: 'proposed', viaSalary: false, balance: 1, end: '2027-02-01', pays: past(['2026-11']), payment: 300, rows: plan('2027-01', 2, 300) },
@@ -141,6 +141,11 @@ section('תחזית — החזר שמנוכה מהשכר נספר פעם אחת'
   near(f.step(1), 2000, 'סכום קבוע: ההחזר של היום כבר בפנים, והחדש עוד לא');
   near(f.step(15), 4000, 'ובסוף משתחרר רק מה שהיה בפנים');
   /* ריבית על הימים הראשונים מגדילה תשלום אחד, לא את מה שמתפנה */
+  /* הבנק זיכה את ההחזר של ספטמבר פעמיים, וביטל 2,000: חזרו נטו 1,000 מתוך 1,500 */
+  bank.push({ ...bank.find(r => r.opCode === '212'), id: 'dup' }, { ...bank.find(r => r.opCode === '212'), id: 'rev', opCode: '262', amount: -2000 });
+  const g = run({ x: { ...terms, anchor } });
+  eq(`${g.L.items[0].viaSalary}|${g.L.items[0].inAvg}`, 'true|800', 'זיכוי שבוטל: רק מה שחזר נטו נחשב מנוכה מהשכר, (1,000 + 1,500 × 2) ÷ 5');
+  bank.splice(-2);
   const e = run({ y: { ...fresh, rate: 4.06 } }).L.items.find(l => l.id === 'y');
   ok(e.pays['2027-01'] > e.pays['2027-02'] + 1, 'התשלום הראשון גבוה יותר');
   near(e.payment, e.pays['2027-02'], 'ומה שמוצג הוא ההחזר הרגיל');

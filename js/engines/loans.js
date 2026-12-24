@@ -132,6 +132,13 @@ export function detect(bank, settings) {
   /* מנוכה מהשכר: באותו חודש נכנס לעו"ש זיכוי באותו סכום בדיוק */
   const credits = of('salary').filter(r => r.amount > 0);
   loans.forEach(l => { l.viaSalary = l.pays.filter(p => credits.some(c => c.date.slice(0, 7) === p.date.slice(0, 7) && Math.abs(c.amount - p.amount) < 0.005)).length * 2 > l.pays.length; });
+  /* כמה מכל תשלום באמת חזר מהשכר (p.salary). הבנק מבטל לפעמים זיכוי שנרשם
+     פעמיים (שורה שלילית באותו סוג), ולכן קובע הנטו של החודש: מה שלא חזר ירד
+     מהחשבון. הנטו מתחלק בין ההחזרים של החודש לפי הגודל. */
+  const monthOf = r => r.date.slice(0, 7), back = {}, due = {};
+  of('salary').forEach(r => { back[monthOf(r)] = (back[monthOf(r)] || 0) + r.amount; });
+  loans.filter(l => l.viaSalary).forEach(l => l.pays.forEach(p => { due[monthOf(p)] = (due[monthOf(p)] || 0) + p.amount; }));
+  loans.forEach(l => l.pays.forEach(p => { const m = monthOf(p); p.salary = l.viaSalary && due[m] > 0 ? round2(p.amount * Math.min(1, Math.max(0, back[m] || 0) / due[m])) : 0; }));
   /* הלוואה חדשה בעו"ש, לפני התשלום הראשון: מנוכה מהשכר כמו כל השאר (יועד,
      24.12.2026). מרגע שיש תשלום, העו"ש קובע. */
   const paying = loans.filter(l => l.pays.length);

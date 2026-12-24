@@ -42,7 +42,7 @@ export function outlookOf({ spend, pots, doc, today, portfolio = null }) {
   const known = knownOf({ doc, planned: spend.planned, loans: LK, start, house: houseKnown(house, plan, start) });
   /* ההכנסה לפני ההחזרים שמנוכים מהשכר */
   const inAvg = LK.items.reduce((a, l) => a + l.inAvg, 0);
-  return { start, eff, flows, cap, funds, loans, house, plan, inAvg, income: cap.income === null ? null : cap.income + inAvg, ctx: { cap, funds, portfolio, start, known } };
+  return { start, eff, flows, cap, funds, loans, house, plan, inAvg, income: cap.income === null ? null : cap.income + inAvg, salary: cap.salary === null ? null : cap.salary + inAvg, ctx: { cap, funds, portfolio, start, known } };
 }
 
 async function ensure(data) {
