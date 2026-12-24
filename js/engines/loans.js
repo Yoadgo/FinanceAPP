@@ -219,9 +219,14 @@ function bestRate(near, err, tol) {
   return best && best.e <= tol ? best.r : null;
 }
 
+/* ריבית על הימים שלפני החודש המלא הראשון. הלוואה שהתקבלה ב-3.11 ותשלום ראשון
+   ב-1.1: הבנק מוסיף לתשלום הראשון ריבית על 3.11–1.12, לפי ימים מתוך 365 (אומת
+   על שני לוחות סילוקין של הבנק, עד האגורה). */
+const firstExtra = T => (T.principal * T.rate * Math.max(0, dayNum(addMonths(T.first, -1)) - dayNum(T.start))) / 36500;
+
 /* T = { principal, start, first, months, rate, rateType, method } · asOf = היום
    האחרון שנקלט בעו"ש. שורה לכל תשלום: { k, date, pay, interest, principal,
-   balance, rate, src: 'bank' | 'calc' | 'missing' | 'plan', expected, match } */
+   balance, rate, extra (ריבית הימים הראשונים), src: 'bank' | 'calc' | 'missing' | 'plan', expected, match } */
 export function walk(T, pays, asOf, { bankFrom = asOf, tracked = pays.length > 0 } = {}) {
   const byK = {};
   let preInterest = 0;
@@ -234,14 +239,14 @@ export function walk(T, pays, asOf, { bankFrom = asOf, tracked = pays.length > 0
   const rows = [], rates = [{ from: T.start, rate }];
   const setRate = (from, r) => { if (r !== rate) { rate = r; rates.push({ from, rate }); } };
   for (let k = 1; k <= T.months && bal > 0.5; k++) {
-    const date = addMonths(T.first, k - 1), prev = addMonths(T.first, k - 2), got = byK[k];
+    const date = addMonths(T.first, k - 1), prev = addMonths(T.first, k - 2), got = byK[k], extra = k === 1 ? firstExtra(T) : 0;
     if (!got) {
       const x = regular(T, bal, rate, k), i = (bal * rate) / 1200;
       /* בתוך תקופה שהעו"ש שלה נקלט, תשלום שלא מופיע = חסר, והיתרה לא יורדת */
       const missing = tracked && date >= bankFrom && dayNum(date) + 4 < dayNum(asOf);
       const src = missing ? 'missing' : date <= asOf ? 'calc' : 'plan';
       if (!missing) bal = Math.max(0, bal - (x - i));
-      rows.push({ k, date, pay: missing ? 0 : x, interest: missing ? 0 : i, principal: missing ? 0 : x - i, balance: bal, rate, src, expected: x, match: !missing });
+      rows.push({ k, date, pay: missing ? 0 : x + extra, interest: missing ? 0 : i + extra, extra, principal: missing ? 0 : x - i, balance: bal, rate, src, expected: x + extra, match: !missing });
       continue;
     }
     const amount = sum(got, p => p.amount), notes = got.flatMap(p => p.notes);
@@ -262,11 +267,15 @@ export function walk(T, pays, asOf, { bankFrom = asOf, tracked = pays.length > 0
       bal = b1 - (main - i2);
     } else {
       expected = regular(T, bal, rate, k);
-      if (T.rateType === 'prime' && T.method === 'spitzer' && Math.abs(expected - pay) > 0.06) {
+      /* הריבית של הימים הראשונים בתוך התשלום — רק אם הסכום שנגבה אומר את זה
+         (לפעמים הבנק גובה אותה בשורה נפרדת, קודם) */
+      const add = Math.abs(pay - expected - extra) < Math.abs(pay - expected) ? extra : 0;
+      expected += add;
+      if (!add && T.rateType === 'prime' && T.method === 'spitzer' && Math.abs(expected - pay) > 0.06) {
         const r = bestRate(rate, x => annuity(bal, x, T.months - k + 1) - pay, 0.06);
         if (r !== null) { setRate(date, r); expected = annuity(bal, r, T.months - k + 1); }
       }
-      interest = (bal * rate) / 1200;
+      interest = (bal * rate) / 1200 + add;
       bal -= pay - interest;
     }
     bal = Math.max(0, bal);
@@ -290,7 +299,7 @@ export function loanState(l, { asOf, bankFrom }) {
   const past = W.rows.filter(r => r.src !== 'plan'), plan = W.rows.filter(r => r.src === 'plan'), bankRows = past.filter(r => r.src === 'bank');
   const balance = past.length ? past[past.length - 1].balance : T.principal;
   const st = { ...base, status: own ? 'ok' : 'proposed', terms: T, principal: T.principal, start: T.start, rows: W.rows, rates: W.rates,
-    balance, payment: plan.length ? plan[0].pay : 0, rate: W.rates[W.rates.length - 1].rate,
+    balance, payment: plan.length ? plan[0].pay - plan[0].extra : 0, rate: W.rates[W.rates.length - 1].rate,
     end: plan.length ? plan[plan.length - 1].date : past.length ? past[past.length - 1].date : null, left: plan.length,
     interestPaid: sum(past, r => r.interest) + W.preInterest, interestLeft: sum(plan, r => r.interest), preInterest: W.preInterest,
     paidPct: ((T.principal - balance) / T.principal) * 100,
@@ -378,10 +387,10 @@ export function simulate(st, { monthly = 0, once = 0 } = {}) {
   let bal = Math.max(0, st.balance - once), interest = 0, end = null;
   const rows = [];
   for (let i = 0; i < plan.length && bal > 0.005; i++) {
-    const it = (bal * st.rate) / 1200;
-    const base = st.terms.method === 'spitzer' ? plan[0].pay : st.terms.method === 'equal' ? it + st.terms.principal / st.terms.months : it + (i === plan.length - 1 ? bal : 0);
+    const extra = plan[i].extra, it = (bal * st.rate) / 1200;
+    const base = st.terms.method === 'spitzer' ? plan[0].pay - plan[0].extra : st.terms.method === 'equal' ? it + st.terms.principal / st.terms.months : it + (i === plan.length - 1 ? bal : 0);
     const pay = Math.min(bal + it, base + monthly);
-    bal = i === plan.length - 1 ? 0 : bal - (pay - it); interest += it; end = plan[i].date;
+    bal = i === plan.length - 1 ? 0 : bal - (pay - it); interest += it + extra; end = plan[i].date;
     rows.push({ time: plan[i].date, value: round2(bal) });
   }
   const months = rows.length;

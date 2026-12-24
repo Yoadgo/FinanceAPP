@@ -95,5 +95,18 @@ section('הלוואות — בלי תשלומים, ידנית, ושיטות אח
   const T2 = L.balanceSeries(G.flatMap(g => g.loans), V.asOf), end = g => g.plan[g.plan.length - 1];
   near(G.reduce((s, g) => s + g.loans.length * g.past[g.past.length - 1].value, 0), T2.past[T2.past.length - 1].value, 0.02, 'סכום הקווים = הקו הכולל');
   eq(`${end(G[0]).time}|${end(G[0]).value}`, `${end(T2).time}|60000`, 'הלוואה בלי פרטים נמשכת עד סוף הגרף');
+  /* לוח סילוקין של הבנק: 28 ימים לפני החודש המלא הראשון, 1/365 ליום */
+  const N = { principal: 24000, start: '2026-01-04', first: '2026-03-01', months: 24, rate: 6, rateType: 'fixed', method: 'spitzer' };
+  const late = pays => L.walk(N, pays, '2026-03-05', { bankFrom: '2026-01-01' }).rows;
+  const reg = L.annuity(24000, 6, 24), stub = 24000 * 0.06 * 28 / 365;
+  const plan1 = L.loanState({ id: 'x', saved: N, pays: [], receipt: null }, { asOf: '2026-02-01', bankFrom: '2026-01-01' });
+  near(plan1.rows[0].pay, reg + stub, 1e-9, 'התשלום הראשון כולל ריבית על הימים שלפני');
+  near(plan1.rows[0].balance, 24000 - (reg - 120), 1e-9, 'והקרן יורדת כמו בחודש רגיל');
+  near(plan1.payment, reg, 1e-9, 'ההחזר החודשי הוא התשלום הרגיל');
+  near(L.simulate(plan1).saved, 0, 0.01, 'בלי הקדמה לא נחסכת ריבית');
+  const paid = late([{ date: '2026-03-01', amount: r2(reg + stub), main: r2(reg + stub), part: 0, notes: [], rows: [] }])[0];
+  eq(`${paid.match}|${r2(paid.balance)}`, `true|${r2(24000 - (reg - 120))}`, 'כשהבנק גובה אותו הוא תואם ללוח');
+  const sep = late([{ date: '2026-03-01', amount: r2(reg), main: r2(reg), part: 0, notes: [], rows: [] }])[0];
+  near(sep.interest, 120, 1e-9, 'נגבתה בנפרד: לא נוספת לתשלום');
   eq(L.addMonths('2026-01-31', 1), '2026-02-28', 'סוף חודש קצר');
 }
