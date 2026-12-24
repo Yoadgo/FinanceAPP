@@ -14,11 +14,11 @@ let cache = null;
 
 export async function loadSpend({ force = false } = {}) {
   if (cache && !force) return cache;
-  const [expenses, bank, categories, rules, loans, oneOff, offsets] = await Promise.all([
-    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'),
+  const [expenses, bank, categories, rules, loans, oneOff, offsets, planned] = await Promise.all([
+    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'),
   ]);
   const rows = expenses.map(d => rowOf(d, oneOff, offsets));
-  cache = { expenses, rows, bank, categories, rules, loans, oneOff, offsets, cats: catMap(categories, rows) };
+  cache = { expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, cats: catMap(categories, rows) };
   return cache;
 }
 
@@ -63,6 +63,20 @@ export async function setOffset(data, id, entry) {
   await store.patch('settings', 'offsets', { [`items.${id}`]: entry });
   cur[id] = entry;
   applyLocal('expenses', []);
+  return before;
+}
+
+/* ── הוצאה מתוכננת (הבית) ── entry = { month, label, amount } · null מסיר.
+   אותו דפוס: settings, כתיבה לפי נתיב שדה. מחזיר את הקודם, לביטול. */
+export async function setPlanned(data, id, entry) {
+  if (!data.planned) {
+    data.planned = await store.get('settings', 'planned');
+    if (!data.planned) { await store.put('settings', 'planned', { items: {} }); data.planned = { id: 'planned', items: {} }; }
+  }
+  const cur = data.planned.items || (data.planned.items = {});
+  const before = cur[id] || null;
+  await store.patch('settings', 'planned', { [`items.${id}`]: entry });
+  cur[id] = entry;
   return before;
 }
 

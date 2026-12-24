@@ -17,7 +17,7 @@ const s = (tag, attrs, ...kids) => {
   el.append(...kids);
   return el;
 };
-const TOP = 10, BOTTOM = 26, AXIS = 46, MIN_SLOT = 9, READ = 34;
+const AXIS = 46, MIN_SLOT = 9, READ = 34;
 
 /* קפיצות עגולות לציר: 1, 2, 5, 10, 20… */
 function step(range, n = 5) {
@@ -26,10 +26,11 @@ function step(range, n = 5) {
 }
 
 /* items: [{ key, label, value, others: [value|null] }] · colors: צבע לכל השוואה
-   format(v) לציר · selected = key | null · scrollTo = מיקום הגלילה (null = החדשות) · onPick(key), לא חובה · onHover(key | null) */
-export function periodBars({ items, colors = [], format, selected = null, onPick, onHover, label, scrollTo = null }) {
+   format(v) לציר · selected = key | null · scrollTo = מיקום הגלילה (null = החדשות) · onPick(key), לא חובה · valueText(v) = הסכום כתוב על העמודה · read: false = אין מתחת שורת קריאה · onHover(key | null) */
+export function periodBars({ items, colors = [], format, selected = null, onPick, onHover = () => {}, label, scrollTo = null, valueText = null, read = true }) {
   const scroll = h('div', { class: 'pb-scroll' });
   const root = h('div', { class: `pb ${selected ? 'picked' : ''} ${onPick ? '' : 'still'}`.trim() }, scroll);
+  const TOP = valueText ? 22 : 10, BOTTOM = valueText ? 40 : 26;
   const vals = items.flatMap(i => [i.value, ...i.others]).filter(v => v !== null);
   let hi = Math.max(0, ...vals), lo = Math.min(0, ...vals);
   if (hi === lo) hi = 1;
@@ -44,7 +45,7 @@ export function periodBars({ items, colors = [], format, selected = null, onPick
   let drawn = 0;
   function draw(width) {
     const host = root.closest('.fit'), fixed = host && getComputedStyle(host).containerType === 'size';
-    const height = fixed ? Math.max(90, Math.floor(host.clientHeight - 32 - READ)) : 270;
+    const height = fixed ? Math.max(90, Math.floor(host.clientHeight - 32 - (read ? READ : 0))) : 270;
     if (width < 20 || (width === drawn && height === H)) return;
     H = height; drawAxis();
     const first = !drawn, kept = drawn ? scroll.scrollLeft / Math.max(1, scroll.scrollWidth - scroll.clientWidth) : 1;
@@ -64,6 +65,9 @@ export function periodBars({ items, colors = [], format, selected = null, onPick
       const g = s('g', { class: `slot ${it.key === selected ? 'on' : ''}`.trim(), 'data-key': it.key }, s('rect', { class: 'hit', x: x0, y: 0, width: slot, height: H }));
       if (it.value !== null) g.append(rect(it.value, x, B, { class: it.value >= 0 ? 'up' : 'down' }));
       it.others.forEach((v, j) => { if (v !== null) g.append(rect(v, x + B + gap + j * (thin + gap), thin, { style: `fill: var(${colors[j]})` })); });
+      if (valueText && it.value !== null && slot > 40) {
+        const t = s('text', { class: 'val', x: x + B / 2, y: (it.value >= 0 ? y(it.value) - 5 : y(it.value) + 14).toFixed(1), 'text-anchor': 'middle', direction: 'ltr' }); t.textContent = valueText(it.value); g.append(t);
+      }
       if ((items.length - 1 - i) % every === 0 && x0 + slot / 2 > 14) {
         const t = s('text', { x: x0 + slot / 2, y: H - 6, 'text-anchor': 'middle' }); t.textContent = it.label; g.append(t);
       }
