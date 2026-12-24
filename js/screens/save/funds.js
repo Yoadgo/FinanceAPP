@@ -1,6 +1,7 @@
 /* ================================================================
    FUNDS — הקופות, כל אחת לבד (יועד, 24.12.2026): קרן השתלמות היא כסף
    נזיל, כמו ההון; פנסיה היא חיסכון עד הפרישה. אין סכום של שתיהן.
+   הקבוצות זו לצד זו, כדי שהכול ייכנס בעמוד אחד בלי גלילה.
    לכל קופה: שלושה מספרים, ממה צמחה השנה, וההפקדות לפי חודש משכורת.
    המספרים: engines/fundsView.js. השאר (דמי ניהול, התאמה, עדכון מהדוח)
    בכרטיס הקופה (fund.js).
@@ -54,10 +55,10 @@ function draw(el, ctx, pots) {
   const group = (title, note, list) => (list.length ? h('section', { class: 'fn-group' },
     h('div', { class: 'fn-title' }, h('h2', null, title), h('span', null, note)),
     list.map(p => fund(p, fundView(p, today)))) : null);
-  mount(el, head(addBtn('sm')), formBox,
+  mount(el, head(addBtn('sm')), formBox, h('div', { class: 'fn-groups' },
     group('כסף נזיל', 'חלק מההון, כמו תיק ההשקעות', G.liquid),
     group('עוד לא נזיל', 'ייכנס להון במועד הנזילות', G.later),
-    group('חיסכון לפנסיה', 'נעול עד הפרישה, לא חלק מההון', G.pension));
+    group('חיסכון לפנסיה', 'נעול עד הפרישה, לא חלק מההון', G.pension)));
 }
 
 /* ── קופה אחת ── */
@@ -73,24 +74,25 @@ function fund(pot, V) {
     h('div', { class: 'fn-head' }, h('h3', null, pot.name), later && !pot.name.includes(later) ? h('span', { class: 'small muted' }, later) : null,
       h('a', { class: 'btn sm', href: `${hrefOf('save', 'funds')}/${encodeURIComponent(pot.id)}` }, 'לכרטיס הקופה ←')),
     h('div', { class: 'strip lead' }, balance, gains, monthly),
-    pension && V.pension ? h('p', { class: 'fn-line' }, 'קצבה חודשית צפויה, לפי הראל: ', num(ils0(V.pension)), V.pensionNow ? [' · בלי הפקדות נוספות: ', num(ils0(V.pensionNow))] : null) : null,
-    h('div', { class: V.growth && V.months.length ? 'fn-two' : null }, growthPanel(V.growth), depositsPanel(V.months, pot.name)));
+    growthPanel(V.growth, V.balance), depositsPanel(V.months, pot.name),
+    pension && V.pension ? h('p', { class: 'fn-line' }, 'קצבה חודשית צפויה, לפי הראל: ', num(ils0(V.pension)), V.pensionNow ? [' · בלי הפקדות נוספות: ', num(ils0(V.pensionNow))] : null) : null);
 }
 
-/* ── ממה צמחה השנה ── */
-function growthPanel(g) {
+/* ── ממה צמחה השנה: פס אופקי אחד (יועד, 24.12.2026) ── */
+function growthPanel(g, balance) {
   if (!g) return null;
-  const list = [['היה בתחילת השנה', g.start, 'var(--line-strong)'], ['הפקדות', g.deposits, 'var(--accent)'], ['רווחים', g.gains, 'var(--up)']].filter(x => x[1] > 0);
-  const max = Math.max(...list.map(x => x[1]));
+  const list = [['היה בתחילת השנה', g.start, 'var(--line-strong)', 'start'], ['הפקדות', g.deposits, 'var(--accent)', ''], ['רווחים', g.gains, 'var(--up)', '']].filter(x => x[1] > 0);
+  const sum = list.reduce((a, x) => a + x[1], 0);
   const minus = [];
   if (g.gains < 0) minus.push(['הפסדים', -g.gains]);
   if (Math.abs(g.down) >= 1) minus.push([g.down > 0 ? 'דמי ניהול, ביטוח והפרשי עיגול' : 'הפרשי עיגול', g.down]);
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, 'ממה צמחה השנה')),
-    h('div', { class: 'panel-b' }, h('div', null,
-      list.map(([n, v, c]) => h('div', { class: 'fn-r' }, h('span', null, n), h('span', { class: 'fr-track', 'aria-hidden': 'true' }, h('i', { style: { width: `${Math.max(1, (v / max) * 100)}%`, background: c } })), num(ils0(v)))),
-      minus.map(([n, v]) => h('div', { class: 'fn-r muted wide' }, h('span', null, n), num(ils(-v, { digits: 0 })))),
-      h('div', { class: 'fn-r wide total' }, h('span', null, 'היתרה בדוח'), num(ils0(g.end))))));
+    h('div', { class: 'panel-h' }, h('h2', null, 'ממה צמחה השנה'), g.end !== balance ? h('span', { class: 'small muted' }, 'היתרה בדוח ', num(ils0(g.end))) : null),
+    h('div', { class: 'panel-b fn-grow' },
+      h('div', { class: 'fr-bar fn-bar', 'aria-hidden': 'true' }, list.map(([, v, c, cls]) => h('i', { class: cls, style: { flexGrow: String(v), background: c } }, v / sum > 0.15 ? num(ils0(v)) : null))),
+      h('div', { class: 'sb-read' },
+        list.map(([n, v, c]) => h('span', null, dot(c), n, ' ', num(ils0(v)))),
+        minus.map(([n, v]) => h('span', { class: 'muted' }, n, ' ', num(ils(-v, { digits: 0 })))))));
 }
 
 /* ── ההפקדות ── */
