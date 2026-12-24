@@ -1,0 +1,69 @@
+/* ================================================================
+   FORECAST KNOWN — "ידוע מראש": מה שכבר יודעים על השנים הבאות.
+   טהור, נבדק ב-node. (יועד, 24.12.2026: "אנחנו יודעים לדוגמא מה יהיו
+   התשלומים הבאים על הבית שלנו, יודעים לצפות עליית שכר".)
+
+   אלה עובדות, לא תרחיש: הן נכנסות לכל התרחישים, גם לבסיס.
+     steps   — שינוי קבוע מחודש מסוים (שכר, משכנתה, שכירות): amount
+               בכל חודש, מ-from ועד to כולל (בלי to = תמיד).
+     pays    — תשלומים בחודש מסוים (הבית). יורדים מהכסף הנזיל.
+     loans   — הלוואות, מהמסך שלהן. ר' loansKnown.
+     planned — הוצאות מתוכננות, מהבית (settings/planned).
+     cash    — כסף שכבר שמור בצד היום. מצטרף לחיסכון.
+   ================================================================ */
+import { plannedItems } from './homeView.js';
+
+const r2 = v => Math.round(v * 100) / 100;
+const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
+const num = v => Number(v) || 0;
+
+/* ── הלוואות ── החיסכון הממוצע נמדד על חודשי העבר, ובהם ההחזר כבר ירד רק
+   בחלק מהחודשים (הלוואה מיוני, ממוצע של שנה), או לא ירד בכלל: החזר ישר
+   מהחשבון הוא הון ולא הוצאה, ולכן "נשאר בחודש" לא סופר אותו.
+     inAvg = כמה מההחזר כבר בתוך הממוצע, לחודש.
+   בכל חודש עתידי התיקון הוא inAvg פחות מה שישולם באמת. כשההלוואה נגמרת
+   נשאר inAvg, וזה מה שמתפנה. הלוואה בלי תנאים לא נכנסת: missing. */
+export function loansKnown(view, capMonths, start) {
+  const items = [];
+  let missing = 0;
+  view.loans.forEach(l => {
+    if (l.status === 'needs') { if (l.balance === null || l.balance > 0.5) missing++; return; }
+    const plan = l.rows.filter(r => r.src === 'plan' && r.date.slice(0, 7) > start);
+    const inWindow = l.viaSalary ? l.pays.filter(p => capMonths.includes(p.date.slice(0, 7))) : [];
+    const inAvg = capMonths.length ? r2(sum(inWindow, p => p.amount) / capMonths.length) : 0;
+    if (!plan.length && !inAvg) return;
+    const pays = {};
+    plan.forEach(r => { const m = r.date.slice(0, 7); pays[m] = (pays[m] || 0) + r.pay; });
+    items.push({ id: l.id, name: l.name, end: l.end ? l.end.slice(0, 7) : null, payment: plan.length ? plan[0].pay : 0, inAvg, pays, viaSalary: l.viaSalary, proposed: l.status === 'proposed' });
+  });
+  return { items: items.sort((a, b) => (a.end || '').localeCompare(b.end || '')), missing };
+}
+
+/* כל מה שידוע, מהמסמכים. off = מה שכובה ביד. all = הכול, לרשימה במסך. */
+export function knownOf({ doc, planned, loans, start }) {
+  const K = (doc && doc.known) || {}, off = K.off || {};
+  const own = Object.entries(K.items || {}).filter(([, v]) => v).map(([id, v]) => ({ ...v, id, amount: num(v.amount) }));
+  const steps = own.filter(x => x.kind === 'step').sort((a, b) => a.from.localeCompare(b.from));
+  const pays = own.filter(x => x.kind === 'pay').sort((a, b) => a.month.localeCompare(b.month));
+  const plan = plannedItems(planned).filter(x => x.month > start);
+  const L = loans || { items: [], missing: 0 };
+  return {
+    cash: num(K.cash), steps, pays,
+    loans: L.items.filter(l => !off[l.id]), planned: off.planned ? [] : plan,
+    all: { loans: L.items.map(l => ({ ...l, off: !!off[l.id] })), planned: plan, plannedOff: !!off.planned, missing: L.missing },
+  };
+}
+
+/* מה הידוע עושה בחודש אחד לתרחיש אחד: change = שינוי בחיסכון החודשי,
+   event = סכום חד-פעמי (+נכנס / −יוצא).
+   הוצאה מתוכננת בתרחיש "כמו בפועל": הממוצע שלו כבר כולל חד-פעמיות (special),
+   ולכן נספר רק מה שמעליו. אחרת אותו טיול היה יורד פעמיים.
+   תרחיש בסכום קבוע: הסכום שהוקלד הוא אחרי ההחזר של היום. */
+export function knownAt(known, month, { base, special = 0 }) {
+  if (!known) return { change: 0, event: 0 };
+  const steps = sum(known.steps.filter(s => s.from <= month && (!s.to || month <= s.to)), s => s.amount);
+  const loans = sum(known.loans, l => (base === 'fixed' ? l.payment : l.inAvg) - (l.pays[month] || 0));
+  const plan = sum(known.planned.filter(p => p.month === month), p => p.amount);
+  const planned = base === 'actual' ? Math.max(0, plan - Math.max(0, special || 0)) : plan;
+  return { change: steps + loans, event: 0 - sum(known.pays.filter(p => p.month === month), p => p.amount) - planned };
+}

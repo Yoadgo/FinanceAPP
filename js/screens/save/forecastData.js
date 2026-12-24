@@ -6,6 +6,10 @@
    אותו דפוס כמו חד-פעמי וקיזוז: settings, כתיבה לפי נתיב שדה, בלי
    שינוי כללים. התרחישים משותפים ליועד ולדרי.
 
+   "ידוע מראש" באותו מסמך: known.items.<id> = שינוי קבוע ({kind:'step', from,
+   to, amount, label}) או תשלום ({kind:'pay', month, amount, label});
+   known.off.<id> = פריט אוטומטי שכובה; known.cash = כסף שכבר בצד.
+
    תיק ההשקעות נטען רק כשמבקשים לצרף אותו (טעינה כבדה: תנועות והיסטוריה).
    ================================================================ */
 import * as store from '../../core/store.js';
@@ -41,6 +45,18 @@ export async function setTarget(data, target) {
   await ensure(data);
   await store.patch('settings', 'forecast', { target });
   data.doc.target = target;
+}
+
+/* path = 'items.<id>' | 'off.<id>' | 'cash', תחת known. מחזיר את הקודם, לביטול. */
+export async function setKnown(data, path, value) {
+  await ensure(data);
+  await store.patch('settings', 'forecast', { [`known.${path}`]: value });
+  let o = data.doc.known || (data.doc.known = {});
+  const keys = path.split('.'), last = keys.pop();
+  keys.forEach(k => { o = o[k] || (o[k] = {}); });
+  const before = o[last] ?? null;
+  o[last] = value;
+  return before;
 }
 
 /* שווי התיק בשקלים, אחרי החוב לברוקר: אותו חישוב כמו "כמה יש לנו" בבית. */
