@@ -172,7 +172,7 @@ export function parseIbkr(text, { fx = null } = {}) {
     const side = /^(EXCHANGE )?BUY/.test(a.buySell || '') ? 1 : /^(EXCHANGE )?SELL/.test(a.buySell || '') ? -1 : 0;
     const qty = Math.abs(n(a.quantity)) * side, comm = n(a.ibCommission), tax = n(a.taxes), commCur = a.ibCommissionCurrency || a.currency;
     if (!side || !qty) { bad(where, 'לא ברור אם זו קנייה או מכירה'); return; }
-    const source = { execId: a.ibExecID || '', orderId: a.ibOrderID || '' };
+    const source = { execId: a.ibExecID || '', orderId: a.ibOrderID || '', orderType: a.orderType || '', orderTime: `${flexDay(a.orderTime)} ${flexTime(a.orderTime)}`.trim() };
     if (a.assetCategory === 'CASH') {
       const [base, quote] = sym.split('.');
       if (!((base === 'USD' && quote === 'ILS') || (base === 'ILS' && quote === 'USD'))) { bad(where, `המרה שעוד לא נתמכת: ${sym}`); return; }
