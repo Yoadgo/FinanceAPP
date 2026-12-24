@@ -7,6 +7,7 @@
 .hm-bar > span { display: grid; place-items: center; font-size: 13px; overflow: hidden; }
 .hm-bar > span:first-child { border-start-start-radius: 5px; border-end-start-radius: 5px; }
 .hm-bar > span:last-of-type { border-start-end-radius: 5px; border-end-end-radius: 5px; }
+.hm-bar > span:not(.light) { justify-items: start; padding-inline-start: 10px; }
 .hm-bar > span.light { color: var(--on-accent); }
 .hm-bar > b { position: absolute; top: -4px; bottom: -4px; width: 3px; border-radius: 2px; background: var(--fg); }
 .hm-key { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); }
@@ -53,6 +54,8 @@ a.hm-line:hover { color: var(--accent); }
   .one-home { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
   .hm-row { gap: var(--s3); grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
   .hm-low { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, .9fr); }
+  .hm-row .panel-b.hm-list .hm-line { padding-block: 4px; }
+  .hm-row .panel-b.hm-list { padding-block: var(--s3) var(--s2); }
   .hm-cats { align-content: space-evenly !important; }
   .hm-assets { flex: 1 1 0; min-height: 0; grid-template-columns: minmax(230px, 1fr) minmax(0, 1.7fr); grid-template-rows: minmax(0, 1fr); }
   .hm-assets > .hm-list { overflow-y: auto; }
