@@ -10,6 +10,7 @@ import * as store from '../../core/store.js';
 import * as S from '../../engines/spend.js';
 import { applyLocal, markOneOff, setOffset } from './data.js';
 import { catPicker, ensureCategory, monthName, dm } from './common.js';
+import { hrefOf } from '../../core/routes.js';
 
 /* הגדולות קודם, לפי מה שנספר (אחרי קיזוז). */
 export function rowsTable(list, data, redraw, { max: MAX = 60 } = {}) {
@@ -34,6 +35,8 @@ export function rowsTable(list, data, redraw, { max: MAX = 60 } = {}) {
 /* תיקון שורה בודדת: בורר + שמירה. שורה שקושרה (offsetOf) מסווגת דרך
    ההוצאה שאליה קושרה — לא כאן. */
 export function fixCell(r, data, redraw) {
+  /* שולם ישר מהחשבון: מתקנים במסך העו"ש, בחודש של התנועה */
+  if (r.bank) return h('span', { class: 'sp-fix' }, h('span', { class: 'small muted' }, r.sub ? `${r.cat} · ${r.sub}` : r.cat), h('a', { class: 'btn sm ghost', href: `${hrefOf('spend', 'cashflow')}/${r.billing}` }, 'לתיקון בעו"ש'));
   if (r.offsetOf && !r.cat) return h('span', { class: 'small muted' }, 'זיכוי מקושר');
   const picker = catPicker({ cats: data.cats, cat: r.cat, sub: r.sub, compact: true, placeholder: '— בחר —' });
   const save = h('button', { type: 'button', class: 'btn sm' }, 'שמור');

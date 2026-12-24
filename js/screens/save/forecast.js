@@ -3,7 +3,7 @@
    (יועד, 24.12.2026: אושר לפי תמונה. קודם: כל הקופות בגרף אחד,
    כולל הפנסיה, ושלושה תרחישי תשואה.)
 
-   למעלה: כמה נשאר בחודש רגיל, כמה נחסך בפועל, הטווח של התרחיש
+   למעלה: כמה נשאר בחודש בלי חד-פעמיות, כמה נשאר בפועל, הטווח של התרחיש
    שנבחר, והפער מול "ממשיכים כמו היום".
    (1) יכולת החיסכון לפי חודש · (2) התרחישים לאורך השנים ·
    (3) רשימת התרחישים · (4) מה שונה בתרחיש שנבחר · (5) בכל נקודת זמן.
@@ -18,7 +18,6 @@ import { periodBars } from '../../ui/periodBars.js';
 import { timeChart, PALETTE } from '../../ui/charts.js';
 import { hrefOf } from '../../core/routes.js';
 import { ils, todayIso } from '../../core/format.js';
-import * as S from '../../engines/spend.js';
 import * as F from '../../engines/flowView.js';
 import * as V from '../../engines/forecastView.js';
 import { fundGroups } from '../../engines/fundsView.js';
@@ -72,10 +71,8 @@ function draw(D) {
   const { el, spend, fc, today } = D, redraw = () => draw(D);
   const start = today.slice(0, 7);
   /* יכולת החיסכון: כמו בבית, חודשים מלאים בלבד */
-  const eff = S.bankEffective(spend.bank, spend.expenses, spend.loans, spend.offsets);
-  const months = F.flowMonths(spend.bank).filter(m => m <= start), cut = F.partialMonth(spend.bank);
-  const flows = months.map(m => F.monthFlow({ month: m, bank: eff, rows: spend.rows, oneOff: spend.oneOff }));
-  const cap = V.capacity(flows, { skip: [start, cut ? cut.month : null] });
+  const { eff, flows } = F.flowsOf(spend, start), cap = V.capacity(F.fullMonths(flows, spend.bank, today));
+  const open = eff.filter(r => !r.effBucket).length;
 
   const G = fundGroups(fc.pots.filter(p => !p.voided), today);
   const funds = [...G.liquid, ...G.later].map(p => ({ ...p, monthly: effectiveMonthly(p).value }));
@@ -89,7 +86,7 @@ function draw(D) {
   /* עד MAX_SHOWN קווים: התרחיש שנבחר תמיד ביניהם */
   const visible = res.filter(r => r.levels && (!st.hidden.has(r.sc.id) || r === sel));
   const keep = new Set([sel, ...visible.filter(r => r !== sel).slice(0, V.MAX_SHOWN - 1)]), shown = visible.filter(r => keep.has(r));
-  const X = { D, cap, funds, ctx, res, sel, base, shown, target, redraw, portOn };
+  const X = { D, cap, open, funds, ctx, res, sel, base, shown, target, redraw, portOn };
 
   const tools = h('div', { class: 'fc-tools' },
     h('span', { class: 'chart-note' }, 'מה נכלל:'),
@@ -113,9 +110,9 @@ function strip({ cap, sel, base }) {
   const y = st.years, at = sel.levels ? sel.at[y] : null, ret = V.INTO[sel.sc.into].returns;
   const d = sel.levels && base.levels ? sel.delta[y] : null;
   return h('div', { class: 'strip lead fc-strip' },
-    kpi({ label: 'נשאר בחודש רגיל', value: cap.regular === null ? '—' : ils0(cap.regular), cls: cap.regular === null ? '' : dir(cap.regular),
+    kpi({ label: 'נשאר בחודש, בלי חד-פעמיות', value: cap.regular === null ? '—' : ils0(cap.regular), cls: cap.regular === null ? '' : dir(cap.regular),
       ctx: cap.n ? `הכנסות פחות הוצאות שוטפות, ממוצע ${cap.n} חודשים` : 'יופיע אחרי קליטת העו"ש והאשראי' }),
-    kpi({ label: 'נחסך בפועל, בחודש', value: cap.actual === null ? '—' : signed(cap.actual), cls: cap.actual === null ? '' : dir(cap.actual), size: 'sm',
+    kpi({ label: 'נשאר בחודש ממוצע', value: cap.actual === null ? '—' : signed(cap.actual), cls: cap.actual === null ? '' : dir(cap.actual), size: 'sm',
       ctx: cap.special === null ? null : ['חד-פעמיות: ', num(ils0(cap.special)), ' בחודש'] }),
     kpi({ label: `${inYears(y)} · ${sel.sc.name}`, value: at ? `${short(at.low)}–${short(at.high)}` : '—', size: 'sm',
       ctx: `תשואה של ${ret[0]}% עד ${ret[2]}% בשנה, אחרי אינפלציה` }),
@@ -124,14 +121,15 @@ function strip({ cap, sel, base }) {
 }
 
 /* ── (1) יכולת החיסכון ── */
-function capacityPanel({ cap }) {
+function capacityPanel({ cap, open }) {
   const more = h('a', { class: 'small', href: hrefOf('spend', 'cashflow') }, 'לעו"ש ותזרים');
   if (!cap.n) return panel('יכולת החיסכון', more, emptyState({ title: 'אין עדיין חודש מלא', text: 'יכולת החיסכון מחושבת מהעו"ש ומהאשראי: מה שנכנס פחות מה שיצא, בכל חודש. בינתיים אפשר לבנות תרחיש עם סכום קבוע.' }));
   return panel('יכולת החיסכון', more,
     h('div', { class: 'panel-b fit fc-cap' },
       periodBars({ items: cap.months.map(m => ({ key: m.month, label: shortMonth(m.month), value: m.left, others: [m.leftRunning] })), colors: ['--s-2'],
         format: v => (v ? kBar(v).replace('+', '').replace('.0', '') : '0'), valueText: kBar, read: false, label: 'חיסכון לפי חודש' })),
-    h('div', { class: 'fc-key' }, h('span', null, h('i', { style: { background: 'var(--up)' } }), h('i', { style: { background: 'var(--down)' } }), 'נחסך בפועל'), h('span', null, h('i', { style: { background: 'var(--s-2)' } }), 'בלי הוצאות חד-פעמיות')));
+    h('div', { class: 'fc-key' }, h('span', null, h('i', { style: { background: 'var(--up)' } }), h('i', { style: { background: 'var(--down)' } }), 'נשאר בחודש'), h('span', null, h('i', { style: { background: 'var(--s-2)' } }), 'בלי הוצאות חד-פעמיות'),
+      open ? h('a', { href: hrefOf('spend', 'pending') }, open === 1 ? 'לא כולל תנועה אחת שעוד לא סווגה' : `לא כולל ${open} תנועות שעוד לא סווגו`) : null));
 }
 
 /* ── (2) הגרף ── */
@@ -184,7 +182,7 @@ function editPanel(X) {
     return panel(title, null, h('div', { class: 'panel-b fc-edit' },
       h('p', { class: 'small' }, sc.id === 'base'
         ? ['החיסכון החודשי כמו בממוצע החודשים האחרונים, ', num(cap.actual === null ? '—' : signed(cap.actual)), ', כולל ההוצאות החד-פעמיות. זה הבסיס שכל תרחיש נמדד מולו.']
-        : ['חודש רגיל בלבד, ', num(cap.regular === null ? '—' : signed(cap.regular)), ': כאילו אין הוצאות חד-פעמיות בכלל. זו התקרה של יכולת החיסכון, לא תוכנית.']),
+        : ['בלי הוצאות חד-פעמיות, ', num(cap.regular === null ? '—' : signed(cap.regular)), ': כאילו הן לא קיימות בכלל. זו התקרה של יכולת החיסכון, לא תוכנית.']),
       h('p', { class: 'small muted' }, 'התרחיש הזה מחושב מהנתונים ואי אפשר לערוך אותו. "+ תרחיש חדש" יוצר ממנו עותק לעריכה.')));
   }
   const save = async patch => {
@@ -198,7 +196,7 @@ function editPanel(X) {
   name.addEventListener('change', () => { const v = name.value.trim(); if (v) save({ name: v }); });
 
   const fixed = sc.base === 'fixed', capOk = cap.n > 0;
-  const baseSel = select(sc.base, [capOk ? ['actual', 'כמו בפועל'] : null, capOk ? ['regular', 'חודש רגיל'] : null, ['fixed', 'סכום קבוע']].filter(Boolean),
+  const baseSel = select(sc.base, [capOk ? ['actual', 'כמו בפועל'] : null, capOk ? ['regular', 'בלי חד-פעמיות'] : null, ['fixed', 'סכום קבוע']].filter(Boolean),
     v => save(v === 'fixed' ? { base: v, amount: sel.monthly === null ? 0 : Math.round(sel.monthly) } : { base: v, delta: 0 }));
   const amount = fixed ? number(sc.amount, v => save({ amount: v })) : number(sc.delta, v => save({ delta: v }));
   const events = (sc.events || []).map((e, i) => h('div', { class: 'fc-ev' },
