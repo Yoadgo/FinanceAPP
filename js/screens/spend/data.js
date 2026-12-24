@@ -14,11 +14,11 @@ let cache = null;
 
 export async function loadSpend({ force = false } = {}) {
   if (cache && !force) return cache;
-  const [expenses, bank, categories, rules, loans, oneOff, offsets, planned] = await Promise.all([
-    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'),
+  const [expenses, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes] = await Promise.all([
+    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'), store.get('settings', 'bankNotes'),
   ]);
   const rows = expenses.map(d => rowOf(d, oneOff, offsets));
-  cache = { expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, cats: catMap(categories, rows) };
+  cache = { expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, cats: catMap(categories, rows) };
   return cache;
 }
 
@@ -48,6 +48,21 @@ export async function markOneOff(data, items) {
   await store.patch('settings', 'oneOff', Object.fromEntries(items.map(({ id, note }) => [`items.${id}`, note === null ? null : { note }])));
   items.forEach(({ id, note }) => { cur[id] = note === null ? null : { note }; });
   applyLocal('expenses', []);
+  return before;
+}
+
+/* ── הערה לתנועת עו"ש ── items = [{ id, note }] · note ריק מסיר. אותו דפוס:
+   settings/bankNotes, כי גם רשימת השדות של bank סגורה בכללים. מחזיר את הקודם. */
+export const bankNote = (data, id) => { const x = data.bankNotes && data.bankNotes.items && data.bankNotes.items[id]; return x ? x.note || '' : ''; };
+export async function setBankNotes(data, items) {
+  if (!data.bankNotes) {
+    data.bankNotes = await store.get('settings', 'bankNotes');
+    if (!data.bankNotes) { await store.put('settings', 'bankNotes', { items: {} }); data.bankNotes = { id: 'bankNotes', items: {} }; }
+  }
+  const cur = data.bankNotes.items || (data.bankNotes.items = {});
+  const before = items.map(({ id }) => ({ id, note: bankNote(data, id) }));
+  await store.patch('settings', 'bankNotes', Object.fromEntries(items.map(({ id, note }) => [`items.${id}`, note ? { note } : null])));
+  items.forEach(({ id, note }) => { cur[id] = note ? { note } : null; });
   return before;
 }
 
