@@ -17,6 +17,7 @@ import { ils } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
 import * as store from '../../core/store.js';
 import { prepRules, ruleHits } from '../../engines/merchants.js';
+import { net } from '../../engines/spend.js';
 import { loadSpend, clearSpendCache } from './data.js';
 import { head, seg, catColor, ensureCategory } from './common.js';
 
@@ -34,14 +35,15 @@ function draw(el, ctx, data) {
   const reload = async () => { clearSpendCache(); data = await loadSpend(); draw(el, ctx, data); };
   const tabs = seg([['cats', `קטגוריות · ${Object.keys(data.cats).length}`], ['rules', `כללים · ${data.rules.length}`]], ui.tab, v => { ui.tab = v; redraw(); }, 'תצוגה');
   mount(el, head('כללים וקטגוריות', 'מה כל קטגוריה מכילה, ואיך קובץ חדש מסווג', tabs),
-    ui.tab === 'cats' ? catsPanel(data, redraw, reload) : rulesPanel(data, redraw));
+    h('div', { class: 'one one-rules' }, ui.tab === 'cats' ? catsPanel(data, redraw, reload) : rulesPanel(data, redraw)));
 }
 
 /* ── קטגוריות ── */
 function catsPanel(data, redraw, reload) {
   const usage = {};
-  data.rows.forEach(r => { if (!r.cat) return; const u = usage[r.cat] = usage[r.cat] || { n: 0, sum: 0, subs: {} }; u.n++; u.sum += r.charge; if (r.sub) u.subs[r.sub] = (u.subs[r.sub] || 0) + 1; });
+  data.rows.forEach(r => { if (!r.cat) return; const u = usage[r.cat] = usage[r.cat] || { n: 0, sum: 0, subs: {} }; u.n++; u.sum += net(r); if (r.sub) u.subs[r.sub] = (u.subs[r.sub] || 0) + 1; });
   const cats = Object.keys(data.cats).sort((a, b) => ((usage[b] && usage[b].sum) || 0) - ((usage[a] && usage[a].sum) || 0));
+  const top = Math.max(1, ...cats.map(c => (usage[c] ? usage[c].sum : 0)));
   const fromFallback = !data.categories.length;
 
   const addName = h('input', { class: 'btn sm', placeholder: 'קטגוריה חדשה' });
@@ -54,14 +56,15 @@ function catsPanel(data, redraw, reload) {
     try { await ensureCategory(data, name, ''); toast(`נוספה: ${name}`); redraw(); } catch (e) { addBtn.disabled = false; toast(`נכשל: ${e.message || e}`); }
   });
 
-  const list = h('div', { class: 'sp-catlist' }, cats.map(c => {
+  const list = h('div', { class: 'sp-catlist' }, h('div', { class: 'sp-cathead' }, ['קטגוריה', 'תתי-קטגוריות', 'שורות', '', 'סכום בכל התקופה'].map(t => h('span', null, t))), cats.map(c => {
     const u = usage[c] || { n: 0, sum: 0, subs: {} };
     const editing = ui.editing === c;
     const row = h('div', { class: `sp-catrow${editing ? ' open' : ''}` },
       h('button', { type: 'button', class: 'sp-catrow-h', onclick: () => { ui.editing = editing ? null : c; redraw(); } },
         h('span', { class: 'sp-cat-n' }, h('i', { style: { background: catColor(c) } }), h('b', null, c)),
-        h('span', { class: 'sp-subs' }, (data.cats[c] || []).map(s => chip(u.subs[s] ? `${s} · ${u.subs[s]}` : s))),
-        h('span', { class: 'small muted' }, u.n ? `${u.n} שורות` : 'לא בשימוש'),
+        h('span', { class: 'sp-subs' }, (data.cats[c] || []).map(s => h('span', { class: 'ct-sub' }, s, u.subs[s] ? num(String(u.subs[s])) : null))),
+        h('span', { class: 'small muted' }, u.n ? num(String(u.n)) : 'לא בשימוש'),
+        h('span', { class: 'sp-share', 'aria-hidden': 'true' }, u.sum > 0 ? h('i', { style: { width: `${(u.sum / top) * 100}%` } }) : null),
         num(u.n ? ils(u.sum, { digits: 0 }) : '—')));
     if (editing) row.append(catEditor(c, u, data, reload));
     return row;
@@ -69,8 +72,8 @@ function catsPanel(data, redraw, reload) {
 
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'קטגוריות'), h('div', { class: 'tools' }, addName, addBtn)),
-    fromFallback ? h('div', { class: 'panel-b' }, note('הרשימה עוד לא נשמרה במסד — מוצגת רשימת ברירת המחדל. היא תישמר בפעם הראשונה שתוסיף או תשנה קטגוריה, או בהעברה מהגיליון.', { kind: 'info' })) : null,
-    h('div', { class: 'panel-b flush' }, list));
+    fromFallback ? h('div', { class: 'panel-b auto' }, note('הרשימה עוד לא נשמרה במסד — מוצגת רשימת ברירת המחדל. היא תישמר בפעם הראשונה שתוסיף או תשנה קטגוריה, או בהעברה מהגיליון.', { kind: 'info' })) : null,
+    h('div', { class: 'panel-b flush sp-scroll' }, list));
 }
 
 function catEditor(c, u, data, reload) {
@@ -147,7 +150,7 @@ function rulesPanel(data, redraw) {
     h('div', { class: 'panel-b flush' }, table({
       columns: [
         { key: 'pattern', label: 'שם הסוחר מכיל', render: r => h('b', { class: r.active === false ? 'muted' : '' }, r.pattern) },
-        { key: 'cat', label: '→ קטגוריה', render: r => h('span', { class: 'sp-cat-n' }, h('i', { style: { background: catColor(r.category) } }), `${r.category}${r.subcategory ? ' · ' + r.subcategory : ''}`) },
+        { key: 'cat', label: 'הולך לקטגוריה', render: r => h('span', { class: 'sp-cat-n' }, h('i', { style: { background: catColor(r.category) } }), `${r.category}${r.subcategory ? ' · ' + r.subcategory : ''}`) },
         { key: 'card', label: 'כרטיס', render: r => num(r.card || 'כל', 'muted') },
         { key: 'src', label: 'מקור', render: r => srcLabel(r.source) },
         { key: 'prio', label: 'עדיפות', num: true, render: r => num(String(r.priority || 100), 'muted') },
@@ -156,11 +159,11 @@ function rulesPanel(data, redraw) {
       ],
       rows: rules,
     })),
-    h('p', { class: 'small muted', style: { padding: '0 16px 12px' } }, 'עדיפות נמוכה = נבדק קודם. "פגיעות" — כמה מהשורות הקיימות הכלל היה תופס היום (כולל כאלה שסיווגת אחרת).'));
+    h('p', { class: 'small muted rl-foot' }, 'עדיפות נמוכה = נבדק קודם. "פגיעות" — כמה מהשורות הקיימות הכלל היה תופס היום (כולל כאלה שסיווגת אחרת).'));
 }
 
 function ruleActions(r, redraw) {
-  const toggle = h('button', { type: 'button', class: 'btn sm' }, r.active === false ? 'הפעל' : 'השבת');
+  const toggle = h('button', { type: 'button', class: 'btn sm ghost' }, r.active === false ? 'הפעל' : 'השבת');
   toggle.addEventListener('click', async () => {
     toggle.disabled = true;
     try { await store.patch('rules', r.id, { active: r.active === false }); r.active = r.active === false; redraw(); }
