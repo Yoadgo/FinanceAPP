@@ -64,8 +64,8 @@ function draw(el, data) {
   mount(el,
     head('עו"ש ותזרים', null, every.length > 6 ? seg([[6, '6 חודשים'], [0, 'הכול']], ui.range, v => set({ range: v }), 'טווח') : null),
     h('div', { class: `strip lead${back.n ? ' four' : ''}` },
-      kpi({ label: 'נשאר בחודש ממוצע', value: avg ? signed(avg.left) : '—', cls: avg ? dir(avg.left) : '', ctx: span || 'אין עדיין חודש שלם' }),
-      kpi({ label: 'בלי הוצאות חד-פעמיות', value: avg ? signed(avg.leftRunning) : '—', cls: avg ? dir(avg.leftRunning) : '', size: 'sm', ctx: avg ? ['חד-פעמיות: ', num(ils0(avg.special)), ' בחודש ממוצע'] : null }),
+      kpi({ label: 'נשאר בחודש ממוצע', value: avg ? signed(avg.left) : '—', cls: avg ? dir(avg.left) : '', ctx: [span || 'אין עדיין חודש שלם', avg && avg.specialIn ? ['. מזה ', num(ils0(avg.specialIn)), ' מתנות והחזרי ביטוח'] : null] }),
+      kpi({ label: 'בלי חד-פעמיות', value: avg ? signed(avg.leftRunning) : '—', cls: avg ? dir(avg.leftRunning) : '', size: 'sm', ctx: avg ? ['הוצאות: ', num(ils0(avg.special)), avg.specialIn ? [', הכנסות: ', num(ils0(avg.specialIn))] : null, ' בחודש ממוצע'] : null }),
       kpi({ label: 'תנועות שעוד לא סווגו', value: String(open), size: 'sm', cls: open ? 'attn' : '', ctx: open ? ['לא נספרות עד שמחליטים. ', h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')] : 'הכול סווג' }),
       back.n ? kpi({ label: 'החזרים שעוד לא קוזזו', value: ils0(back.sum), size: 'sm', cls: 'attn', ctx: ['ההוצאה שלהם נספרת במלואה. ', h('button', { type: 'button', class: 'linkish', onclick: () => set({ dir: 'moved', type: F.REFUND, range: 0 }) }, 'להציג')] }) : null),
     h('div', { class: 'one one-flow' },
@@ -104,6 +104,7 @@ function monthPanel(f, partial, set) {
       line('running', 'הוצאות שוטפות', f.running, PART.running[1], signed(-f.running)),
       line('special', 'הוצאות חד-פעמיות', f.special, PART.special[1], signed(-f.special)),
       h('div', { class: 'fl-line sum' }, h('b', null, 'נשאר'), h('span'), num(signed(f.left), dir(f.left))),
+      f.specialIn ? h('p', { class: 'small muted' }, 'מתוך מה שנכנס, ', num(ils0(f.specialIn)), ' הם מתנות והחזרי ביטוח. הם נספרים בחודש הזה, ולא ממשיכים לתחזית.') : null,
       cut && (f.expIncome || f.expSpend) ? h('p', { class: 'small muted' }, 'עוד צפוי עד סוף החודש, לפי החודש הקודם: ',
         [f.expIncome ? ['נכנס ', num(ils0(f.expIncome))] : null, f.expIncome && f.expSpend ? ', ' : null, f.expSpend ? ['יוצא ', num(ils0(f.expSpend))] : null], '.') : null,
       f.creditKnown ? null : h('p', { class: 'small muted' }, 'אין פירוט אשראי לחודש הזה. חיובי הכרטיס נספרים כסכום אחד, בשוטפות.')));

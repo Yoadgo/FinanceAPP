@@ -110,9 +110,9 @@ function strip({ cap, sel, base }) {
   const d = sel.levels && base.levels ? sel.delta[y] : null;
   return h('div', { class: 'strip lead fc-strip' },
     kpi({ label: 'נשאר בחודש, בלי חד-פעמיות', value: cap.regular === null ? '—' : ils0(cap.regular), cls: cap.regular === null ? '' : dir(cap.regular),
-      ctx: cap.n ? `הכנסות פחות הוצאות שוטפות, ממוצע ${cap.n} חודשים` : 'יופיע אחרי קליטת העו"ש והאשראי' }),
-    kpi({ label: 'נשאר בחודש ממוצע', value: cap.actual === null ? '—' : signed(cap.actual), cls: cap.actual === null ? '' : dir(cap.actual), size: 'sm',
-      ctx: cap.special === null ? null : ['חד-פעמיות: ', num(ils0(cap.special)), ' בחודש'] }),
+      ctx: cap.n ? `הכנסה קבועה פחות הוצאות שוטפות, ממוצע ${cap.n} חודשים` : 'יופיע אחרי קליטת העו"ש והאשראי' }),
+    kpi({ label: 'אחרי הוצאות חד-פעמיות', value: cap.actual === null ? '—' : signed(cap.actual), cls: cap.actual === null ? '' : dir(cap.actual), size: 'sm',
+      ctx: cap.special === null ? null : ['חד-פעמיות: ', num(ils0(cap.special)), ' בחודש', cap.specialIn ? ['. בלי ', num(ils0(cap.specialIn)), ' מתנות והחזרי ביטוח'] : null] }),
     kpi({ label: `${inYears(y)} · ${sel.sc.name}`, value: at ? `${short(at.low)}–${short(at.high)}` : '—', size: 'sm',
       ctx: `תשואה של ${ret[0]}% עד ${ret[2]}% בשנה, אחרי אינפלציה` }),
     kpi({ label: ['הנקודה הנמוכה ', explain('הנקודה הנמוכה', 'החודש שבו יהיה הכי מעט כסף נזיל לאורך הטווח שנבחר, אחרי התשלומים וכל מה שידוע מראש. מינוס אומר שבאותו חודש חסר כסף.')], value: L ? short(L.total) : '—', cls: L && L.total < 0 ? 'down' : '', size: 'sm',
@@ -129,7 +129,7 @@ function capacityPanel({ cap, open }) {
     h('div', { class: 'panel-b fit fc-cap' },
       periodBars({ items: cap.months.map(m => ({ key: m.month, label: shortMonth(m.month), value: m.left, others: [m.leftRunning] })), colors: ['--s-2'],
         format: v => (v ? kBar(v).replace('+', '').replace('.0', '') : '0'), valueText: kBar, read: false, label: 'חיסכון לפי חודש' })),
-    h('div', { class: 'fc-key' }, h('span', null, h('i', { style: { background: 'var(--up)' } }), h('i', { style: { background: 'var(--down)' } }), 'נשאר בחודש'), h('span', null, h('i', { style: { background: 'var(--s-2)' } }), 'בלי הוצאות חד-פעמיות'),
+    h('div', { class: 'fc-key' }, h('span', null, h('i', { style: { background: 'var(--up)' } }), h('i', { style: { background: 'var(--down)' } }), 'נשאר בחודש'), h('span', null, h('i', { style: { background: 'var(--s-2)' } }), 'בלי חד-פעמיות'),
       open ? h('a', { href: hrefOf('spend', 'pending') }, open === 1 ? 'לא כולל תנועה אחת שעוד לא סווגה' : `לא כולל ${open} תנועות שעוד לא סווגו`) : null));
 }
 
@@ -209,7 +209,7 @@ function editPanel(X) {
     return panel(title, pick, h('div', { class: 'panel-b fc-edit' },
       h('b', null, sc.name),
       h('p', { class: 'small' }, sc.id === 'base'
-        ? ['החיסכון החודשי כמו בממוצע החודשים האחרונים, ', num(cap.actual === null ? '—' : signed(cap.actual)), ', כולל ההוצאות החד-פעמיות. זה הבסיס שכל תרחיש נמדד מולו.']
+        ? ['החיסכון החודשי כמו בממוצע החודשים האחרונים, ', num(cap.actual === null ? '—' : signed(cap.actual)), ', כולל ההוצאות החד-פעמיות ובלי מתנות והחזרי ביטוח. זה הבסיס שכל תרחיש נמדד מולו.']
         : ['בלי הוצאות חד-פעמיות, ', num(cap.regular === null ? '—' : signed(cap.regular)), ': כאילו הן לא קיימות בכלל. זו התקרה של יכולת החיסכון, לא תוכנית.']),
       h('p', { class: 'small muted' }, 'התרחיש הזה מחושב מהנתונים ואי אפשר לערוך אותו. "+ תרחיש חדש" יוצר ממנו עותק לעריכה.')));
   }
@@ -282,6 +282,7 @@ function assumptions({ funds, target, D, redraw, portOn, ctx }) {
     h('ul', { class: 'small fc-notes' },
       li('כל הסכומים בשקלים של היום: התשואה היא אחרי אינפלציה. זו תחזית, לא נתון מדוד.'),
       li(ctx.known.cash ? ['החיסכון מתחיל מ-', num(ils0(ctx.known.cash)), ' שכבר בצד, ומצטבר.'] : 'החיסכון החודשי מתחיל מ-0 היום ומצטבר. כסף שכבר בעו"ש מוסיפים ב"ידוע מראש".'),
+      li('מתנות והחזרי ביטוח נספרים בחודש שבו נכנסו, ולא ממשיכים קדימה. מתנה שכבר ידועה מוסיפים כאירוע בתרחיש.'),
       li('מה שידוע מראש נכנס לכל התרחישים: שינויים קבועים, תשלומים, סיום הלוואות והוצאות מתוכננות. התשלומים כמו שהוקלדו, בלי הצמדה למדד.'),
       li(Object.values(V.INTO).map(o => `${o.label}: ${o.returns[0]}% עד ${o.returns[2]}% בשנה`).join(' · '), '. הקו בגרף הוא האמצע.'),
       funds.length ? li('הקופות: ', funds.map(p => `${p.name}, הפקדה ${ils0(p.monthly)} בחודש, דמי ניהול ${Number(p.feeBalancePct) || 0}%`).join(' · '), '.') : li('אין קופה נזילה בתחזית. מוסיפים במסך הקופות.'),

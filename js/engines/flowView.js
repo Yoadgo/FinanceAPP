@@ -7,6 +7,9 @@
      שוטפות     — כל מה שלא סומן אחרת.
      חד-פעמיות  — מה שסומן חד-פעמי, וכל מה ששייך לטיול (תג).
    הסימון: settings/oneOff, לשורת אשראי וגם לשורת עו"ש.
+   וגם בהכנסה (יועד, 24.12.2026): מתנה והחזר מביטוח נספרים בחודש שבו נכנסו
+   (income, left), אבל לא חוזרים כל חודש. לכן הם לא ב-leftRunning ולא בשום
+   חישוב קדימה (specialIn = כמה כאלה היו בחודש).
    ================================================================ */
 import { creditBucket } from './ingestPlan.js';
 import { monthSavings } from './savings.js';
@@ -14,6 +17,8 @@ import { net, bankEffective, BUCKET, PENDING } from './spend.js';
 
 const r2 = v => Math.round(v * 100) / 100;
 const add = (list, f) => r2(list.reduce((a, x) => a + f(x), 0));
+/* קטגוריות הכנסה שלא חוזרות. השמות כמו ב-BANK_KINDS (pendingView.js), בדיקה. */
+export const ONCE_IN = ['מתנות', 'החזר מביטוח'];
 const sig = d => String(d || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
 export const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
 
@@ -29,9 +34,9 @@ export function monthFlow({ month, bank, rows, oneOff = null, goal = 0 }) {
     ...rows.filter(r => r.billing === month && creditBucket(r.cat) === BUCKET.consume).map(r => ({ row: r, v: net(r), credit: true, special: isSpecial(r) })),
   ];
   const S = monthSavings({ month, bank, credit: rows.map(r => ({ billingKey: r.billing, charge: net(r), category: r.cat })), goal, creditBucket });
-  const inSum = add(income, x => x.v), special = add(spend.filter(x => x.special), x => x.v), running = add(spend.filter(x => !x.special), x => x.v);
+  const inSum = add(income, x => x.v), specialIn = add(income.filter(x => ONCE_IN.includes(x.row.category)), x => x.v), special = add(spend.filter(x => x.special), x => x.v), running = add(spend.filter(x => !x.special), x => x.v);
   return {
-    month, income: inSum, running, special, left: r2(inSum - running - special), leftRunning: r2(inSum - running),
+    month, income: inSum, specialIn, running, special, left: r2(inSum - running - special), leftRunning: r2(inSum - specialIn - running),
     incomeRows: income, runningRows: spend.filter(x => !x.special), specialRows: spend.filter(x => x.special),
     movedRows: mine.filter(r => r.effBucket === BUCKET.transfer || r.effBucket === BUCKET.capital),
     openRows: mine.filter(r => !r.effBucket),
@@ -94,12 +99,12 @@ export function bankConsume(eff, { basis = 'billing', oneOff = null, notes = nul
 
 export const flowMonths = bank => [...new Set(bank.map(r => String(r.date).slice(0, 7)))].sort();
 
-/* ממוצע לחודש שלם. אין אף חודש שלם → null, לא 0. */
+/* ממוצע לחודש שלם. steady = ההכנסה שחוזרת, בלי מתנות והחזרי ביטוח. אין אף חודש שלם → null, לא 0. */
 export function averages(flows, partial = null) {
   const full = flows.filter(f => !partial || f.month !== partial.month), n = full.length;
   if (!n) return null;
-  const avg = k => r2(full.reduce((a, f) => a + f[k], 0) / n);
-  return { n, from: full[0].month, to: full[n - 1].month, left: avg('left'), leftRunning: avg('leftRunning'), income: avg('income'), running: avg('running'), special: avg('special') };
+  const avg = k => r2(full.reduce((a, f) => a + (f[k] || 0), 0) / n), income = avg('income'), specialIn = avg('specialIn');
+  return { n, from: full[0].month, to: full[n - 1].month, left: avg('left'), leftRunning: avg('leftRunning'), income, specialIn, steady: r2(income - specialIn), running: avg('running'), special: avg('special') };
 }
 
 /* מאיפה נכנס הכסף: משכורת לפי המעסיק (התיאור בבנק), השאר לפי קטגוריה. */

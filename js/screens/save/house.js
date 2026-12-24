@@ -180,7 +180,7 @@ function readyPanel({ V: v, P, R, O, D, save, doc }) {
         [P.closing ? ['כולל ', num(ils0(P.closing)), ' לסגירת הלוואות. '] : null, R ? [`בתשואה של ${r0}%. בלי תשואה בכלל: `, num(ils0(R.haveFlat))] : null]),
       check('אחוז מימון', [num(pc(P.ltv)), ', מותר עד ', num(`${H.MAX_LTV * 100}%`)], P.ltv <= H.MAX_LTV * 100, P.ltv, H.MAX_LTV * 100, 100, ['משכנתה של ', num(ils0(P.amount)), `, ל-${P.years} שנים`]),
       check('הכנסה נדרשת בחודש', num(ils0(P.need)), O.income === null ? null : O.income >= P.need, O.income || 0, P.need, Math.max(O.income || 0, P.need) * 1.3,
-        [O.income === null ? 'ההכנסה תופיע אחרי קליטת העו"ש. ' : [`ממוצע ${O.cap.n} חודשים, לפני ההחזרים: `, num(ils0(O.income)), '. '], 'משכנתה ', num(ils0(P.pay)), P.kept ? [' והלוואות ', num(ils0(P.kept))] : null, ', עד ', num(`${H.MAX_SHARE * 100}%`), ' מההכנסה'])));
+        [O.income === null ? 'ההכנסה תופיע אחרי קליטת העו"ש. ' : [`ממוצע ${O.cap.n} חודשים, לפני ההחזרים${O.cap.specialIn ? ' ובלי מתנות והחזרי ביטוח' : ''}: `, num(ils0(O.income)), '. '], 'משכנתה ', num(ils0(P.pay)), P.kept ? [' והלוואות ', num(ils0(P.kept))] : null, ', עד ', num(`${H.MAX_SHARE * 100}%`), ' מההכנסה'])));
 }
 
 /* ── (5) הלוואות לסגירה ── */

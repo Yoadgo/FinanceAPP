@@ -22,7 +22,7 @@ export function homeMonth(months, today) {
 /* חיסכון צפוי לסוף החודש: מה שכבר קרה, ומה שקבוע ועוד לא הגיע. */
 export function outlook(f) {
   const income = r2(f.income + f.expIncome), running = r2(f.running + f.expSpend), spend = r2(running + f.special);
-  return { income, running, special: f.special, spend, left: r2(income - spend), leftRunning: r2(income - running), expected: !!(f.expIncome || f.expSpend) };
+  return { income, running, special: f.special, spend, specialIn: f.specialIn || 0, left: r2(income - spend), leftRunning: r2(income - (f.specialIn || 0) - running), expected: !!(f.expIncome || f.expSpend) };
 }
 
 /* עמודה לחודש. לחודש שמוצג למעלה — הצפי, כדי שהעמודה והמספר יהיו זהים. */
@@ -30,7 +30,7 @@ export function savingBars(flows, month) {
   return flows.map(f => { const o = f.month === month ? outlook(f) : f; return { month: f.month, left: o.left, leftRunning: o.leftRunning, expected: f.month === month && !!o.expected }; });
 }
 
-/* "מה צפוי": הכנסה ממוצעת − חודש שוטף ממוצע − מה שתוכנן. שני הממוצעים מאותם
+/* "מה צפוי": הכנסה ממוצעת שחוזרת (בלי מתנות והחזרי ביטוח) − חודש שוטף ממוצע − מה שתוכנן. שני הממוצעים מאותם
    חודשים, ולכן בלי תוכניות זה "נשאר בלי חד-פעמיות" של העו"ש. לא ההכנסה של
    החודש הנוכחי: בונוס במשכורת אחת היה נספר כאילו הוא חוזר כל חודש. */
 export function plannedItems(doc) {
@@ -41,7 +41,7 @@ export function plannedItems(doc) {
 export function nextView({ full, planned, month }) {
   const avg = averages(full), next = nextMonth(month), all = plannedItems(planned);
   const items = all.filter(x => x.month === next), later = all.filter(x => x.month > next);
-  const income = avg ? avg.income : null, running = avg ? avg.running : null, extra = sum(items, x => x.amount);
+  const income = avg ? avg.steady : null, running = avg ? avg.running : null, extra = sum(items, x => x.amount);
   return { month: next, income, running, avg, items, later, planned: extra, left: income === null || running === null ? null : r2(income - running - extra) };
 }
 

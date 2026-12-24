@@ -5,6 +5,7 @@ import { section, ok, eq } from './lib.mjs';
 import * as F from '../js/engines/flowView.js';
 import * as H from '../js/engines/homeView.js';
 import * as S from '../js/engines/spend.js';
+import { BANK_KINDS } from '../js/engines/pendingView.js';
 import { capacity } from '../js/engines/forecastView.js';
 
 let n = 0;
@@ -52,9 +53,17 @@ section('שפה אחת — חודש ממוצע');
   eq(full.map(f => f.month).join(), MONTHS.slice(0, 6).join(), 'חודשים מלאים בלבד: בלי הנוכחי');
   eq(F.fullMonths(flows, bank.filter(r => r.date < '2026-11-21'), today).length, 5, 'חודש שנקלט חלקית לא נכנס');
   const avg = F.averages(full), cap = capacity(full), next = H.nextView({ full, planned: null, month: '2026-12' });
-  eq(`${cap.actual}|${cap.regular}|${cap.special}`, `${avg.left}|${avg.leftRunning}|${avg.special}`, 'התחזית והעו"ש: אותו ממוצע');
+  eq(`${cap.actual}|${cap.regular}|${cap.special}`, `${r2(avg.left - avg.specialIn)}|${avg.leftRunning}|${avg.special}`, 'התחזית והעו"ש: אותו ממוצע');
   eq(next.left, avg.leftRunning, 'הצפי בבית, בלי הוצאות מתוכננות, הוא אותו מספר');
-  ok(Math.abs(avg.leftRunning - avg.special - avg.left) < 0.02, 'ההפרש ביניהם הוא החד-פעמיות');
+  ok(Math.abs(avg.leftRunning - avg.special + avg.specialIn - avg.left) < 0.02, 'ההפרש ביניהם הוא החד-פעמיות, בהוצאות ובהכנסות');
+  /* מתנה (700) והחזר מביטוח (400): נשארים בחודש שלהם, ולא ממשיכים קדימה */
+  eq(avg.specialIn, r2(1100 / 6), 'הכנסה שלא חוזרת, בממוצע');
+  const without = bank.filter(r => !F.ONCE_IN.includes(r.category)), G = F.fullMonths(F.flowsOf({ ...data, bank: without }, '2026-12').flows, without, today), c2 = capacity(G);
+  ok(Math.abs(c2.actual - cap.actual) < 0.02 && Math.abs(c2.regular - cap.regular) < 0.02 && Math.abs(c2.income - cap.income) < 0.02, 'קדימה: כאילו המתנה וההחזר לא היו');
+  eq(r2(flows.find(f => f.month === '2026-08').left - F.flowsOf({ ...data, bank: without }, '2026-12').flows.find(f => f.month === '2026-08').left), 700, 'בחודש עצמו: המתנה נספרת במלואה');
+  const o = H.outlook(flows.find(f => f.month === '2026-08'));
+  eq(o.leftRunning, r2(o.left + o.special - 700), 'גם בבית: בלי חד-פעמיות = בלי המתנה');
+  eq(F.ONCE_IN.filter(c => BANK_KINDS.in.some(k => k.category === c)).length, F.ONCE_IN.length, 'השמות זהים לסוגים שבוחרים ב"לסיווג"');
 }
 
 section('שפה אחת — כל שקל במקום אחד');
