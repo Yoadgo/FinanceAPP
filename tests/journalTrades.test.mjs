@@ -5,6 +5,7 @@ import { entriesFor, symbolsIndex, currentThesis } from '../js/engines/journal.j
 import { shrinkWith, fitSize, MAX_IMAGE_BYTES } from '../js/ui/imageShrink.js';
 import { Classifier } from '../js/engines/classifier.js';
 import { resolveTransfers } from '../js/engines/transfers.js';
+import { stockSummary } from '../js/engines/stock.js';
 import { applyMarketSplits } from '../js/engines/splits.js';
 
 const near = (a, b, t) => ok(Math.abs(a - b) < 1e-6, `${t} (${a} מול ${b})`);
@@ -43,7 +44,16 @@ section('יומן: העברה בין תיקים של אותה קבוצה אינ�
   near(J.trades[0].trade.pnl, 95, 'הרווח מהקנייה המקורית');
   const over = { ...moved, _src: { from: D } }, G = journalTrades({ rows: resolveTransfers(R([buy('2026-12-14', 10, 100, { Portfolio: D }), over])).rows, entries: [stop('2026-12-14', 95, { accounts: [D] }), stop('2026-12-20', 99, { accounts: [D] })], ...px(110) });
   eq(`${G.trades.length}|${G.trades[0].events.length}|${G.trades[0].risk.state}|${G.loose.map(x => x.event.date).join()}`, '1|1|known|2026-12-20', 'עברו לקבוצה אחרת: מה שנכתב עד ההעברה ממשיך עם המניות');
-  eq(J.trades[0].remaining, null, 'טווח עלות לא מחושב כשהיו העברות');
+  eq(`${J.trades[0].remaining}|${J.trades[0].size}`, 'null|null', 'טווח עלות לא מחושב כשהיתה העברה בתוך הטרייד');
+  /* עמלת הקנייה (5) הולכת עם המניות, והסכום = הכרטיס */
+  const sum = rows => { const t = journalTrades({ rows, ...px(110) }).trades; near(t.reduce((x, y) => x + y.trade.pnl, 0), stockSummary('ZS', rows, { price: 110 }).net, 'סכום הטריידים = הכרטיס, גם אחרי העברה לקבוצה אחרת'); return t; };
+  near(sum(resolveTransfers(R([buy('2026-12-14', 10, 100, { Portfolio: D }), over])).rows)[0].trade.fees, 5, 'העמלה של דר עברה עם המניות');
+  sum(resolveTransfers(R([buy('2026-12-14', 10, 100, { Portfolio: D }), buy('2026-12-15', 10, 104, { Portfolio: D }), over])).rows);
+  sum(resolveTransfers(R([buy('2026-12-14', 16, 100, { Portfolio: D }), over])).rows);
+  const part = sum(resolveTransfers(R([buy('2026-12-14', 10, 100, { Portfolio: D }), buy('2026-12-14', 10, 110, { Portfolio: D }), sell('2026-12-16', 10, 110, { Portfolio: D }), { ...over, Date: '2026-12-17' }])).rows);
+  eq(part.find(t => t.accounts[0] === D).size, null, 'חלק מהקנייה עבר אחרי שהטרייד נסגר: גם אז הטווח לא ידוע');
+  const past = journalTrades({ rows: resolveTransfers(R([buy('2026-12-01', 5, 90), sell('2026-12-02', 5, 91), ...base, moved])).rows, ...px(110) }).trades;
+  eq(`${past[0].size.min}|${past[1].size}`, '450|null', 'טרייד שנסגר לפני ההעברה לא מושפע');
 }
 
 section('יומן: סיכון ראשון');
@@ -78,6 +88,8 @@ section('יומן: פיצול אחרי הסטופ');
     .map(x => (x.Qty === 70 ? { ...x, category: 'CASH', subCategory: 'SPLIT' } : x));
   const L = journalTrades({ rows: late, entries: [stop('2026-12-14', 760, { accounts: [K] })], ...px(110) }).trades[0];
   eq(`${L.trade.actions[0].qty}|${L.trade.actions[0].price}|${L.risk.amount}`, '80|100|400', 'הפיצול קודם לקניות של אותו יום');
+  const small = R([buy('2026-12-14', 110, 1)]), rs = { ...small[0], Date: '2026-12-17', Qty: -105, ExecutionRate: 0, TotalFX: 0, Commission: 0, category: 'CASH', subCategory: 'SPLIT' }, m20 = [{ symbol: 'ZS', date: '2026-12-17', ratio: 1 / 20 }];
+  near(journalTrades({ rows: applyMarketSplits([...small, rs], m20).rows, splits: m20, entries: [stop('2026-12-14', 0.97)], ...px(22) }).trades[0].risk.amount, 3.3, 'איחוד שהברוקר עיגל (110 ל-5): נספר פעם אחת');
   const was = stop('2026-12-14', 760), fixed = journalTrades({ rows, splits: market, entries: [was, stop('2026-12-14', 752, { kind: 'fix', of: was.id })] }).trades[0].stops[0];
   eq(`${fixed.stop.price}|${fixed.original.stop.price}`, '94|95', 'גם המקור של תיקון מותאם');
 }
@@ -88,6 +100,10 @@ section('יומן: סדר לא ידוע באותו יום');
   const a = rem(day), b = rem([day[1], day[0], day[2]]);
   eq(`${a.remaining.qty}|${a.remaining.min}|${a.remaining.max}|${a.remaining.sure}`, '8|800|880|false', 'נשארו 8: מהזולה או מהיקרה');
   near(a.trade.pnl, b.trade.pnl, 'הרווח הכולל זהה בכל סדר');
+  eq(`${a.size.min}|${a.size.max}|${a.size.sure}|${b.size.min}|${b.size.max}`, '800|880|false|800|880', 'גם הגודל הוא טווח, ולא תלוי בסדר השורות');
+  near(a.ret.min, a.trade.pnl / 880, 'והאחוז'); near(a.ret.max, a.trade.pnl / 800, 'משני הצדדים');
+  const lose = rem(day, px(50)); ok(lose.ret.min < lose.ret.max && lose.ret.max < 0, 'גם בהפסד');
+  eq(rem([buy('2026-12-14', 100, 100), buy('2026-12-14', 100, 100.05), sell('2026-12-14', 100, 105)]).remaining.sure, true, 'הפרש מתחת ל-0.1%: אין מה לסמן');
   eq(JSON.stringify(a.remaining), JSON.stringify(b.remaining), 'והטווח לא תלוי בסדר השורות');
   const mixed = rem([buy('2026-12-14', 10, 100), buy('2026-12-14', 10, 110), sell('2026-12-14', 5, 105)]).remaining;
   eq(`${mixed.min}|${mixed.max}`, '1550|1600', 'נשאר יותר מקנייה אחת: 10 בטוחות מכל צד ו-5 מהשנייה');
@@ -96,6 +112,9 @@ section('יומן: סדר לא ידוע באותו יום');
   const at = (r, time) => ({ ...r, Portfolio: K, _src: { time } }), timed = rem([at(day[1], '15:40:00'), at(day[2], '16:00:00'), at(day[0], '15:31:00')]);
   eq(`${timed.remaining.min}|${timed.remaining.max}|${timed.remaining.sure}`, '880|880|true', 'יש שעה (IBKR): נשארה הקנייה המאוחרת, גם כשהשורות מעורבבות');
   near(timed.trade.pnl, a.trade.pnl, 'ואותו רווח');
+  const half = rem([at(buy('2026-12-14', 10, 110), '10:00:00'), at(buy('2026-12-14', 10, 100), ''), at(sell('2026-12-14', 10, 105), '16:00:00')]).remaining;
+  eq(`${half.min}|${half.max}`, '1000|1100', 'קנייה אחת בלי שעה: הסדר לא ידוע');
+  eq(rem([buy('2026-12-14', 10, 90), buy('2026-12-14', 10, 100), { ...buy('2026-12-14', 10, 110), ExecutionRate: 0, TotalFX: -1100 }, sell('2026-12-14', 10, 105)]).remaining.max, 2100, 'קנייה בלי מחיר ביצוע: לפי הסכום ששולם');
 }
 
 section('יומן: מה חסר');
