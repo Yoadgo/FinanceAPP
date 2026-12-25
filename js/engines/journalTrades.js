@@ -11,7 +11,7 @@
      date, dateKind: exact · seen    seen = נראה בצילום באותו יום, לא יום השינוי
      levels: [{ price, type: support · resistance · average, role: entry · stop · target, note }]
      stop: { state: set · none, price }   none = בלי סטופ בכוונה. אין שדה = לא ידוע
-     why, images: [מזהה תמונה או קישור], source: manual · photo
+     why, images: [מזהה תמונה או קישור], source: manual · photo · ibkr
      of      — רק ב-fix: האירוע המקורי שמתוקן (לא תיקון קודם שלו: תיקון
                שבוטל לא נטען מהמסד, והשרשרת נקטעת). fix הוא נוסח מלא חדש ולא רק ההבדל;
                המקור לא משתנה ונשאר גלוי (original).
@@ -20,7 +20,9 @@
      links: [{ account, entry }]     רק באירוע שנרשם לפני הקנייה (סטופ מהערב
                שלפני): יום הכניסה של הטרייד שיועד חיבר אליו, בלחיצה, לכל תיק
                לחוד. date נשאר היום שבו נכתב.
-     ובחירה: signal, planProfit · exitReason, byPlan, lesson.
+     forNext: true                   נכתב לקנייה הבאה, כשהטרייד הקודם עוד פתוח או
+               נסגר באותו יום. לא נכנס לטרייד הזה, ומחכה לחיבור.
+     ובחירה: signal, planProfit (משפט) · exitReason, byPlan (yes · partial · no), lesson.
    }
 
    אין מזהה טרייד. אירוע שייך לטרייד של הנייר שהתאריך נופל בתוכו, בקבוצת
@@ -45,6 +47,8 @@ export const isEvent = e => !!e && e.v === 2;
 export const EVENT_KINDS = { buy: 'קנייה', sell: 'מכירה', stop: 'סטופ', note: 'הערה', fix: 'תיקון' };
 export const LEVEL_TYPES = { support: 'תמיכה', resistance: 'התנגדות', average: 'ממוצע' };
 export const LEVEL_ROLES = { entry: 'כניסה', stop: 'סטופ', target: 'יעד' };
+export const BY_PLAN = { yes: 'כן', partial: 'חלקית', no: 'לא' };
+export const SOURCES = { manual: 'ידני', photo: 'מצילום', ibkr: 'מ-IBKR' };
 export const MAX_WHY = 4000;
 
 /* ── ההגדרות (settings/journal) ──
@@ -81,7 +85,7 @@ export function normalizeEvent(input) {
   bad(!/^[A-Z][A-Z0-9.]{0,9}$/.test(e.symbol), 'נייר לא תקין');
   bad(!realDay(e.date), 'תאריך לא תקין');
   bad(!['exact', 'seen'].includes(e.dateKind), 'סוג תאריך לא מוכר');
-  bad(!['manual', 'photo'].includes(e.source), 'מקור לא מוכר');
+  bad(!SOURCES[e.source], 'מקור לא מוכר');
   bad(e.why.length > MAX_WHY, `הטקסט ארוך מ-${MAX_WHY} תווים`);
   bad(e.levels.some(l => !positive(l.price)), 'מחיר של רמה חייב להיות מספר חיובי');
   bad(e.levels.some(l => !LEVEL_TYPES[l.type]), 'סוג רמה לא מוכר');
@@ -110,9 +114,9 @@ export function normalizeEvent(input) {
   if (e.kind === 'fix') { e.of = text(input.of); bad(!e.of, 'תיקון בלי האירוע שמתוקן'); }
   bad(!e.accounts.length && !e.claim, 'חסר תיק');                        // רק עסקה שנראתה יכולה להיות בלי תיק
 
-  ['signal', 'exitReason', 'lesson'].forEach(k => { if (text(input[k])) e[k] = text(input[k]); });
-  if (number(input.planProfit) !== null) { e.planProfit = number(input.planProfit); bad(!positive(e.planProfit), 'הרווח המתוכנן חייב להיות מספר חיובי'); }
-  if (typeof input.byPlan === 'boolean') e.byPlan = input.byPlan;
+  if (input.forNext === true) e.forNext = true;
+  ['signal', 'planProfit', 'exitReason', 'lesson'].forEach(k => { if (text(input[k])) e[k] = text(input[k]); });
+  if (text(input.byPlan)) { e.byPlan = text(input.byPlan); bad(!BY_PLAN[e.byPlan], 'לפי התוכנית: כן, חלקית או לא'); }
 
   bad(!e.levels.length && !e.why && !e.images.length && !e.stop && !e.claim && !['signal', 'exitReason', 'lesson', 'planProfit', 'byPlan'].some(k => k in e), 'האירוע ריק');
   return { event: e, problems };
@@ -161,7 +165,8 @@ function splitsOf(symbol, rows, market) {
   });
   return ev;
 }
-const factor = (events, date) => events.reduce((k, e) => (e.date > date ? k * e.ratio : k), 1);
+/* כמה מניות של היום הן מניה אחת של אותו יום. מחיר של אותו יום = מחיר היום × factor */
+export const factor = (events, date) => events.reduce((k, e) => (e.date > date ? k * e.ratio : k), 1);
 function inTodayPrices(event, splits) {
   const e = event.original ? { ...event, original: inTodayPrices(event.original, splits) } : event, k = factor(splits, e.date);
   if (k === 1) return e;
@@ -258,19 +263,20 @@ function firstRisk(t, stops) {
   return { state: 'known', amount: qty * perShare, qty, perShare, price: buy.price, stop: first.stop.price };
 }
 
-/* היום שלפיו אירוע משתייך לטרייד, בתיק הזה */
-const belongs = (e, account) => ((e.links || []).find(l => l.account === account) || { entry: e.date }).entry;
+/* היום שלפיו אירוע משתייך לטרייד, בתיק הזה. '' = לקנייה הבאה, ועוד לא חובר */
+const belongs = (e, account) => ((e.links || []).find(l => l.account === account) || { entry: e.forNext ? '' : e.date }).entry;
 
 /* ── אירוע בלי טרייד ──
-   noAccount — עסקה שנראתה, בלי תיק · waiting — תכנון (קנייה, סטופ או רמה) שאין
+   noAccount — עסקה שנראתה, בלי תיק · waiting — תכנון (קנייה, סטופ או רמה), או
+   קנייה שנרשמה ביד, שאין
    אחריו קנייה: מחכה לקנייה · offer — נפתח טרייד עד 14 יום אחריו: להציע לחבר,
    ו-entry הוא יום הכניסה שלו. מחברים רק בלחיצה, כאירוע fix עם links ·
    noTrade — כל השאר. */
 const PLAN_DAYS = 14;
 function whyLoose(e, account, trades) {
-  const plan = !e.claim && e.kind !== 'sell' && (['buy', 'stop'].includes(e.kind) || e.stop || (e.levels || []).length);
+  const plan = e.kind !== 'sell' && (['buy', 'stop'].includes(e.kind) || e.stop || (e.levels || []).length), at = belongs(e, account) || e.date;
   if (!plan) return { reason: 'noTrade' };
-  const next = trades.filter(t => t.symbol === e.symbol && t.accounts.includes(account) && t.trade.start > belongs(e, account)).map(t => t.trade.start).sort()[0];
+  const next = trades.filter(t => t.symbol === e.symbol && t.accounts.includes(account) && t.trade.start > at).map(t => t.trade.start).sort()[0];
   if (!next) return { reason: 'waiting' };
   return Date.parse(next) - Date.parse(e.date) <= PLAN_DAYS * DAY ? { reason: 'offer', entry: next } : { reason: 'noTrade' };
 }
@@ -278,15 +284,18 @@ function whyLoose(e, account, trades) {
 /* ── מה חסר ──
    מסחר אקטיבי: לטרייד שנפתח מ-from, סיבה, רמה, סטופ ותמונה, פעם אחת לטרייד.
    ליבה, טווח ארוך וקריפטו: סיבה לכל יום קנייה מ-from (החזקה של שנים היא
-   טרייד אחד). סיבה = מאירוע קנייה או הערה; סיבה למכירה או לסטופ אינה סיבת
-   כניסה. */
-const givesWhy = e => ['buy', 'note'].includes(e.kind) && !!e.why;
+   טרייד אחד). סיבה = טקסט או סימן כניסה באירוע קנייה; הערה, או סיבה למכירה
+   ולסטופ, אינן סיבת כניסה. */
+const givesWhy = e => e.kind === 'buy' && !!(e.why || e.signal);
+export function missingFields(events) {
+  const has = { why: events.some(givesWhy), level: events.some(e => (e.levels || []).length), stop: events.some(e => e.stop), image: events.some(e => (e.images || []).length) };
+  return Object.keys(has).filter(k => !has[k]);
+}
 function missingOf(t, events, active, from, holds) {
   if (!active) return [...new Set(t.actions.filter(a => a.side === 'buy' && a.date >= from).map(a => a.date))]
     .filter(d => !events.some(e => e.accounts.some(a => holds(a, d) && belongs(e, a) === d) && givesWhy(e))).map(date => ({ field: 'why', date }));
   if (t.start < from) return [];
-  const has = { why: events.some(givesWhy), level: events.some(e => (e.levels || []).length), stop: events.some(e => e.stop), image: events.some(e => (e.images || []).length) };
-  return Object.keys(has).filter(k => !has[k]).map(field => ({ field, date: t.start }));
+  return missingFields(events).map(field => ({ field, date: t.start }));
 }
 
 /* ── עסקה שנראתה ואינה בקובץ ──
@@ -353,13 +362,14 @@ function claimStatuses(events, rows, rawRows, coveredTo) {
    map — settings/strategy.map · coveredTo — { תיק: עד איזה יום הקבצים מכסים };
    בלעדיו, התנועה האחרונה של התיק. symbols — רק הניירות האלה.
    מחזיר:
-     trades — [{ symbol, accounts, active, trade, events, stops, risk, r, size, ret, remaining, missing }]
+     trades — [{ symbol, accounts, active, trade, events, stops, risk, r, size, ret, remaining, splits, missing }]
               trade = מ-trades.js כמו שהוא. risk, r = null במה שאינו אקטיבי.
               size, ret, remaining — { min, max, sure }: להציג אותם ולא את trade.size
               ו-trade.ret, שתלויים בסדר השורות. מחירים ברמות ובסטופים:
               במחירים של היום.
      loose  — אירועים שאין להם טרייד: [{ event, account, reason, entry }], ר' whyLoose
-     claims — [{ event, status, portfolio, waitingFor }], במחיר ובכמות כפי שנרשמו */
+     claims — [{ event, status, portfolio, waitingFor }], במחיר ובכמות כפי שנרשמו
+     accounts — קבוצות התיקים · splitsFor(symbol) — הפיצולים של נייר */
 export function journalTrades({ rows, rawRows = rows, entries = [], history = {}, prices = {}, splits = [], settings = null, map = null, coveredTo = null, symbols = null }) {
   const { accounts, from } = journalSettings(settings), events = currentEvents(entries).filter(e => !symbols || symbols.includes(e.symbol));
   /* שעה, כשיש (IBKR), קובעת את הסדר בתוך היום; המנוע לוקח את סדר השורות.
@@ -369,8 +379,8 @@ export function journalTrades({ rows, rawRows = rows, entries = [], history = {}
   const bySym = {};
   ordered.forEach(r => { const s = symOf(r); if (/^[A-Z]{1,5}$/.test(s)) (bySym[s] = bySym[s] || []).push(r); });
 
-  const trades = [], loose = [];
-  const shown = events.map(e => inTodayPrices(e, splitsOf(e.symbol, bySym[e.symbol] || [], splits)));
+  const trades = [], loose = [], marketSplits = s => splitsOf(s, bySym[s] || [], splits);
+  const shown = events.map(e => inTodayPrices(e, marketSplits(e.symbol)));
   Object.keys(bySym).filter(s => !symbols || symbols.includes(s)).sort().forEach(symbol => {
     const all = bySym[symbol], active = groupOf(symbol, map) === 'active', live = prices[symbol] || {};
     const rowSplits = splitEvents(all)[symbol] || [], mineEv = shown.filter(e => e.symbol === symbol);
@@ -387,11 +397,11 @@ export function journalTrades({ rows, rawRows = rows, entries = [], history = {}
       const ends = bothOrders(symbol, mine), moved = mine.some(r => /^TRANSFER/.test(r.subCategory));
       const doubt = moved ? doubtDays(all, group, rowSplits) : [];
       found.forEach((t, i) => {
-        const ev = mineEv.filter(e => e.accounts.some(a => { const d = belongs(e, a); return holds(a, d) && d >= t.start && (t.open || d <= t.end); }));
+        const ev = mineEv.filter(e => e.accounts.some(a => { const d = belongs(e, a); return d && holds(a, d) && d >= t.start && (t.open || d <= t.end); }));
         const stops = ev.filter(e => e.stop), risk = active ? firstRisk(t, stops) : null;
         trades.push({
           symbol, accounts: group, active, holds, trade: t, events: ev, stops, risk, r: risk && risk.amount ? t.pnl / risk.amount : null,
-          ...ranges(t, i, ends, doubt),
+          ...ranges(t, i, ends, doubt), splits: marketSplits(symbol),
           missing: missingOf(t, ev, active, from, holds),
         });
       });
@@ -401,10 +411,12 @@ export function journalTrades({ rows, rawRows = rows, entries = [], history = {}
   shown.forEach(e => {
     if (!e.accounts.length) { loose.push({ event: e, account: null, reason: 'noAccount' }); return; }
     e.accounts.forEach(account => {
-      if (!trades.some(t => t.events.includes(e) && t.holds(account, belongs(e, account)) && inTrade([t.trade], belongs(e, account)))) loose.push({ event: e, account, ...whyLoose(e, account, trades) });
+      /* חיבור לתיק אחד מכסה גם את התיק השני של אותה קבוצה: זה אותו טרייד */
+      const on = belongs(e, account), linked = t => (e.links || []).some(l => t.accounts.includes(l.account)) && t.accounts.includes(account);
+      if (!trades.some(t => t.events.includes(e) && (linked(t) || (on && t.holds(account, on) && inTrade([t.trade], on))))) loose.push({ event: e, account, ...whyLoose(e, account, trades) });
     });
   });
 
   trades.forEach(t => { delete t.holds; });
-  return { trades, loose, claims: claimStatuses(events, rows, rawRows, coveredTo) };
+  return { trades, loose, claims: claimStatuses(events, rows, rawRows, coveredTo), accounts, splitsFor: marketSplits };
 }

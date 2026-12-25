@@ -34,6 +34,9 @@ import { compareSymbols, rebasePct } from '../../engines/compare.js';
 import { BENCHMARK } from '../../config.js';
 import { thesisPanel, clearDraft } from './stockThesis.js';
 import { paymentsTable } from './dividends.js';
+import { loadJournal } from './journalData.js';
+import { openForm } from './journalForm.js';
+import { docBlocks } from './journalParts.js';
 import { dividends, dividendYears, sumDividends } from '../../engines/dividends.js';
 
 const YEAR = 365 * 86400000;
@@ -55,6 +58,7 @@ export async function render(el, ctx) {
   try {
     [inv, market, live, entries, plan] = await Promise.all([loadInvest(), loadMarket(), liveApi.ready().catch(() => null), store.list('journal'), store.get('settings', 'strategy').catch(() => null)]);
   } catch (e) { mount(el, h('div', { class: 'world-head' }, h('h1', null, 'כרטיס נייר')), errorState({ error: e, onRetry: () => render(el, ctx) })); return; }
+  const journal = await loadJournal().catch(() => null);
   entries = entries.map(e => ({ ...e, createdKey: e.createdAt && e.createdAt.toMillis ? String(e.createdAt.toMillis()).padStart(15, '0') : '' }));
   const index = symbolsIndex(entries, inv.positions, inv.rows);
   if (!index.length) {
@@ -72,7 +76,7 @@ export async function render(el, ctx) {
     const Y = friction(inv.rows, { fx }).years.find(y => y.year === todayIso().slice(0, 4));
     if (Y) Y.portfolios.forEach(p => { if (p.unusedCredit > 0) { if (fx) creditsUsd[p.portfolio] = p.unusedCredit / fx.rateOn(todayIso()); else creditNote = 'יש זיכוי מס פתוח, אבל חסר שער דולר–שקל כדי לקזז אותו בהערכה.'; } });
   } catch (e) { creditNote = 'הזיכוי הפתוח לא חושב (חסר שער דולר–שקל).'; }
-  draw(el, ctx, { inv, market, live, entries, index, eff, creditsUsd, creditNote, map: plan ? plan.map : null, cards: {} });
+  draw(el, ctx, { inv, market, live, entries, journal, index, eff, creditsUsd, creditNote, map: plan ? plan.map : null, cards: {} });
 }
 
 function open(sym) { selected = sym; mode = null; pickN = null; tab.trades = 'trade'; tab.whole = 'sum'; range.trades = 'trade'; range.whole = 'all'; clearDraft(); }
@@ -92,7 +96,7 @@ function card(data, sym) {
 function draw(el, ctx, data) {
   const C = card(data, selected), redraw = () => draw(el, ctx, data), view = mode || (groupOf(selected, data.map) === 'active' ? 'trades' : 'whole');
   const go = sym => { open(sym); history.replaceState(null, '', stockHref(sym)); redraw(); };    // קישור שאפשר לשתף, בלי טעינה מחדש
-  const pick = n => { pickN = n; mode = 'trades'; tab.trades = 'trade'; range.trades = 'trade'; redraw(); };
+  const pick = (n, at = 'trade') => { pickN = n; mode = 'trades'; tab.trades = at; range.trades = 'trade'; redraw(); };
   const X = { ...C, data, view, pick, redraw, thesis: currentThesis(selected, data.entries), T: C.trades.find(t => t.n === pickN) || C.trades[C.trades.length - 1] || null, reload: () => render(el, ctx) };
   mount(el, header(X, go), strip(X),
     h('div', { class: 'one one-stock' },
@@ -199,10 +203,18 @@ function chartPanel(X) {
 
 /* ── החלק שליד הגרף ── */
 function sidePanel(X) {
-  const { view, S, T, trades } = X, tabs = [view === 'trades' ? ['trade', 'הטרייד', tradeView] : ['sum', 'לפי שנה', yearsView], ['acts', 'כל הפעולות', actionsView], X.div.length ? ['div', 'דיבידנד', dividendView] : null, S.sellNow ? ['sell', 'אם אמכור עכשיו', sellView] : null].filter(Boolean);
-  const cur = tabs.find(t => t[0] === tab[view]) || tabs[0], step = (d, l) => h('button', { type: 'button', class: 'btn sm', disabled: !trades.some(t => t.n === T.n + d), onclick: () => X.pick(T.n + d) }, l);
+  const { view, S, T, trades } = X, { journal } = X.data, tabs = [view === 'trades' ? ['trade', 'הטרייד', tradeView] : ['sum', 'לפי שנה', yearsView], view === 'trades' && T && journal ? ['doc', 'התיעוד', docView] : null, ['acts', 'כל הפעולות', actionsView], X.div.length ? ['div', 'דיבידנד', dividendView] : null, S.sellNow ? ['sell', 'אם אמכור עכשיו', sellView] : null].filter(Boolean);
+  const cur = tabs.find(t => t[0] === tab[view]) || tabs[0], step = (d, l) => h('button', { type: 'button', class: 'btn sm', disabled: !trades.some(t => t.n === T.n + d), onclick: () => { const at = tab.trades; X.pick(T.n + d, at); } }, l);
   return h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('div', { class: 'st-tabs', role: 'group', 'aria-label': 'פירוט' }, tabs.map(t => h('button', { type: 'button', 'aria-pressed': String(t === cur), onclick: () => { tab[view] = t[0]; X.redraw(); } }, t[1]))),
-    cur[0] === 'trade' && trades.length > 1 ? h('div', { class: 'tools' }, step(-1, 'הקודם'), step(1, 'הבא')) : null), h('div', { class: 'panel-b' }, cur[2](X)));
+    ['trade', 'doc'].includes(cur[0]) && trades.length > 1 ? h('div', { class: 'tools' }, step(-1, 'הקודם'), step(1, 'הבא')) : null), h('div', { class: 'panel-b' }, cur[2](X)));
+}
+
+/* מה שנכתב ביומן על הטרייד הזה. הכרטיס סופר את כל התיקים יחד והיומן כל בעלים
+   לחוד, ולכן יכולים להיות כאן שני תיעודים. */
+function docView({ sym, T, data, redraw }) {
+  const D = data.journal, mine = D.list.filter(t => t.symbol === sym && !t.pending && t.start <= T.end && t.end >= T.start);
+  const again = async () => { try { data.journal = await loadJournal(); } catch (e) { return; } redraw(); };
+  return mine.map(t => h('div', { class: 'st-doc' }, h('div', { class: 'st-doc-h' }, h('b', null, `${t.portfolios.join(', ')}, מ-${day(t.start)}`), h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => openForm(t, D, again) }, t.missing.length ? 'להשלים' : 'עדכון')), docBlocks(t, again)));
 }
 
 function tradeView({ T, price }) {
