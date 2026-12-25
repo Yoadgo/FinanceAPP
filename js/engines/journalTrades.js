@@ -144,11 +144,12 @@ export function daysLate(e) {
 /* ── פיצולים ──
    אירוע נשמר במחיר של אותו יום, והטרייד מחושב במחירים של היום. בלי ההתאמה
    סטופ מלפני פיצול 8:1 נראה גבוה פי 8. market = data/splits.json, לפיצול
-   שאף תיק לא רשם. אותו כלל זהות כמו adjustHistory. */
+   שאף תיק לא רשם. אותו כיוון בהפרש של עד 14 יום = אותו פיצול, גם כשהיחס של
+   הברוקר רחוק: 110 מניות באיחוד 1:20 הופכות אצלו ל-5 ולא ל-5.5. */
 function splitsOf(symbol, rows, market) {
   const ev = [...(splitEvents(rows)[symbol] || [])];
   (market || []).filter(m => m.symbol === symbol && m.ratio > 0).forEach(m => {
-    if (!ev.some(e => Math.abs(Date.parse(e.date) - Date.parse(m.date)) <= 14 * DAY && Math.abs(Math.log(e.ratio / m.ratio)) < 0.05)) ev.push({ date: m.date, ratio: m.ratio });
+    if (!ev.some(e => Math.abs(Date.parse(e.date) - Date.parse(m.date)) <= 14 * DAY && (e.ratio > 1) === (m.ratio > 1))) ev.push({ date: m.date, ratio: m.ratio });
   });
   return ev;
 }
@@ -159,34 +160,42 @@ function inTodayPrices(event, splits) {
   return { ...e, levels: (e.levels || []).map(l => ({ ...l, price: l.price / k })), ...(e.stop && e.stop.price ? { stop: { ...e.stop, price: e.stop.price / k } } : {}) };
 }
 
-/* ── עלות מה שנשאר, כשסדר העסקאות באותו יום לא ידוע ──
-   איביאי לא רושם שעה. FIFO מוכר את מה שנקנה קודם, ולכן אם מאותו יום נשאר
-   רק חלק ממה שנקנה, לא ידוע איזה חלק: העלות היא טווח. הרווח הכולל זהה בכל
-   סדר. מחזיר { qty, min, max, sure }, או null כשאי אפשר לדעת (העברה בין
-   תיקים, או כמות שלא מתיישבת עם המנוע). */
-function remainingCost(mine, splits, held) {
-  if (mine.some(r => /^TRANSFER/.test(r.subCategory))) return null;
-  const books = {};
-  mine.filter(r => r.category === 'STOCKS').forEach(r => {
-    const b = (books[portOf(r)] = books[portOf(r)] || { sold: 0, buys: [] }), k = factor(splits, day(r.Date)), qty = Math.abs(num(r.Qty));
-    if (r.subCategory === 'SELL_STOCK') b.sold += qty * k;
-    else if (r.subCategory === 'BUY_STOCK' && qty) b.buys.push({ date: day(r.Date), time: timeOf(r), qty: qty * k, price: (Math.abs(num(r.ExecutionRate)) || Math.abs(num(r.TotalFX)) / qty) / k });
-  });
-  const out = { qty: 0, min: 0, max: 0 };
-  Object.values(books).forEach(b => {
-    const timed = new Set(b.buys.map(x => x.date).filter(d => b.buys.every(x => x.date !== d || x.time))), groups = {};
-    b.buys.forEach(x => { const k = `${x.date} ${timed.has(x.date) ? x.time : ''}`; (groups[k] = groups[k] || []).push(x); });
-    let left = b.buys.reduce((s, x) => s + x.qty, 0) - b.sold;
-    const take = (list, want) => { let c = 0; list.forEach(x => { const q = Math.min(x.qty, want); c += q * x.price; want -= q; }); return c; };
-    Object.keys(groups).sort().reverse().forEach(k => {
-      const g = groups[k], q = Math.min(left, g.reduce((s, x) => s + x.qty, 0));
-      if (q <= EPS) return;
-      const cheap = [...g].sort((a, b2) => a.price - b2.price);
-      out.qty += q; out.min += take(cheap, q); out.max += take(cheap.reverse(), q);
-      left -= q;
-    });
-  });
-  return Math.abs(out.qty - held) > Math.max(0.01, held * 1e-4) ? null : { ...out, sure: out.max - out.min < 0.005 };
+/* ── כשסדר הקניות באותו יום לא ידוע ──
+   איביאי לא רושם שעה. FIFO מוכר את מה שנקנה קודם, ולכן אם מאותו יום נמכר רק
+   חלק ממה שנקנה, לא ידוע איזה חלק: העלות של מה שנשאר, ולכן גם הגודל והאחוז,
+   הם טווח. הרווח הכולל זהה בכל סדר.
+   שני סדרי קצה מספיקים: היקרה נמכרת קודם = העלות הנמוכה ביותר האפשרית בכל
+   יום, והזולה קודם = הגבוהה ביותר. שעה, כשיש (IBKR), גוברת. ההפרש קטן
+   מ-0.1%: אין מה לסמן (sure). */
+const byOrder = (a, b) => day(a.Date).localeCompare(day(b.Date)) || portOf(a).localeCompare(portOf(b)) || (a.subCategory !== 'SPLIT') - (b.subCategory !== 'SPLIT') || timeOf(a).localeCompare(timeOf(b));
+const range = (x, y) => { const min = Math.min(x, y), max = Math.max(x, y); return { min, max, sure: max - min <= 0.001 * Math.max(Math.abs(min), Math.abs(max)) }; };
+function bothOrders(symbol, mine) {
+  const isBuy = r => r.subCategory === 'BUY_STOCK' && num(r.Qty), key = r => `${day(r.Date)}|${portOf(r)}`;
+  const price = r => (isBuy(r) ? Math.abs(num(r.ExecutionRate)) || Math.abs(num(r.TotalFX) / num(r.Qty)) : 0);
+  /* קנייה אחת בלי שעה, וכל הסדר של אותו יום לא ידוע */
+  const loose = new Set(mine.filter(r => isBuy(r) && !timeOf(r)).map(key));
+  const list = mine.map(r => (loose.has(key(r)) && timeOf(r) ? { ...r, _src: { ...r._src, time: '' } } : r));
+  return [-1, 1].map(dir => stockTrades(symbol, [...list].sort((a, b) => byOrder(a, b) || dir * (price(a) - price(b))), []));
+}
+/* size, ret — של הטרייד · remaining — העלות של מה שעוד מוחזק. null כשהיתה
+   העברה בין תיקים בתוך הטרייד, או שעברה אחר כך קנייה מהימים שלו: אילו מניות
+   עברו כבר נקבע, והסדר לא חל עליהן. */
+function ranges(t, i, ends, moves) {
+  if (moves.some(d => d >= t.start && (t.open || d <= t.end))) return { size: null, ret: null, remaining: null };
+  const size = range(...ends.map(e => e.trades[i].size)), last = ends.map(e => e.days[e.days.length - 1]);
+  return { size, ret: size.min > 0 ? range(t.pnl / size.min, t.pnl / size.max) : null, remaining: t.open ? { qty: last[0].qty, ...range(last[0].cost, last[1].cost) } : null };
+}
+
+/* ── עמלת קנייה שהמניות שלה עברו לקבוצה אחרת ──
+   כשכל הקנייה עברה, לתיק הקודם אין טרייד באותו יום, והעמלה לא הייתה מופיעה
+   באף מקום. היא עוברת עם המניות, כשורה בלי כמות, לטרייד שמחזיק אותן. כך סכום
+   הטריידים = הרווח של כרטיס הנייר. */
+const inTrade = (found, d) => found.some(t => d >= t.start && (t.open || d <= t.end));
+function followFees(books) {
+  books.forEach(giver => giver.mine.filter(r => r.category === 'STOCKS' && !inTrade(giver.found, day(r.Date))).forEach(r => {
+    const d = day(r.Date), to = books.find(b => b !== giver && inTrade(b.found, d) && b.mine.some(x => x.subCategory === 'TRANSFER_IN' && x.OriginPortfolio === portOf(r) && day(x.LotDate) === d));
+    if (to) to.fees.push({ ...r, Portfolio: to.group[0], Qty: 0 });
+  }));
 }
 
 /* ── הסיכון הראשון ──
@@ -284,9 +293,11 @@ function claimStatuses(events, rows, rawRows, coveredTo) {
    map — settings/strategy.map · coveredTo — { תיק: עד איזה יום הקבצים מכסים };
    בלעדיו, התנועה האחרונה של התיק. symbols — רק הניירות האלה.
    מחזיר:
-     trades — [{ symbol, accounts, active, trade, events, stops, risk, r, remaining, missing }]
+     trades — [{ symbol, accounts, active, trade, events, stops, risk, r, size, ret, remaining, missing }]
               trade = מ-trades.js כמו שהוא. risk, r = null במה שאינו אקטיבי.
-              מחירים ברמות ובסטופים: במחירים של היום.
+              size, ret, remaining — { min, max, sure }: להציג אותם ולא את trade.size
+              ו-trade.ret, שתלויים בסדר השורות. מחירים ברמות ובסטופים:
+              במחירים של היום.
      loose  — אירועים שאין להם טרייד: [{ event, account, reason: noAccount · noTrade }]
      claims — [{ event, status, portfolio, waitingFor }], במחיר ובכמות כפי שנרשמו */
 export function journalTrades({ rows, rawRows = rows, entries = [], history = {}, prices = {}, splits = [], settings = null, map = null, coveredTo = null, symbols = null }) {
@@ -294,8 +305,7 @@ export function journalTrades({ rows, rawRows = rows, entries = [], history = {}
   /* שעה, כשיש (IBKR), קובעת את הסדר בתוך היום; המנוע לוקח את סדר השורות.
      פיצול נשאר ראשון ביום שלו, גם כשהברוקר רשם אותו בערב (applyMarketSplits).
      withSplitEvents לפני המיון: יחס הפיצול נקרא מהשורה הראשונה, ובסדר אחר הוא יוצא מתיק אחר, מעוגל אחרת. */
-  const split = r => +(r.subCategory !== 'SPLIT');
-  const ordered = [...withSplitEvents(rows)].sort((a, b) => day(a.Date).localeCompare(day(b.Date)) || portOf(a).localeCompare(portOf(b)) || split(a) - split(b) || timeOf(a).localeCompare(timeOf(b)));
+  const ordered = [...withSplitEvents(rows)].sort(byOrder);
   const bySym = {};
   ordered.forEach(r => { const s = symOf(r); if (/^[A-Z]{1,5}$/.test(s)) (bySym[s] = bySym[s] || []).push(r); });
 
@@ -303,20 +313,24 @@ export function journalTrades({ rows, rawRows = rows, entries = [], history = {}
   const shown = events.map(e => inTodayPrices(e, splitsOf(e.symbol, bySym[e.symbol] || [], splits)));
   Object.keys(bySym).filter(s => !symbols || symbols.includes(s)).sort().forEach(symbol => {
     const all = bySym[symbol], active = groupOf(symbol, map) === 'active', live = prices[symbol] || {};
-    const rowSplits = splitEvents(all)[symbol] || [], mineEv = shown.filter(e => e.symbol === symbol);
+    const mineEv = shown.filter(e => e.symbol === symbol);
     const groups = [...new Map(all.filter(r => r.category === 'STOCKS' || /^TRANSFER/.test(r.subCategory)).map(portOf).map(p => accountGroup(p, accounts)).map(g => [g.join('|'), g])).values()];
-    groups.forEach(group => {
-      const mine = all.filter(r => group.includes(portOf(r)));
+    const tradesOf = b => stockTrades(symbol, [...b.mine, ...b.fees], history[symbol] || [], { price: live.price || null, asOf: live.asOf }).trades;
+    const books = groups.map(group => ({ group, mine: all.filter(r => group.includes(portOf(r))), fees: [] }));
+    books.forEach(b => { b.found = tradesOf(b); });
+    followFees(books);
+    books.filter(b => b.fees.length).forEach(b => { b.found = tradesOf(b); });
+    books.forEach(({ group, mine, found }) => {
       /* מניות שהגיעו מקבוצה אחרת: מה שנכתב עליהן בתיק הקודם, עד יום ההעברה, ממשיך איתן */
       const came = mine.filter(r => r.subCategory === 'TRANSFER_IN' && !group.includes(r.OriginPortfolio)).map(r => ({ from: r.OriginPortfolio, until: day(r.Date) }));
       const holds = (a, date) => group.includes(a) || came.some(c => c.from === a && date <= c.until), isMine = e => e.accounts.some(a => holds(a, e.date));
-      const { days, trades: found } = stockTrades(symbol, mine, history[symbol] || [], { price: live.price || null, asOf: live.asOf });
-      found.forEach(t => {
+      const ends = bothOrders(symbol, mine), moves = mine.filter(r => /^TRANSFER/.test(r.subCategory)).flatMap(r => [day(r.Date), day(r.LotDate)]);
+      found.forEach((t, i) => {
         const ev = mineEv.filter(e => isMine(e) && e.date >= t.start && (t.open || e.date <= t.end));
         const stops = ev.filter(e => e.stop), risk = active ? firstRisk(t, stops) : null;
         trades.push({
           symbol, accounts: group, active, holds, trade: t, events: ev, stops, risk, r: risk && risk.amount ? t.pnl / risk.amount : null,
-          remaining: t.open ? remainingCost(mine, rowSplits, days[days.length - 1].qty) : null,
+          ...ranges(t, i, ends, moves),
           missing: missingOf(t, ev, active, from),
         });
       });
