@@ -50,4 +50,5 @@ export const fb = {
   onSnapshot: fsMod.onSnapshot,
   getCountFromServer: fsMod.getCountFromServer,
   serverTimestamp: fsMod.serverTimestamp,
+  Bytes: fsMod.Bytes,
 };

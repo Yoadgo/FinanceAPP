@@ -105,3 +105,20 @@ export async function patchMany(name, items, { onProgress } = {}) {
     if (onProgress) onProgress(Math.min(items.length, i + BATCH), items.length);
   }
 }
+
+/* תמונה ליומן: מסמך משלה, בינארי, באוסף snapshots. לא בתוך האירוע: רשימת
+   האירועים נטענת כולה, ותמונה נמשכת רק כשלוחצים עליה. blob — אחרי הקטנה
+   (ui/imageShrink.js); מסמך מוגבל ל-1MB. מחזיר את המזהה לשדה images. */
+const MAX_BLOB = 1000 * 1024;
+export async function putImage(blob, { w = null, h = null } = {}) {
+  if (!blob || blob.size > MAX_BLOB) throw new Error('התמונה גדולה מדי לשמירה');
+  const { fb } = await fbase(), bytes = new Uint8Array(await blob.arrayBuffer());
+  const id = `img_${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
+  await put('snapshots', id, { kind: 'image', type: blob.type, w, h, size: blob.size, bytes: fb.Bytes.fromUint8Array(bytes) });
+  return id;
+}
+/* Blob, או null אם אין מסמך כזה או שבוטל. */
+export async function getImage(id) {
+  const d = await get('snapshots', id);
+  return d && !d.voided && d.bytes ? new Blob([d.bytes.toUint8Array()], { type: d.type }) : null;
+}

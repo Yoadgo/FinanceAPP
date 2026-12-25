@@ -39,10 +39,12 @@ export function normalizeEntry(input) {
   return { entry: e, problems };
 }
 
+/* אירועי יומן המסחר (v: 2, engines/journalTrades.js) יושבים באותו אוסף ואינם תזה או לקח. */
+const isNote = e => !e.voided && e.v !== 2;
 const byDateDesc = (a, b) => b.date.localeCompare(a.date) || String(b.createdKey || '').localeCompare(String(a.createdKey || ''));
 
 export function entriesFor(symbol, entries) {
-  return (entries || []).filter(e => !e.voided && e.symbol === symbol).sort(byDateDesc);
+  return (entries || []).filter(e => isNote(e) && e.symbol === symbol).sort(byDateDesc);
 }
 
 export function currentThesis(symbol, entries) {
@@ -91,7 +93,7 @@ export function symbolsIndex(entries, positions, rows) {
     const s = get(sym); s.traded = true;
     const d = String(r.Date).slice(0, 10); if (d > s.lastTrade) s.lastTrade = d;
   });
-  (entries || []).filter(e => !e.voided).forEach(e => { get(e.symbol).notes++; });
+  (entries || []).filter(isNote).forEach(e => { get(e.symbol).notes++; });
   Object.values(S).forEach(s => { s.thesis = currentThesis(s.symbol, entries); });
   return Object.values(S).sort((a, b) => (b.qty > 0) - (a.qty > 0) || b.cost - a.cost || b.lastTrade.localeCompare(a.lastTrade) || a.symbol.localeCompare(b.symbol));
 }
