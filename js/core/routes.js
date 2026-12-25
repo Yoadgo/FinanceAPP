@@ -21,11 +21,11 @@ export const WORLDS = [
       { id: 'performance', label: 'ביצועים מול מדד', stage: 3, load: () => import('../screens/invest/performance.js') },
       { id: 'periods', label: 'רווח לפי תקופה', stage: 3, load: () => import('../screens/invest/periods.js') },
       { id: 'strategy', label: 'אסטרטגיה', stage: 3, load: () => import('../screens/invest/strategy.js') },
+      { id: 'journal', label: 'יומן מסחר', stage: 3, load: () => import('../screens/invest/journal.js') },
       { id: 'transactions', label: 'תנועות', stage: 3, load: () => import('../screens/invest/transactions.js') },
       { id: 'dividends', label: 'דיבידנדים', stage: 3, load: () => import('../screens/invest/dividends.js') },
       { id: 'tax', label: 'מס ועמלות', stage: 3, load: () => import('../screens/invest/tax.js') },
       { id: 'stock', label: 'כרטיס נייר', stage: 3, load: () => import('../screens/invest/stock.js') },
-      { id: 'planner', label: 'תכנון קנייה', stage: 3 },
     ],
   },
   {

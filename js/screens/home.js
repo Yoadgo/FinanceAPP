@@ -35,6 +35,8 @@ import { BENCHMARK } from '../config.js';
 import { loadInvest, loadMarket, hasHistory } from './invest/data.js';
 import { loadSpend, setPlanned } from './spend/data.js';
 import { MONTHS } from './spend/common.js';
+import { loadJournal } from './invest/journalData.js';
+import { pick } from '../engines/journalView.js';
 
 const BARS = 6;
 const COLORS = { running: 'var(--accent)', special: '#f2b45c' };
@@ -57,7 +59,9 @@ export async function render(el) {
       loadSpend(), loadInvest(), loadMarket(), store.list('pots'), store.get('settings', 'goals'), store.list('imports'), live.ready(),
     ]);
   } catch (e) { mount(el, head(), errorState({ error: e, onRetry: () => render(el) })); return; }
-  draw(el, { spend, inv, market, pots, goals, imports, today: todayIso() });
+  /* אחרי השאר, כי הוא נשען על אותם תנועות ומחירים. כישלון שלו לא עוצר את הבית */
+  const journal = await loadJournal().catch(() => null);
+  draw(el, { spend, inv, market, pots, goals, imports, journal, today: todayIso() });
 }
 
 function head() {
@@ -251,7 +255,7 @@ function loansPanel({ spend, today }) {
 }
 
 /* ── מה מחכה לך: כל שורה עם הפעולה שלה ── */
-function waitingPanel({ spend, inv, market, pots, imports, today }, refunds) {
+function waitingPanel({ spend, inv, market, pots, imports, journal, today }, refunds) {
   const items = [], add = (main, sub, action, ...to) => items.push(h('div', { class: 'hm-wait' }, h('span', null, h('b', null, main), h('small', null, sub)), h('a', { class: 'btn sm', href: hrefOf(...to) }, action)));
   const n = (k, one, many) => (k === 1 ? one : `${k.toLocaleString('he-IL')} ${many}`);
   if (!inv.docs.length) add('תנועות ההשקעה', 'עוד לא נקלטו', 'לקליטה', 'ingest', 'upload');
@@ -261,6 +265,8 @@ function waitingPanel({ spend, inv, market, pots, imports, today }, refunds) {
   if (bank) add(n(bank, 'תנועה אחת בעו"ש', 'תנועות בעו"ש'), 'עוד לא סווגו, ולא נספרות', 'לסיווג', 'spend', 'pending');
   if (credit.length) add(n(credit.length, 'בית עסק אחד', 'בתי עסק'), `בלי קטגוריה, ${ils0(credit.reduce((a, x) => a + x.total, 0))}`, 'לסיווג', 'spend', 'pending');
   if (refunds.n) add(`${ils0(refunds.sum)} שחזרו אליכם`, 'עוד לא קוזזו, וההוצאה נספרת במלואה', 'לקזז', 'spend', 'cashflow');
+  const undone = journal ? pick(journal.list, 'missing') : [];
+  if (undone.length) add(n(undone.length, 'טרייד אחד', 'טריידים'), `חסר תיעוד ביומן: ${[...new Set(undone.map(t => t.symbol))].join(', ')}`, 'להשלים', 'invest', 'journal/missing');
   const L = loansView(spend.bank, spend.loans, today);
   if (L.needs.length) add(n(L.needs.length, 'הלוואה אחת', 'הלוואות'), 'חסרים ריבית ותקופה', 'להשלים', 'spend', 'loans');
   if (L.proposed.length) add(n(L.proposed.length, 'הלוואה אחת', 'הלוואות'), 'התנאים חושבו ומחכים לאישור', 'לאשר', 'spend', 'loans');

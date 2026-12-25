@@ -27,6 +27,10 @@ import { hrefOf } from '../../core/routes.js';
 import { isIbiSheet } from '../../engines/ibiImport.js';
 import { isIbkrText } from '../../engines/ibkrImport.js';
 import { isHarelSheet } from '../../engines/harel.js';
+import { pick } from '../../engines/journalView.js';
+import { loadJournal } from '../invest/journalData.js';
+import { openForm } from '../invest/journalForm.js';
+import { symLogo, missingText } from '../invest/journalParts.js';
 
 const RECENT = 5;
 const STATE = { load: ['קורא…', ''], ready: ['מוכן', 'accent'], check: ['לבדוק', 'attn'], none: ['אין מה להוסיף', ''], bad: ['נעצר', 'down'], busy: ['כותב…', ''], done: ['נקלט', 'up'] };
@@ -34,7 +38,7 @@ const STATE = { load: ['קורא…', ''], ready: ['מוכן', 'accent'], check:
 export async function render(el) {
   /* entry = { name, hash, wb, state, type, text, run, group, open, keep, slot } */
   const entries = [];
-  let work = Promise.resolve(), approving = false;
+  let work = Promise.resolve(), approving = false, traded = false;      // traded — נקלט כאן קובץ של ברוקר
 
   const input = h('input', { id: 'up-file', type: 'file', accept: '.xls,.xlsx,.xml', multiple: true });
   const zone = h('label', { class: 'dropzone', for: 'up-file' },
@@ -73,6 +77,7 @@ export async function render(el) {
   function set(e, patch) {
     Object.assign(e, { run: null, warn: false }, patch);
     draw();
+    if (patch.state === 'done' && /^(איביאי|IBKR)/.test(e.type)) traded = true;
     if (patch.state === 'done' || patch.undone) changed(e);
   }
   function changed(e) {
@@ -160,10 +165,21 @@ export async function render(el) {
       if (my !== seq || !el.isConnected) return;
       const snap = live.snapshot(), latest = snap.data;
       const src = freshness({ transactions: inv.docs, imports, expenses: spend.expenses, bank: spend.bank, pots, latest, today: todayIso() });
-      mount(side, sourcesPanel(src), issuesPanel(inv, snap), recentPanel(imports, () => { entries.filter(x => x.state === 'done').forEach(x => entries.splice(entries.indexOf(x), 1)); draw(); entries.forEach(x => { if (['ready', 'check', 'none'].includes(x.state)) work = work.then(() => analyze(x)); }); refresh(); }));
+      const journal = traded ? await loadJournal().catch(() => null) : null;
+      if (my !== seq || !el.isConnected) return;
+      mount(side, journalPanel(journal, refresh), sourcesPanel(src), issuesPanel(inv, snap), recentPanel(imports, () => { entries.filter(x => x.state === 'done').forEach(x => entries.splice(entries.indexOf(x), 1)); draw(); entries.forEach(x => { if (['ready', 'check', 'none'].includes(x.state)) work = work.then(() => analyze(x)); }); refresh(); }));
     } catch (e) { if (my === seq) mount(side, errorState({ title: 'מצב הנתונים לא נקרא', error: e, onRetry: refresh })); }
   }
   await refresh();
+}
+
+/* אחרי קובץ של ברוקר: הטריידים שעוד לא תועדו, עם אותו טופס של היומן */
+function journalPanel(D, onSaved) {
+  const list = D ? pick(D.list, 'missing') : [];
+  return list.length ? h('section', { class: 'panel' },
+    h('div', { class: 'panel-h' }, h('h2', null, 'טריידים שמחכים לתיעוד'), h('a', { class: 'small', href: hrefOf('invest', 'journal/missing') }, 'ליומן המסחר')),
+    h('div', { class: 'panel-b flush auto ig-trades' }, list.map(t => h('div', { class: 'hm-wait' }, h('span', { class: 'jr-sym' }, symLogo(t.symbol), h('span', null, h('b', { class: 'num' }, t.symbol), h('small', null, `${t.portfolios.join(', ')}, ${day(t.start)}. חסר: ${missingText(t)}`))),
+      h('button', { class: 'btn sm', type: 'button', onclick: () => openForm(t, D, onSaved) }, 'להשלים'))))) : null;
 }
 
 function sourcesPanel(src) {
