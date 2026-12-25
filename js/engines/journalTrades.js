@@ -169,19 +169,53 @@ function inTodayPrices(event, splits) {
    מ-0.1%: אין מה לסמן (sure). */
 const byOrder = (a, b) => day(a.Date).localeCompare(day(b.Date)) || portOf(a).localeCompare(portOf(b)) || (a.subCategory !== 'SPLIT') - (b.subCategory !== 'SPLIT') || timeOf(a).localeCompare(timeOf(b));
 const range = (x, y) => { const min = Math.min(x, y), max = Math.max(x, y); return { min, max, sure: max - min <= 0.001 * Math.max(Math.abs(min), Math.abs(max)) }; };
+const isBuy = r => r.subCategory === 'BUY_STOCK' && !!num(r.Qty);
+const priceOf = r => Math.abs(num(r.ExecutionRate)) || Math.abs(num(r.TotalFX) / num(r.Qty)) || 0;
 function bothOrders(symbol, mine) {
-  const isBuy = r => r.subCategory === 'BUY_STOCK' && num(r.Qty), key = r => `${day(r.Date)}|${portOf(r)}`;
-  const price = r => (isBuy(r) ? Math.abs(num(r.ExecutionRate)) || Math.abs(num(r.TotalFX) / num(r.Qty)) : 0);
+  const key = r => `${day(r.Date)}|${portOf(r)}`;
+  const price = r => (isBuy(r) ? priceOf(r) : 0);
   /* קנייה אחת בלי שעה, וכל הסדר של אותו יום לא ידוע */
   const loose = new Set(mine.filter(r => isBuy(r) && !timeOf(r)).map(key));
   const list = mine.map(r => (loose.has(key(r)) && timeOf(r) ? { ...r, _src: { ...r._src, time: '' } } : r));
   return [-1, 1].map(dir => stockTrades(symbol, [...list].sort((a, b) => byOrder(a, b) || dir * (price(a) - price(b))), []));
 }
-/* size, ret — של הטרייד · remaining — העלות של מה שעוד מוחזק. null כשהיתה
-   העברה בין תיקים בתוך הטרייד, או שעברה אחר כך קנייה מהימים שלו: אילו מניות
-   עברו כבר נקבע, והסדר לא חל עליהן. */
-function ranges(t, i, ends, moves) {
-  if (moves.some(d => d >= t.start && (t.open || d <= t.end))) return { size: null, ret: null, remaining: null };
+/* ימי קנייה שבספק בגלל העברה: resolveTransfers כבר קבע אילו מניות עברו, לפי
+   סדר אחד, ושני סדרי הקצה לא חלים על זה. יום כזה = כמה קניות במחירים שונים,
+   והעברה לקחה רק חלק מהן, או שאחרי שהגיעו בהעברה יצא רק חלק. קנייה אחת ביום,
+   או יום שעבר שלם לתיק אחד, אינם ספק. גם יום ששום העברה לא נגעה בו: הוא
+   מטופל ב-bothOrders. נבדקים גם התיקים שהמניות עברו דרכם בדרך לקבוצה. */
+function doubtDays(all, group, splits) {
+  const ports = new Set(group), outs = all.filter(r => r.subCategory === 'TRANSFER_OUT'), ins = new Map(all.filter(r => r.subCategory === 'TRANSFER_IN').map(r => [r.MoveId, portOf(r)]));
+  for (let n = -1; n !== ports.size;) { n = ports.size; outs.forEach(r => { if (ports.has(ins.get(r.MoveId))) ports.add(portOf(r)); }); }
+  const doubt = new Set(), into = r => isBuy(r) || r.subCategory === 'TRANSFER_IN';
+  ports.forEach(p => {
+    const lots = new Map(), byDay = {};
+    all.filter(r => portOf(r) === p && (into(r) || ['SELL_STOCK', 'TRANSFER_OUT'].includes(r.subCategory))).forEach(r => { (byDay[day(r.Date)] = byDay[day(r.Date)] || []).push(r); });
+    /* יציאה אחת: כל המכירות של היום, או העברה אחת. המניות הישנות יוצאות קודם */
+    const exit = (qty, move) => [...lots.keys()].sort().forEach(from => {
+      if (qty <= EPS) return;
+      const l = lots.get(from), q = Math.min(l.qty, qty), whole = l.qty - q < 1e-4;
+      if ((l.cut || !whole) && l.max - l.min > 0.001 * l.max && (move || l.moved)) doubt.add(from);
+      qty -= q; l.qty -= q; l.cut = true;
+      if (whole) lots.delete(from);
+    });
+    Object.keys(byDay).sort().forEach(d => {
+      const k = factor(splits, d), sum = list => list.reduce((s, r) => s + Math.abs(num(r.Qty)) * k, 0), moves = {};
+      byDay[d].filter(into).forEach(r => {
+        const moved = r.subCategory === 'TRANSFER_IN', from = moved ? day(r.LotDate) : d, l = lots.get(from) || { qty: 0, min: Infinity, max: 0 }, px = priceOf(r) / k;
+        lots.set(from, { ...l, qty: l.qty + sum([r]), min: Math.min(l.min, px), max: Math.max(l.max, px), moved: l.moved || moved });
+      });
+      exit(sum(byDay[d].filter(r => r.subCategory === 'SELL_STOCK')), false);
+      byDay[d].filter(r => r.subCategory === 'TRANSFER_OUT').forEach(r => { const id = String(r.MoveId).split('|')[0]; (moves[id] = moves[id] || []).push(r); });
+      Object.values(moves).forEach(list => exit(sum(list), true));
+    });
+  });
+  return [...doubt];
+}
+/* size, ret — של הטרייד · remaining — העלות של מה שעוד מוחזק. null = היתה
+   העברה, ויש בטרייד יום קנייה שבספק. */
+function ranges(t, i, ends, doubt) {
+  if (doubt.some(d => d >= t.start && (t.open || d <= t.end))) return { size: null, ret: null, remaining: null };
   const size = range(...ends.map(e => e.trades[i].size)), last = ends.map(e => e.days[e.days.length - 1]);
   return { size, ret: size.min > 0 ? range(t.pnl / size.min, t.pnl / size.max) : null, remaining: t.open ? { qty: last[0].qty, ...range(last[0].cost, last[1].cost) } : null };
 }
@@ -313,7 +347,7 @@ export function journalTrades({ rows, rawRows = rows, entries = [], history = {}
   const shown = events.map(e => inTodayPrices(e, splitsOf(e.symbol, bySym[e.symbol] || [], splits)));
   Object.keys(bySym).filter(s => !symbols || symbols.includes(s)).sort().forEach(symbol => {
     const all = bySym[symbol], active = groupOf(symbol, map) === 'active', live = prices[symbol] || {};
-    const mineEv = shown.filter(e => e.symbol === symbol);
+    const rowSplits = splitEvents(all)[symbol] || [], mineEv = shown.filter(e => e.symbol === symbol);
     const groups = [...new Map(all.filter(r => r.category === 'STOCKS' || /^TRANSFER/.test(r.subCategory)).map(portOf).map(p => accountGroup(p, accounts)).map(g => [g.join('|'), g])).values()];
     const tradesOf = b => stockTrades(symbol, [...b.mine, ...b.fees], history[symbol] || [], { price: live.price || null, asOf: live.asOf }).trades;
     const books = groups.map(group => ({ group, mine: all.filter(r => group.includes(portOf(r))), fees: [] }));
@@ -324,13 +358,14 @@ export function journalTrades({ rows, rawRows = rows, entries = [], history = {}
       /* מניות שהגיעו מקבוצה אחרת: מה שנכתב עליהן בתיק הקודם, עד יום ההעברה, ממשיך איתן */
       const came = mine.filter(r => r.subCategory === 'TRANSFER_IN' && !group.includes(r.OriginPortfolio)).map(r => ({ from: r.OriginPortfolio, until: day(r.Date) }));
       const holds = (a, date) => group.includes(a) || came.some(c => c.from === a && date <= c.until), isMine = e => e.accounts.some(a => holds(a, e.date));
-      const ends = bothOrders(symbol, mine), moves = mine.filter(r => /^TRANSFER/.test(r.subCategory)).flatMap(r => [day(r.Date), day(r.LotDate)]);
+      const ends = bothOrders(symbol, mine), moved = mine.some(r => /^TRANSFER/.test(r.subCategory));
+      const doubt = moved ? doubtDays(all, group, rowSplits) : [];
       found.forEach((t, i) => {
         const ev = mineEv.filter(e => isMine(e) && e.date >= t.start && (t.open || e.date <= t.end));
         const stops = ev.filter(e => e.stop), risk = active ? firstRisk(t, stops) : null;
         trades.push({
           symbol, accounts: group, active, holds, trade: t, events: ev, stops, risk, r: risk && risk.amount ? t.pnl / risk.amount : null,
-          ...ranges(t, i, ends, moves),
+          ...ranges(t, i, ends, doubt),
           missing: missingOf(t, ev, active, from),
         });
       });

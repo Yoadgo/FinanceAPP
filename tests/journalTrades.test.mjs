@@ -44,7 +44,23 @@ section('יומן: העברה בין תיקים של אותה קבוצה אינ�
   near(J.trades[0].trade.pnl, 95, 'הרווח מהקנייה המקורית');
   const over = { ...moved, _src: { from: D } }, G = journalTrades({ rows: resolveTransfers(R([buy('2026-12-14', 10, 100, { Portfolio: D }), over])).rows, entries: [stop('2026-12-14', 95, { accounts: [D] }), stop('2026-12-20', 99, { accounts: [D] })], ...px(110) });
   eq(`${G.trades.length}|${G.trades[0].events.length}|${G.trades[0].risk.state}|${G.loose.map(x => x.event.date).join()}`, '1|1|known|2026-12-20', 'עברו לקבוצה אחרת: מה שנכתב עד ההעברה ממשיך עם המניות');
-  eq(`${J.trades[0].remaining}|${J.trades[0].size}`, 'null|null', 'טווח עלות לא מחושב כשהיתה העברה בתוך הטרייד');
+  eq(`${J.trades[0].remaining.min}|${J.trades[0].size.min}|${J.trades[0].size.sure}`, '1000|1000|true', 'קנייה אחת ביום: העלות והגודל ודאיים גם אחרי העברה');
+  const two = [buy('2026-12-14', 5, 100), buy('2026-12-14', 5, 110)], after = (extra, qty) => journalTrades({ rows: resolveTransfers(R([...two, { ...moved, Qty: qty }, ...extra])).rows, ...px(110) }).trades[0];
+  eq(`${after([], 10).size.max}|${after([], 10).size.sure}`, '1050|true', 'שתי קניות ביום שעברו כולן: אין ספק');
+  const old = journalTrades({ rows: resolveTransfers(R([buy('2026-12-10', 5, 90), buy('2026-12-10', 5, 120), sell('2026-12-11', 5, 100), ...base, sell('2026-12-15', 5, 100), moved])).rows, ...px(110) }).trades[0];
+  eq(`${old.remaining.min}|${old.size.min}|${old.size.max}`, '1000|1450|1600', 'הספק נסגר לפני ההעברה: העלות ודאית, והגודל טווח');
+  eq(`${after([], 5).size}|${after([], 5).remaining}`, 'null|null', 'עבר רק חלק מהן: לא ידוע');
+  eq(after([sell('2026-12-18', 5, 120, { Portfolio: K })], 10).remaining, null, 'עברו כולן, ונמכר חלק בתיק החדש: לא ידוע');
+  eq(after([sell('2026-12-18', 10, 120, { Portfolio: K })], 10).size.sure, true, 'ונמכרו כולן: אין ספק');
+  /* ממצאי סקירת הקוד: יום שהתרוקן בכמה דרכים, תיק באמצע, ושעות אחרי העברה חלקית */
+  eq(after([sell('2026-12-16', 5, 100)], 5).remaining, null, 'חלק נמכר וחלק עבר באותו יום');
+  const mvTo = (Date, Qty, from, to, id) => ({ ...T({ Date, Type: 'העברת ניירות', Qty, ExecutionRate: 108, Portfolio: to, Commission: 0, _id: id }), _src: { from } });
+  const atD = two.map(x => ({ ...x, Portfolio: D })), chain = journalTrades({ rows: resolveTransfers(R([...atD, mvTo('2026-12-16', 10, D, 'אלטשולר', 'a'), mvTo('2026-12-17', 5, 'אלטשולר', K, 'b')])).rows, ...px(110) }).trades.find(t => t.accounts.includes(K));
+  eq(chain.remaining, null, 'עברו דרך תיק אמצעי, ומשם רק חלק');
+  const timed = two.map((x, i) => ({ ...x, Portfolio: K, _src: { time: i ? '10:00:00' : '15:00:00' } }));
+  eq(journalTrades({ rows: resolveTransfers(R([...timed, mvTo('2026-12-16', 5, K, D, 'c')])).rows, ...px(110) }).trades.map(t => t.remaining).join(), ',', 'העברה חלקית מיום עם שעות: שני הצדדים לא ידועים');
+  const later = journalTrades({ rows: resolveTransfers(R([...base, moved, sell('2026-12-17', 10, 100, { Portfolio: K }), ...two.map(x => ({ ...x, Date: '2026-12-21', Portfolio: K })), sell('2026-12-22', 5, 100, { Portfolio: K })])).rows, ...px(110) }).trades[1];
+  eq(`${later.remaining.min}|${later.remaining.max}`, '500|550', 'טרייד מאוחר שההעברה לא נגעה בו: טווח רגיל');
   /* עמלת הקנייה (5) הולכת עם המניות, והסכום = הכרטיס */
   const sum = rows => { const t = journalTrades({ rows, ...px(110) }).trades; near(t.reduce((x, y) => x + y.trade.pnl, 0), stockSummary('ZS', rows, { price: 110 }).net, 'סכום הטריידים = הכרטיס, גם אחרי העברה לקבוצה אחרת'); return t; };
   near(sum(resolveTransfers(R([buy('2026-12-14', 10, 100, { Portfolio: D }), over])).rows)[0].trade.fees, 5, 'העמלה של דר עברה עם המניות');
@@ -53,7 +69,7 @@ section('יומן: העברה בין תיקים של אותה קבוצה אינ�
   const part = sum(resolveTransfers(R([buy('2026-12-14', 10, 100, { Portfolio: D }), buy('2026-12-14', 10, 110, { Portfolio: D }), sell('2026-12-16', 10, 110, { Portfolio: D }), { ...over, Date: '2026-12-17' }])).rows);
   eq(part.find(t => t.accounts[0] === D).size, null, 'חלק מהקנייה עבר אחרי שהטרייד נסגר: גם אז הטווח לא ידוע');
   const past = journalTrades({ rows: resolveTransfers(R([buy('2026-12-01', 5, 90), sell('2026-12-02', 5, 91), ...base, moved])).rows, ...px(110) }).trades;
-  eq(`${past[0].size.min}|${past[1].size}`, '450|null', 'טרייד שנסגר לפני ההעברה לא מושפע');
+  eq(`${past[0].size.min}|${past[1].size.min}`, '450|1000', 'גם טרייד שנסגר לפני ההעברה');
 }
 
 section('יומן: סיכון ראשון');
