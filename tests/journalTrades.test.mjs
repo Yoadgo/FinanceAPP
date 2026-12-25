@@ -28,7 +28,7 @@ section('יומן: שיוך אירוע לטרייד לפי נייר, קבוצת 
   const [d1] = A.trades.filter(t => t.accounts[0] === D), y = A.trades.filter(t => t.accounts[0] === Y);
   eq(y.map(t => t.events.length).join(), '3,1', 'יום הכניסה, אמצע ויום היציאה שייכים לראשון; אחרי הכניסה השנייה לפתוח');
   eq(d1.events.length, 1, 'ניתוח אחד לשני תיקים מופיע בשניהם');
-  eq(A.loose.map(x => `${x.event.symbol}|${x.event.date}|${x.reason}`).join(), 'NOPE|2026-12-15|noTrade,ZS|2026-12-17|noTrade', 'בין שני טריידים, או נייר שלא נסחר: לא נעלם אלא מסומן');
+  eq(A.loose.map(x => `${x.event.symbol}|${x.event.date}|${x.reason}`).join(), 'NOPE|2026-12-15|waiting,ZS|2026-12-17|offer', 'בין שני טריידים, או נייר שלא נסחר: לא נעלם אלא מסומן');
   eq(accountGroup('תיק חדש', journalSettings(null).accounts).join(), 'תיק חדש', 'תיק שלא הוגדר הוא קבוצה בפני עצמו');
   eq(run([buy('2026-12-14', 1, 9, { Portfolio: 'תיק חדש' })], [], px(9)).trades.length, 1, 'והטריידים שלו מופיעים');
   const custom = journalSettings({ accounts: [{ portfolios: [Y, D] }], from: '2026-01-01' });
@@ -86,6 +86,28 @@ section('יומן: סיכון ראשון');
   near(risk([buy('2026-12-14', 10, 100), sell('2026-12-14', 10, 94)], [stop('2026-12-14', 95)]).risk.amount, 50, 'נכנס ויצא באותו יום: הכמות שנקנתה');
   near(risk(one, [stop('2026-12-14', 97, { createdAt: 9e12 }), stop('2026-12-14', 95, { createdAt: 5 })]).risk.amount, 50, 'שני סטופים באותו יום: זה שנכתב קודם');
   eq(risk(one, [stop('2026-12-14', 95)], { map: { ZS: 'long' } }).risk, null, 'לא מוצג בהחזקה ארוכה');
+}
+
+section('יומן: סטופ שנרשם לפני הקנייה');
+{
+  const plan = stop('2026-12-13', 95), list = [buy('2026-12-14', 10, 100)], why = (l, e) => run(l, [e], px(110)).loose.map(x => `${x.reason}|${x.entry || ''}`).join();
+  eq(why([buy('2026-12-01', 1, 90), sell('2026-12-02', 1, 91)], plan), 'waiting|', 'אין עדיין קנייה: מחכה');
+  eq(why(list, plan), 'offer|2026-12-14', 'הקנייה נקלטה: מציעים לחבר'); eq(run(list, [plan], px(110)).trades[0].risk.state, 'missing', 'ולא מחברים לבד');
+  const linked = run(list, [plan, { ...plan, id: 'fx', kind: 'fix', of: plan.id, links: [{ account: Y, entry: '2026-12-14' }] }], px(110)), t = linked.trades[0];
+  eq(`${linked.loose.length}|${t.events[0].date}|${t.risk.amount}`, '0|2026-12-13|50', 'אחרי הלחיצה: הסיכון ידוע, והתאריך המקורי נשמר');
+  eq(why([buy('2026-12-28', 10, 100)], plan), 'noTrade|', 'קנייה אחרי יותר מ-14 יום אינה אותו תכנון');
+  eq(why(list, stop('2026-12-13', 95, { accounts: [D] })), 'waiting|', 'קנייה בתיק אחר אינה הקנייה הזו');
+  eq(why(list, ev('2026-12-13', { kind: 'note', why: 'x' })), 'noTrade|', 'הערה בלי רמה או סטופ אינה תכנון');
+  const core = run(list, [ev('2026-12-13', { kind: 'buy', why: 'x', links: [{ account: Y, entry: '2026-12-14' }] })], { ...px(110), map: { ZS: 'core' } }).trades[0];
+  eq(core.missing.length, 0, 'וגם הסיבה בהחזקה ארוכה');
+  const v = o => normalizeEvent({ kind: 'stop', symbol: 'ZS', accounts: [Y], date: '2026-12-13', stop: { state: 'set', price: 95 }, ...o });
+const L = entry => ({ links: [{ account: Y, entry }] });
+  eq(`${v(L('2026-12-14')).event.links[0].entry}|${v(L('2026-12-12')).problems.length}|${v({ links: [{ account: D, entry: '2026-12-14' }] }).problems.length}|${'links' in v({}).event}`, '2026-12-14|1|1|false', 'בדיקת קלט');
+  /* ניתוח אחד לשני תיקים שנכנסו בימים שונים: חיבור של אחד לא מנתק את השני */
+  const both = run([...list, buy('2026-12-13', 10, 100, { Portfolio: D }), sell('2026-12-13', 5, 100, { Portfolio: D }), sell('2026-12-15', 5, 100, { Portfolio: D })], [stop('2026-12-13', 95, { accounts: [Y, D], links: [{ account: Y, entry: '2026-12-14' }] })], px(110));
+  eq(`${both.trades.map(x => x.risk.amount).sort().join()}|${both.loose.length}`, '25,50|0', 'שני התיקים מחוברים, כל אחד ליום שלו');
+  const link = { links: [{ account: Y, entry: '2026-12-14' }] };
+  eq(run(list, [stop('2026-12-10', 90, link), stop('2026-12-13', 95, link), stop('2026-12-14', 97)], px(110)).trades[0].risk.amount, 50, 'כמה סטופים מראש: קובע האחרון לפני הקנייה');
 }
 
 section('יומן: פיצול אחרי הסטופ');
