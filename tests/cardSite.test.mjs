@@ -108,6 +108,9 @@ section('כאל: פירוט, והחיוב בעו"ש לא נספר פעמיים')
   const p = await run(cal, 'c1', '2026-12-26T08:00:00.000Z');
   const debit = [{ id: 'x', date: '2026-12-02', desc: 'עפ"י הרשאה כאל', amount: -123, bucket: 'צריכה', category: 'כללי' }];
   eq(p.add.length, 2, 'שתי עסקאות');
+  /* Firestore דוחה כל שדה שערכו undefined, והכתיבה כולה נעצרת. */
+  const holes = o => Object.values(o).some(v => v === undefined || (v && v.constructor === Object && holes(v)));
+  ok(!p.add.some(x => holes(x.data)) && !holes(importRecord(p)), 'אין שדות undefined');
   eq(bankEffective(debit, [])[0].effBucket, 'צריכה', 'בלי פירוט: הוצאה מרוכזת');
   ok(bankEffective(debit, db.expenses)[0].effBucket !== 'צריכה', 'עם פירוט: סילוק, לא נספר שוב');
 }
