@@ -17,6 +17,7 @@ import { mergeBounced } from '../../engines/cheques.js';
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, kpi, chip, table } from '../../ui/components.js';
 import { stackBars } from '../../ui/stackBars.js';
+import { swipeMonth } from '../../ui/gestures.js';
 import { ils } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
 import * as S from '../../engines/spend.js';
@@ -73,7 +74,7 @@ function draw(el, data) {
       kpi({ label: 'תנועות שעוד לא סווגו', value: String(open), size: 'sm', cls: open ? 'attn' : '', ctx: open ? ['לא נספרות עד שמחליטים. ', h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')] : 'הכול סווג' }),
       back.n ? kpi({ label: 'החזרים שעוד לא קוזזו', value: ils0(back.sum), size: 'sm', cls: 'attn', ctx: ['ההוצאה שלהם נספרת במלואה. ', h('button', { type: 'button', class: 'linkish', onclick: () => set({ dir: 'moved', type: F.REFUND, range: 0 }) }, 'להציג')] }) : null),
     h('div', { class: 'one one-flow' },
-      chartPanel(flows, isDone, set), monthPanel(f, isDone(f.month), (cover && cover.short[f.month]) || [], set), typesPanel(flows, set), rowsPanel(f, flows, data, set, () => draw(el, data))),
+      chartPanel(flows, isDone, set), monthPanel(f, isDone(f.month), (cover && cover.short[f.month]) || [], set, months, el), typesPanel(flows, set), rowsPanel(f, flows, data, set, () => draw(el, data))),
     h('div', { class: 'feet' }, movedPanel(eff, every), cardsPanel(eff)));
 }
 
@@ -97,11 +98,11 @@ function chartPanel(flows, isDone, set) {
 
 /* ── החודש שנבחר: ארבע שורות, לחיצה מציגה את התנועות שלהן ── */
 /* short = כרטיסים שהחיוב שלהם ירד, והפירוט שלהם במסד חלקי */
-function monthPanel(f, done, short, set) {
+function monthPanel(f, done, short, set, months, root) {
   const max = Math.max(1, f.income, f.running, f.special);
   const line = (key, label, v, color, text, cls = '') => h('button', { type: 'button', class: 'fl-line', 'aria-pressed': String(ui.line === key && !ui.type), onclick: () => set({ line: ui.line === key && !ui.type ? 'all' : key, type: null }) },
     h('span', null, label), h('span', { class: 'sp-track' }, v > 0 ? h('i', { style: { width: `${Math.max(1, (v / max) * 100)}%`, background: color } }) : null), num(text, cls));
-  return h('section', { class: 'panel' },
+  const panel = h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, monthName(f.month)), !done ? h('span', { class: 'chart-note' }, 'חלקי, עוד לא נקלט כולו') : null),
     h('div', { class: 'panel-b' },
       line('in', 'נכנס', f.income, 'var(--up)', signed(f.income), 'up'),
@@ -114,6 +115,9 @@ function monthPanel(f, done, short, set) {
       !done && (f.expIncome || f.expSpend) ? h('p', { class: 'small muted' }, 'קבוע מהחודש הקודם, ועוד לא הגיע: ',
         [f.expIncome ? ['נכנס ', num(ils0(f.expIncome))] : null, f.expIncome && f.expSpend ? ', ' : null, f.expSpend ? ['יוצא ', num(ils0(f.expSpend))] : null], '.') : null,
       f.creditKnown ? null : h('p', { class: 'small muted' }, !done ? 'קניות האשראי של החודש עוד לא נקלטו.' : 'אין פירוט אשראי לחודש הזה. חיובי הכרטיס נספרים כסכום אחד, בשוטפות.')));
+  const i = months.indexOf(f.month), go = m => (m ? () => set({ month: m, type: null }) : null);
+  panel.querySelector('h2').append(swipeMonth(panel, { older: go(months[i - 1]), newer: go(months[i + 1]), root }));
+  return panel;
 }
 
 /* ── תנועות העו"ש לפי סוג וחודש. לחיצה על סוג מציגה את התנועות שלו ── */

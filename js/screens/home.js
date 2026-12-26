@@ -17,6 +17,8 @@ import { emptyState, errorState, loading, kpi, note } from '../ui/components.js'
 import { toast } from '../ui/toast.js';
 import { periodBars } from '../ui/periodBars.js';
 import { timeChart } from '../ui/charts.js';
+import { readout } from '../ui/scrub.js';
+import { diff, indexAt } from '../engines/measure.js';
 import { hrefOf } from '../core/routes.js';
 import { ils, usd, todayIso } from '../core/format.js';
 import * as store from '../core/store.js';
@@ -219,8 +221,10 @@ function assetsPanel({ inv, market, pots, today }) {
   const A = H.assets({ netUsd: net, rate, pots, today });
   const parts = [{ name: 'תיק ההשקעות', value: A.portfolio, to: ['invest', 'holdings'], sub: debt >= 1 ? `אחרי חוב לברוקר, ${usd(debt, { digits: 0 })}` : null }, ...A.funds.map(p => ({ name: p.name, value: p.value, to: ['save', 'funds'] }))];
   const shade = i => (i ? `color-mix(in srgb, var(--accent) ${Math.max(20, 50 - (i - 1) * 15)}%, var(--card))` : 'var(--accent)');
-  const box = h('div', { class: 'chart' });
-  if (line.length > 1) timeChart(box, { series: [{ name: 'תיק ההשקעות', color: '--s-1', kind: 'area', data: line }], format: v => `$${(v / 1000).toFixed(0)}K`, wheel: false }).catch(e => mount(box, errorState({ title: 'הגרף לא נטען', error: e })));
+  const box = h('div', { class: 'chart' }), key = h('div');
+  const read = w => { const i = w ? indexAt(line, w.time) : line.length - 1, span = w && w.from, v = span ? diff(line, indexAt(line, w.from), i) : line[i] ? line[i].value : null; readout(key, [{ label: 'תיק ההשקעות', color: '--s-1', text: usd(v, { digits: 0, sign: !!span }), cls: span ? dir(v) : '' }], w, '12 חודשים'); };
+  if (line.length > 1) read(null);
+  if (line.length > 1) timeChart(box, { series: [{ name: 'תיק ההשקעות', color: '--s-1', kind: 'area', data: line }], format: v => `$${(v / 1000).toFixed(0)}K`, wheel: false, onScrub: read }).catch(e => mount(box, errorState({ title: 'הגרף לא נטען', error: e })));
   return panel('כמה יש לנו', h('span', { class: 'chart-note' }, 'כסף נזיל'),
     h('div', { class: 'hm-assets' },
       h('div', { class: 'hm-list' },
@@ -230,7 +234,7 @@ function assetsPanel({ inv, market, pots, today }) {
         A.pension !== null ? h('a', { class: 'hm-line muted', href: hrefOf('save', 'funds') }, h('span', null, 'פנסיה, לא נזיל, בנפרד'), num(ils0(A.pension))) : null,
         A.later !== null ? h('a', { class: 'hm-line muted', href: hrefOf('save', 'funds') }, h('span', null, 'נזיל בעתיד, בנפרד'), num(ils0(A.later))) : null,
         problem ? note(`שווי התיק לא חושב: ${problem}`, { kind: 'bad' }) : null),
-      line.length > 1 ? h('div', { class: 'hm-year' }, h('span', { class: 'small muted' }, 'תיק ההשקעות, 12 חודשים, בדולרים'), h('div', { class: 'fit' }, box)) : null));
+      line.length > 1 ? h('div', { class: 'hm-year' }, key, h('div', { class: 'fit' }, box)) : null));
 }
 
 /* ── הלוואות ── */

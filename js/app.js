@@ -14,6 +14,7 @@ import { h, mount } from './ui/dom.js';
 import { WORLDS, parseHash, hrefOf, STAGE_NAMES } from './core/routes.js';
 import { emptyState, errorState, loading } from './ui/components.js';
 import * as gate from './ui/gate.js';
+import { navigate, watch } from './ui/motion.js';
 
 const root = document.getElementById('root');
 
@@ -63,6 +64,8 @@ function startShell(user, onSignOut) {
     viewEl,
     h('nav', { class: 'tabbar', 'aria-label': 'עולמות' }, tabLinks)));
   fillTicker(ticker);
+  watch(viewEl);
+  lastHash = null;
 
   window.removeEventListener('hashchange', route);
   window.addEventListener('hashchange', route);
@@ -70,9 +73,16 @@ function startShell(user, onSignOut) {
 }
 
 /* ── ניתוב ── */
-let routeSeq = 0;
+let routeSeq = 0, lastHash = null;
 
-async function route() {
+function route() {
+  const from = lastHash;
+  lastHash = location.hash;
+  return navigate(show, from);
+}
+
+/* מצייר את המסך של הכתובת. מחזיר את הקונטיינר כשהציור הסתיים, null אם עברו הלאה */
+async function show() {
   const seq = ++routeSeq;
   const { world, sub } = parseHash(location.hash);
   navEls.forEach(a => { if (a.dataset.world === world.id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -95,15 +105,17 @@ async function route() {
   mount(target, loading('card'));
 
   const screen = world.subs ? sub : world;
-  if (!screen.load) { if (seq === routeSeq) mount(target, planned(world, sub)); return; }
+  if (!screen.load) { if (seq === routeSeq) mount(target, planned(world, sub)); return target; }
   try {
     const mod = await screen.load();
-    if (seq !== routeSeq) return;             // המשתמש כבר עבר למסך אחר
+    if (seq !== routeSeq) return null;        // המשתמש כבר עבר למסך אחר
     target.replaceChildren();
     await mod.render(target, ctx);
+    return seq === routeSeq ? target : null;
   } catch (e) {
     console.error(e);
     if (seq === routeSeq) mount(target, errorState({ title: 'המסך לא נטען', error: e, onRetry: route }));
+    return null;
   }
 }
 

@@ -13,6 +13,7 @@
    ומצב בהיר מקבלים את הצבעים הנכונים.
    ================================================================ */
 import { h } from './dom.js';
+import { scrub } from './scrub.js';
 
 const LWC_URL = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js';
 let loading = null;
@@ -41,8 +42,10 @@ export const token = name => getComputedStyle(document.documentElement).getPrope
    format: v => טקסט לציר ולתווית                                       */
 /* zero: true — הציר מתחיל מ-0 (יתרת חוב: בלי זה ירידה קטנה נראית כמו סוף החוב).
    wheel: false — גלגלת העכבר גוללת את הדף ולא מגדילה את הגרף. */
+/* onScrub({ time, from } | null) — הגרף עוקב אחרי האצבע (ui/scrub.js), ובמקום הזזה
+   וזום. הסדרה הראשונה היא הראשית. */
 /* סדרה עם soft: true = קו רקע: דק, חצי שקוף, בלי תווית בקצה. onHover(time | null) — לשורת ערכים. */
-export async function timeChart(el, { series, format = v => v.toFixed(0), height, wheel = true, zero = false, onHover = null }) {
+export async function timeChart(el, { series, format = v => v.toFixed(0), height, wheel = true, zero = false, onHover = null, onScrub = null }) {
   const L = await loadCharts();
   if (height) el.style.height = `${height}px`;
   const grid = token('--grid'), muted = token('--muted'), fg = token('--fg-2');
@@ -57,9 +60,10 @@ export async function timeChart(el, { series, format = v => v.toFixed(0), height
     /* בלי priceFormatter גלובלי: הוא דורס את הפורמט של כל ציר, וקו השוואה באחוזים
        על הציר השמאלי היה מקבל "$-11". כל סדרה נושאת priceFormat משלה. */
     localization: { locale: 'he-IL' },
-    handleScale: { axisPressedMouseMove: false, mouseWheel: wheel },
-    handleScroll: { mouseWheel: wheel },
+    handleScale: onScrub ? false : { axisPressedMouseMove: false, mouseWheel: wheel },
+    handleScroll: onScrub ? false : { mouseWheel: wheel },
   });
+  let main = null;
   series.forEach(s => {
     const full = s.color.startsWith('--') ? token(s.color) : s.color, color = s.soft ? hexA(full, .85) : full;
     const opts = { color, lineColor: color, lineWidth: s.soft ? 1 : 2, priceLineVisible: false, lastValueVisible: !s.soft, crosshairMarkerVisible: !s.soft, title: s.title || '', lineStyle: s.dashed ? 2 : 0,
@@ -69,9 +73,11 @@ export async function timeChart(el, { series, format = v => v.toFixed(0), height
       ? chart.addSeries(L.AreaSeries, { ...opts, topColor: hexA(color, .22), bottomColor: hexA(color, 0) })
       : chart.addSeries(L.LineSeries, opts);
     ser.setData(s.data);
+    main = main || ser;
     if (s.markers && s.markers.length && L.createSeriesMarkers) L.createSeriesMarkers(ser, snapMarkers(s.markers, s.data));
   });
   if (onHover) chart.subscribeCrosshairMove(p => onHover(p && p.time !== undefined ? isoTime(p.time) : null));
+  if (onScrub && series.length) scrub(chart, el, main, series[0].data, onScrub);
   chart.timeScale().fitContent();
   return chart;
 }

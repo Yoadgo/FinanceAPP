@@ -4,6 +4,7 @@
    שמירה חלקית מותרת. מה נשמר ואיך: engines/journalView.js, formEvents.
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
+import { showSheet } from '../../ui/gestures.js';
 import { toast } from '../../ui/toast.js';
 import { usd, pct, qty as fq, day, todayIso } from '../../core/format.js';
 import { shrinkImage } from '../../ui/imageShrink.js';
@@ -36,7 +37,7 @@ export function openForm(t, D, onSaved, startMode = null) {
 
   let dirty = false, busy = false, stopDated = false;
   const filled = new Set(), images = new Set();                         // הלשוניות שמולאו · תמונות שעוד מוקטנות
-  const close = () => { mount(root); document.removeEventListener('paste', onPaste); document.removeEventListener('keydown', onKey); window.removeEventListener('hashchange', close); if (from && from.isConnected) from.focus({ preventScroll: true }); };
+  const close = () => { hide(); document.removeEventListener('paste', onPaste); document.removeEventListener('keydown', onKey); window.removeEventListener('hashchange', close); if (from && from.isConnected) from.focus({ preventScroll: true }); };
   const leave = () => { if (busy) return; if (!dirty) { close(); return; } mount(foot, h('b', null, 'לא נשמר. לסגור בכל זאת?'), h('button', { type: 'button', class: 'btn', onclick: close }, 'לסגור בלי לשמור'), h('button', { type: 'button', class: 'btn primary', onclick: buttons }, 'להמשיך למלא')); };
   const onKey = e => { if (e.key === 'Escape' && !document.querySelector('.ex-box:popover-open')) leave(); };
   const touched = () => { dirty = true; filled.add(mode); };
@@ -137,7 +138,7 @@ export function openForm(t, D, onSaved, startMode = null) {
   function buttons() { mount(foot, h('button', { type: 'button', class: 'btn primary', disabled: busy ? true : null, onclick: save }, busy ? 'שומר…' : 'שמירה'), h('small', null, 'אפשר לשמור גם חלק ולהשלים אחר כך')); }
 
   const shut = h('button', { type: 'button', class: 'btn sm', onclick: leave }, 'סגירה'), title = t ? `תיעוד: ${t.symbol}` : 'טרייד חדש';
-  mount(root, h('div', { class: 'drawer-backdrop', onclick: leave }), h('aside', { class: 'drawer jr-form', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('header', null, h('h2', null, title), shut), body, foot));
+  const hide = showSheet(root, h('div', { class: 'drawer-backdrop', onclick: leave }), h('aside', { class: 'drawer jr-form', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('header', null, h('h2', null, title), shut), body, foot), leave);
   document.addEventListener('paste', onPaste); document.addEventListener('keydown', onKey); window.addEventListener('hashchange', close);
   buttons(); paint(); shut.focus({ preventScroll: true });
 }
