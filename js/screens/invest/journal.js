@@ -108,8 +108,8 @@ function tradePage({ D, t, edit, reload, redraw }) {
   const n = actionRows(t).length;
   return h('section', { class: 'panel jr-side jr-page', 'aria-label': `הטרייד ב-${t.symbol}` },
     h('div', { class: 'panel-h' }, h('div', { class: 'jr-who' }, symLogo(t.symbol), h('span', null, h('b', { class: 'num' }, t.symbol), h('small', null, `${t.portfolios.join(', ')}, ${when}`))),
-      h('div', { class: 'tools' }, h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => edit(t) }, t.missing.length ? 'להשלים' : 'עדכון'), t.pending ? removeBtn(t.events, t.accounts, () => reload(), 'מחיקת הרישום') : h('a', { class: 'btn sm ghost', href: stockHref(t.symbol) }, 'לכרטיס הנייר'),
-        t.pending || !t.active ? null : h('button', { type: 'button', class: 'btn sm ghost', title: 'נפתח משמאל. כפוף להמשך פיתוח', onclick: () => openRules(t, D) }, 'הכללים'))),
+      h('div', { class: 'tools' }, h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => edit(t) }, t.missing.length ? 'להשלים' : 'עדכון'), t.pending ? removeBtn(t.events, t.accounts, () => reload(), 'מחיקת הרישום') : h('a', { class: 'btn sm', href: stockHref(t.symbol) }, 'לכרטיס הנייר'),
+        t.pending || !t.active ? null : h('button', { type: 'button', class: 'btn sm', title: 'נפתח משמאל. כפוף להמשך פיתוח', onclick: () => openRules(t, D) }, 'הכללים'))),
     h('div', { class: 'panel-b' }, suggestPanel(t, D, () => reload()),
       t.pending ? null : h('div', { class: 'jr-minis' }, mini('כניסה, בממוצע', usd(t.avgBuy, { digits: 2 })), mini(t.open ? 'מחיר עכשיו' : 'יציאה, בממוצע', usd(t.price, { digits: 2 })),
         mini(t.sameDay ? 'סך הקניות ביום הכניסה' : 'גודל', rangeText(t.size, v => usd0(v)), '', !t.size ? 'המניות עברו בין תיקים, וסדר הקניות באותו יום לא ידוע. לכן אי אפשר לדעת כמה כסף היה בפנים.' : t.size.sure ? (t.sameDay ? 'כל מה שנקנה באותו יום, גם אם היו כמה כניסות ויציאות. לכן הוא יכול להיות גבוה ממה שהיה בפנים בבת אחת.' : 'הסכום הגבוה ביותר שהיה מושקע בטרייד בסוף יום.') : 'הברוקר לא רושם שעה. כשקנית פעמיים ומכרת חלק באותו יום, לא ידוע איזה חלק נמכר, ולכן הסכום הוא טווח.'),
