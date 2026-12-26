@@ -5,7 +5,7 @@
    עד מתי = המאוחר מבין התנועה האחרונה לסוף התקופה של הקובץ שנקלט:
    קובץ בלי תנועות בשבוע האחרון עדיין מכסה אותו.
    "כדאי לעדכן": תיק אחרי 35 יום, קופה אחרי 60, אשראי כשחסר חיוב שכבר
-   ירד (או שנקלט רק לפני שנסגר), ומחירים אחרי 5 ימים (סוף שבוע וחג). עו"ש אחרי 13 יום: מושכים
+   ירד לאחד הכרטיסים (או שנקלט רק לפני שנסגר), ומחירים אחרי 5 ימים (סוף שבוע וחג). עו"ש אחרי 13 יום: מושכים
    אותו ב-3, ב-13 וב-23 לחודש (יועד, 24.12.2026), ועוד יומיים איחור.
    ================================================================ */
 const DAY = 86400000;
@@ -52,8 +52,14 @@ export function freshness({ transactions = [], imports = [], expenses = [], bank
     const [y, m] = today.split('-').map(Number), ready = Number(today.slice(8, 10)) >= BILL_READY;
     const due = new Date(Date.UTC(y, m - 1 - (ready ? 0 : 1), 1)).toISOString().slice(0, 7);
     const credit = ok.filter(i => i.kind === 'credit'), until = openPull(credit, month), age = until ? daysOld(until, today) : null;
-    out.push({ id: 'credit', kind: 'credit', label: 'כרטיסי אשראי', until, month, open: !!until, age,
-      stale: month < due || openPull(credit, due) !== null || (until !== null && age > LIMIT.bank) });
+    /* לכל כרטיס לבד: חודש בחשבון מלא רק כשיש פירוט סגור של כולם. כרטיס
+       מוכר = כזה שהופיע בשני החיובים שלפני החיוב שכבר ירד. */
+    const back = n => new Date(Date.UTC(Number(due.slice(0, 4)), Number(due.slice(5)) - 1 - n, 1)).toISOString().slice(0, 7);
+    const cardsIn = months => new Set(live(expenses).filter(e => months.includes(e.billingKey) && e.card).map(e => e.card));
+    const have = cardsIn([due]);
+    const missing = [...cardsIn([back(1), back(2), due])].filter(c => !have.has(c) || openPull(credit.filter(i => !i.cards || i.cards.includes(c)), due) !== null).sort();
+    out.push({ id: 'credit', kind: 'credit', label: 'כרטיסי אשראי', until, month, open: !!until, age, missing,
+      stale: month < due || openPull(credit, due) !== null || missing.length > 0 || (until !== null && age > LIMIT.bank) });
   }
 
   const bankTo = ok.filter(i => i.kind === 'bank' && i.range).reduce((d, i) => later(d, i.range.to), live(bank).reduce((d, b) => later(d, b.date), ''));

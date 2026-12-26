@@ -189,7 +189,7 @@ function sourcesPanel(src) {
     h('div', { class: 'panel-h' }, h('h2', null, 'עד מתי הנתונים מעודכנים'), h('span', { class: 'chart-note' }, 'לפי מה שנקלט')),
     h('div', { class: 'panel-b flush auto' }, src.length ? src.map(r => h('div', { class: 'ig-src' },
       h('b', null, r.label),
-      r.month ? h('span', null, r.open ? 'חיוב פתוח ' : 'חיוב ', num(`${r.month.slice(5)}/${r.month.slice(2, 4)}`), r.open ? [', עד ', num(day(r.until))] : null) : num(day(r.until)),
+      r.month ? h('span', null, r.open ? 'חיוב פתוח ' : 'חיוב ', num(`${r.month.slice(5)}/${r.month.slice(2, 4)}`), r.open ? [', עד ', num(day(r.until))] : null, r.missing && r.missing.length && r.stale ? [', חסר: ', num(r.missing.join(', '))] : null) : num(day(r.until)),
       h('span', { class: 'muted small' }, r.kind === 'prices' ? 'אוטומטי' : ageText(r.age)),
       chip(r.stale ? 'כדאי לעדכן' : 'מעודכן', r.stale ? 'attn' : '')))
       : h('p', { class: 'small muted', style: { padding: '12px 16px' } }, 'עוד אין נתונים. גוררים קובץ, והמקור שלו יופיע כאן.')));
