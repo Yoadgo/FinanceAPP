@@ -12,26 +12,18 @@ import { toast } from '../../ui/toast.js';
 import { ils, usd, qty as fq, day } from '../../core/format.js';
 import { planIbkr, ibkrImportRecord } from '../../engines/ibkrImport.js';
 import { TRANSFER_TYPE } from '../../engines/transfers.js';
-import { makeFxSeries, seriesFromYearDocs } from '../../engines/fx.js';
+import { ibkrContext } from './autoReport.js';
 import { withoutPrice } from '../../engines/priceCoverage.js';
 import * as store from '../../core/store.js';
-import { marketSplits } from '../../core/market.js';
 import { ibkrLabel } from './log.js';
 import { rowCols, gapsBlock } from './ibi.js';
 import { clearInvestCache } from '../invest/data.js';
 import { hrefOf } from '../../core/routes.js';
 
-async function loadContext() {
-  const [existing, imports, market, splits] = await Promise.all([
-    store.list('transactions', { includeVoided: true }), store.list('imports', { includeVoided: true }), store.list('market'), marketSplits(),
-  ]);
-  return { existing, imports, splits, fx: makeFxSeries(seriesFromYearDocs(market.filter(d => /^fx_\d{4}$/.test(d.id)))) };
-}
-
 export async function showIbkr(status, wb, report = () => {}, keep = {}) {
   mount(status, loading('card'));
   let data;
-  try { data = await loadContext(); }
+  try { data = await ibkrContext(); }
   catch (e) { mount(status, errorState({ title: 'לא ניתן לקרוא את התנועות הקיימות', error: e })); report({ state: 'bad', type: 'IBKR', text: 'הנתונים הקיימים לא נקראו' }); return; }
   const ctx = { fileName: wb.name, hash: wb.hash, ...data };
   const show = async () => {
@@ -128,7 +120,7 @@ async function commit(plan, wb, btn, progress, result, report) {
   /* אימות אחרי כתיבה: אותו קובץ מול המסד המעודכן — 0 שורות, ועדיין שווה לדוח. */
   let good = false, verdict;
   try {
-    const re = await planIbkr(wb.text, { fileName: wb.name, hash: wb.hash, ...await loadContext(), portfolio: plan.portfolio });
+    const re = await planIbkr(wb.text, { fileName: wb.name, hash: wb.hash, ...await ibkrContext(), portfolio: plan.portfolio });
     good = re.status === 'ok' && !re.add.length && !re.updates.length;
     verdict = good
       ? note(`נקלטו ${plan.add.length} שורות. אימות: כמויות, מזומן ושווי שווים לדוח של IBKR, וקליטה חוזרת מוסיפה 0 ✓`, { kind: 'good', action: h('a', { class: 'btn sm', href: hrefOf('invest', 'holdings') }, 'לאחזקות') })

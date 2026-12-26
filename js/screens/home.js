@@ -28,6 +28,7 @@ import { creditItems, bankItems } from '../engines/pendingView.js';
 import { loansView } from '../engines/loans.js';
 import { houseView } from '../engines/house.js';
 import { freshness } from '../engines/freshness.js';
+import { loadAutoReport, verdictOf, autoItems } from './ingest/autoReport.js';
 import { withoutPrice } from '../engines/priceCoverage.js';
 import { investSeries } from '../engines/series.js';
 import { priceFrom, valuePositions, summarizeHoldings } from '../engines/holdingsSummary.js';
@@ -57,7 +58,10 @@ export async function render(el) {
   } catch (e) { mount(el, head(), errorState({ error: e, onRetry: () => render(el) })); return; }
   /* אחרי השאר, כי הוא נשען על אותם תנועות ומחירים. כישלון שלו לא עוצר את הבית */
   const journal = await loadJournal().catch(() => null);
-  draw(el, { spend, inv, market, pots, imports, journal, today: todayIso() });
+  /* הדוח האוטומטי של IBKR. כמו היומן: כישלון לא עוצר את הבית */
+  const auto = await loadAutoReport().catch(() => null);
+  const verdict = auto ? await verdictOf(auto).catch(() => null) : null;
+  draw(el, { spend, inv, market, pots, imports, journal, auto, verdict, today: todayIso() });
 }
 
 function head(rule = null) {
@@ -150,9 +154,10 @@ function loansPanel({ spend, today }) {
 }
 
 /* ── מה מחכה לך: כל שורה עם הפעולה שלה ── */
-function waitingPanel({ spend, inv, market, pots, imports, journal, today }, refunds) {
+function waitingPanel({ spend, inv, market, pots, imports, journal, auto, verdict, today }, refunds) {
   const items = [], add = (main, sub, action, ...to) => items.push(h('div', { class: 'hm-wait' }, h('span', null, h('b', null, main), h('small', null, sub)), h('a', { class: 'btn sm', href: hrefOf(...to) }, action)));
   const n = (k, one, many) => (k === 1 ? one : `${k.toLocaleString('he-IL')} ${many}`);
+  autoItems(auto, verdict).forEach(a => add(a.main, a.sub, a.action, 'ingest', 'upload'));
   if (!inv.docs.length) add('תנועות ההשקעה', 'עוד לא נקלטו', 'לקליטה', 'ingest', 'upload');
   else if (!hasHistory(market)) add('היסטוריית המחירים', 'חסרה, והגרפים לא מלאים', 'למשוך', 'ingest', 'migrate');
   if (!spend.expenses.length && !spend.bank.length) add('אשראי ועו"ש', 'עוד לא נקלט קובץ', 'לקליטה', 'ingest', 'upload');
@@ -166,7 +171,7 @@ function waitingPanel({ spend, inv, market, pots, imports, journal, today }, ref
   if (L.needs.length) add(n(L.needs.length, 'הלוואה אחת', 'הלוואות'), 'חסרים ריבית ותקופה', 'להשלים', 'spend', 'loans');
   if (L.proposed.length) add(n(L.proposed.length, 'הלוואה אחת', 'הלוואות'), 'התנאים חושבו ומחכים לאישור', 'לאשר', 'spend', 'loans');
   if (!pots.length) add('הקופות', 'עוד לא הוזנו', 'להוסיף', 'save', 'funds');
-  const snap = live.snapshot(), old = freshness({ transactions: inv.docs, imports, expenses: spend.expenses, bank: spend.bank, pots, latest: snap.data, today }).filter(r => r.stale);
+  const snap = live.snapshot(), old = freshness({ transactions: inv.docs, imports, expenses: spend.expenses, bank: spend.bank, pots, latest: snap.data, auto: verdict, today }).filter(r => r.stale);
   if (old.length) add(old.map(r => r.label).join(', '), 'כדאי לעדכן', 'לקליטה', 'ingest', 'upload');
   const gap = withoutPrice(inv.docs, snap.data && snap.data.prices, inv.positions.map(p => p.symbol)).held;
   if (gap.length) add(gap.join(', '), 'מוחזק בלי מחיר, ונספר לפי העלות', 'למחירים', 'ingest', 'prices');

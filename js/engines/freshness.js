@@ -23,7 +23,7 @@ function openPull(credit, month) {
 
 const later = (a, b) => ((b || '') > (a || '') ? b : a || '');
 const live = list => (list || []).filter(x => !x.voided);
-const daysOld = (iso, today) => (iso ? Math.max(0, Math.round((Date.parse(today) - Date.parse(iso)) / DAY)) : null);
+export const daysOld = (iso, today) => (iso ? Math.max(0, Math.round((Date.parse(today) - Date.parse(iso)) / DAY)) : null);
 
 export function ageText(days) {
   if (days === null || days === undefined) return '';
@@ -34,7 +34,7 @@ export function ageText(days) {
   return `לפני ${Math.round(days / 30.4)} חודשים`;
 }
 
-export function freshness({ transactions = [], imports = [], expenses = [], bank = [], pots = [], latest = null, today }) {
+export function freshness({ transactions = [], imports = [], expenses = [], bank = [], pots = [], latest = null, auto = null, today }) {
   const ok = live(imports).filter(i => i.status === 'ok');
   const out = [];
   const push = (id, kind, label, until, extra = {}) => {
@@ -45,6 +45,8 @@ export function freshness({ transactions = [], imports = [], expenses = [], bank
   const byPf = {};
   live(transactions).forEach(t => { if (t.portfolio) byPf[t.portfolio] = later(byPf[t.portfolio], t.date); });
   ok.filter(i => ['ibi', 'ibkr'].includes(i.kind) && i.portfolio && i.range).forEach(i => { byPf[i.portfolio] = later(byPf[i.portfolio], i.range.to); });
+  /* דוח אוטומטי ששווה למסד ואין בו שורות חדשות: מעודכן עד סוף הדוח, בלי לכתוב קליטה */
+  if (auto && auto.status === 'ok' && !auto.add && !auto.updates && byPf[auto.portfolio]) byPf[auto.portfolio] = later(byPf[auto.portfolio], auto.to);
   Object.keys(byPf).sort().forEach(p => push(`pf-${p}`, 'broker', p, byPf[p]));
 
   const month = live(expenses).reduce((m, e) => later(m, e.billingKey), '');
