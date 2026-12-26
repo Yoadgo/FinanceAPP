@@ -199,6 +199,13 @@ table.dense.ja td.ja-d, table.dense.ja td.ja-p { white-space: nowrap; width: 1%;
 @media (min-width: 1100px) and (min-height: 680px) {
   .jr-page .tc-box { height: max(220px, calc(100dvh - 760px)); }
 }
+.jr-out { display: flex; flex-wrap: wrap; gap: 8px 0; border: 1px solid var(--line); border-radius: var(--r-mid); padding: 6px 0; }
+.jr-out > div { flex: 1 1 220px; min-width: 0; padding: 0 14px; line-height: 1.4; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 10px; }
+.jr-out > div + div { border-inline-start: 1px solid var(--grid); }
+.jr-out small { font-size: 11.5px; color: var(--muted); }
+.jr-out .t { grid-column: 1 / -1; }
+.jr-out b { font-size: 15px; font-weight: 600; white-space: nowrap; }
+.jr-out b.none { font-size: 13px; font-weight: 500; color: var(--muted); grid-column: 1 / -1; white-space: normal; }
 /* הכללים: מגירה משמאל. ✓ עמד · ✗ לא עמד · ? לא ידוע · – עוד לא רלוונטי */
 .drawer.jr-rules { width: min(440px, 100vw); }
 @media (min-width: 761px) { .drawer.from-end { inset-inline-start: auto; inset-inline-end: 12px; } }
@@ -219,6 +226,8 @@ table.dense.ja td.ja-d, table.dense.ja td.ja-p { white-space: nowrap; width: 1%;
   .jr-minis { order: 3; flex-basis: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
   .jr-minis > div { padding: 0 6px; white-space: normal; }
   .jr-docs, .jr-two { grid-template-columns: minmax(0, 1fr); }
+  .jr-out > div { flex-basis: 100%; }
+  .jr-out > div + div { border-inline-start: 0; border-top: 1px solid var(--grid); padding-top: 8px; }
   .jr-in { flex-wrap: wrap; }
   .jr-inbox { max-height: none; }
 }

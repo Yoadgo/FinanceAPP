@@ -15,6 +15,8 @@ import { usd, pct, qty as fq, day, dirClass } from '../../core/format.js';
 import { stockHref, hrefOf } from '../../core/routes.js';
 import { tradeChart } from '../../ui/tradeChart.js';
 import { pick, journalTotals, linkEvents, moveEvent, actionRows } from '../../engines/journalView.js';
+import { tradeOutlook } from '../../engines/tradeOutlook.js';
+import { outlookStrip } from './journalOutlook.js';
 import { loadJournal, barsOf, saveEvents, whenCandles } from './journalData.js';
 import { openForm } from './journalForm.js';
 import { symLogo, missingText, rangeText, about, shortDay, docBlocks, removeBtn, claimText } from './journalParts.js';
@@ -115,6 +117,7 @@ function tradePage({ D, t, edit, reload, redraw }) {
       h('div', { class: 'tools' }, h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => edit(t) }, t.missing.length ? 'להשלים' : 'עדכון'), t.pending ? removeBtn(t.events, t.accounts, () => reload(), 'מחיקת הרישום') : h('a', { class: 'btn sm', href: stockHref(t.symbol) }, 'לכרטיס הנייר'),
         t.pending || !t.active ? null : h('button', { type: 'button', class: 'btn sm', title: 'נפתח משמאל. כפוף להמשך פיתוח', onclick: () => openRules(t, D) }, 'הכללים'))),
     h('div', { class: 'panel-b' }, suggestPanel(t, D, () => reload()),
+      outlookStrip(t, tradeOutlook(t, D.list, bars.map(b => b.date))),
       h('div', { class: 'jr-cols' },
         h('div', { class: 'jr-now' }, h('h3', { class: 'jr-t' }, t.open ? 'המצב הנוכחי' : 'מה תועד'), docBlocks(t, () => reload(), D.entries)),
         h('div', { class: 'jr-main' }, bars.length ? tradeChart(t, bars) : t.pending ? null : h('p', { class: 'small muted' }, 'אין עדיין היסטוריית מחירים לנייר הזה, ולכן אין גרף.'),
