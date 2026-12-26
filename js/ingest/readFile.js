@@ -85,5 +85,5 @@ export async function readWorkbookFile(file) {
   const buf = new Uint8Array(await file.arrayBuffer());
   const hash = await sha256Hex(buf);
   const sheets = workbookToSheets(XLSX, buf);
-  return { name: file.name, size: file.size, hash, sheets };
+  return { name: file.name, size: file.size, hash, sheets, lastModified: file.lastModified };
 }

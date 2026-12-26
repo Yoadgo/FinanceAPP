@@ -16,10 +16,12 @@ import { toast } from '../../ui/toast.js';
 import { ils, day, todayIso } from '../../core/format.js';
 import { readWorkbookFile } from '../../ingest/readFile.js';
 import { planImport, importRecord } from '../../engines/ingestPlan.js';
+import { fileTime } from '../../engines/creditOpen.js';
 import { freshness, ageText } from '../../engines/freshness.js';
 import { withoutPrice } from '../../engines/priceCoverage.js';
 import * as store from '../../core/store.js';
 import * as live from '../../core/live.js';
+import { session } from '../../core/auth.js';
 import { loadSpend, clearSpendCache } from '../spend/data.js';
 import { loadInvest } from '../invest/data.js';
 import { loadImports, importDay, importKind, importPeriod, canUndo, undoButton, voidImport } from './log.js';
@@ -43,7 +45,7 @@ export async function render(el) {
   const input = h('input', { id: 'up-file', type: 'file', accept: '.xls,.xlsx,.xml', multiple: true });
   const zone = h('label', { class: 'dropzone', for: 'up-file' },
     h('b', null, 'לגרור לכאן קבצים, גם כמה יחד, או ללחוץ לבחירה'),
-    h('span', { class: 'small muted' }, 'פירוט אשראי ועו"ש של הבינלאומי, תנועות מאיביאי, דוח Flex מ-IBKR, הפקדות מהראל. המערכת מזהה לבד. הקובץ נקרא בדפדפן בלבד.'),
+    h('span', { class: 'small muted' }, 'פירוט אשראי מהבנק או מאתר חברת האשראי, עו"ש, תנועות מאיביאי, דוח Flex מ-IBKR, הפקדות מהראל. המערכת מזהה לבד. הקובץ נקרא בדפדפן בלבד.'),
     input);
   /* איפוס הבחירה: אותו קובץ פעמיים ברצף (קליטה חוזרת לבדיקה) עדיין מפעיל change. */
   const take = list => { const files = [...list]; input.value = ''; files.forEach(f => { work = work.then(() => addFile(f, files.length === 1)); }); };
@@ -109,7 +111,7 @@ export async function render(el) {
       /* הגיליון הראשון שמזוהה. בקבצי הבינלאומי יש גיליון אחד. */
       let plan = null;
       for (const sh of e.wb.sheets) {
-        const p = await planImport(sh.values, { fileName: e.wb.name, hash: e.wb.hash, ...data });
+        const p = await planImport(sh.values, { fileName: e.wb.name, hash: e.wb.hash, fileAt: fileTime(e.wb.name, e.wb.lastModified), ...data });
         if (p.kind !== 'unknown' || !plan) plan = p;
         if (p.kind !== 'unknown') break;
       }
@@ -187,7 +189,7 @@ function sourcesPanel(src) {
     h('div', { class: 'panel-h' }, h('h2', null, 'עד מתי הנתונים מעודכנים'), h('span', { class: 'chart-note' }, 'לפי מה שנקלט')),
     h('div', { class: 'panel-b flush auto' }, src.length ? src.map(r => h('div', { class: 'ig-src' },
       h('b', null, r.label),
-      r.month ? h('span', null, 'חיוב ', num(`${r.month.slice(5)}/${r.month.slice(2, 4)}`)) : num(day(r.until)),
+      r.month ? h('span', null, r.open ? 'חיוב פתוח ' : 'חיוב ', num(`${r.month.slice(5)}/${r.month.slice(2, 4)}`), r.open ? [', עד ', num(day(r.until))] : null) : num(day(r.until)),
       h('span', { class: 'muted small' }, r.kind === 'prices' ? 'אוטומטי' : ageText(r.age)),
       chip(r.stale ? 'כדאי לעדכן' : 'מעודכן', r.stale ? 'attn' : '')))
       : h('p', { class: 'small muted', style: { padding: '12px 16px' } }, 'עוד אין נתונים. גוררים קובץ, והמקור שלו יופיע כאן.')));
@@ -224,13 +226,14 @@ async function loadContext() {
   const countKeys = rows => rows.reduce((m, r) => { if (r.key) m[r.key] = (m[r.key] || 0) + 1; return m; }, {});
   return {
     importedHashes: new Set(imports.filter(i => i.status === 'ok' && !i.voided).map(i => i.hash)),
-    creditCounts: countKeys(expenses), bankCounts: countKeys(bank), rules,
+    creditCounts: countKeys(expenses), bankCounts: countKeys(bank), rules, imports, expenses,
   };
 }
 
 function preview(plan, slot, report) {
   const kindLabel = { credit: 'פירוט אשראי', bank: 'דוח עו"ש', unknown: 'לא מזוהה' }[plan.kind];
-  const good = plan.status === 'ok' && plan.add.length > 0;
+  const writes = plan.add.length + plan.update.length + plan.gone.length;
+  const good = plan.status === 'ok' && writes > 0;
   const parts = [
     h('div', { class: 'card-title' }, plan.fileName, chip(kindLabel, plan.kind === 'unknown' ? 'down' : 'accent')),
   ];
@@ -249,6 +252,8 @@ function preview(plan, slot, report) {
   }));
 
   const facts = [`${plan.parsed} שורות בקובץ`, `${plan.add.length} חדשות`, `${plan.skipped} כבר קיימות וידולגו`];
+  if (plan.update.length) facts.push(`${plan.update.length} יתעדכנו`);
+  if (plan.gone.length) facts.push(`${plan.gone.length} כבר לא בקובץ`);
   if (plan.totals) {
     facts.push(`${plan.totals.auto} יסווגו לפי כלל`, `${plan.totals.pending} ימתינו להחלטה`);
     if (plan.totals.charge !== undefined) facts.push(`סך חיוב ${ils(plan.totals.charge, { digits: 2 })}`);
@@ -257,17 +262,42 @@ function preview(plan, slot, report) {
   parts.push(h('div', { class: 'small', style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } }, facts.map(f => chip(f))));
   plan.warnings.forEach(w => parts.push(note(w, { kind: plan.status === 'ok' ? '' : 'bad' })));
 
-  const btn = h('button', { class: 'btn primary', disabled: good ? null : true }, good ? `אישור — לכתוב ${plan.add.length} שורות` : 'אין מה לכתוב');
+  if (plan.update.length) parts.push(note('שורות שכבר נקלטו והשתנו מאז, או שהקובץ הזה יודע עליהן יותר. הן יתעדכנו, והסיווג שאישרת נשמר.'), table({
+    columns: [
+      { key: 'date', label: 'תאריך', render: u => num(day(u.old.date)) }, { key: 'm', label: 'בית עסק', render: u => u.fields.merchant || u.old.merchant },
+      { key: 'was', label: 'היה', num: true, render: u => num(ils(u.old.charge, { digits: 2 })) },
+      { key: 'now', label: 'עכשיו', num: true, render: u => num(ils(u.fields.charge ?? u.old.charge, { digits: 2 })) },
+      { key: 'note', label: 'פירוט', render: u => u.fields.note },
+    ], rows: plan.update,
+  }));
+  if (plan.gone.length) parts.push(note('השורות האלה נקלטו מקובץ קודם של אותו חיוב, ואינן בקובץ החדש. באישור הן יסומנו כמבוטלות ולא ייספרו.'), table({
+    columns: [
+      { key: 'date', label: 'תאריך', render: e => num(day(e.date)) }, { key: 'card', label: 'כרטיס' }, { key: 'merchant', label: 'בית עסק' },
+      { key: 'charge', label: 'סכום', num: true, render: e => num(ils(e.charge, { digits: 2 })) },
+    ], rows: plan.gone,
+  }));
+
+  const suspect = plan.suspect || [];
+  if (suspect.length) parts.push(note('ייתכן שאלה עסקאות שכבר קיימות, בניסוח או בסכום אחר. כדאי לבדוק לפני אישור.', { kind: 'bad' }), table({
+    columns: [
+      { key: 'date', label: 'תאריך', render: s => num(day(s.date)) },
+      { key: 'old', label: 'כבר במסד', render: s => [s.old.merchant, ' ', num(ils(s.old.charge, { digits: 2 }))] },
+      { key: 'new', label: 'בקובץ', render: s => [s.merchant, ' ', num(ils(s.charge, { digits: 2 }))] },
+    ], rows: suspect.map((s, i) => ({ ...s, id: i })),
+  }));
+
+  const btn = h('button', { class: 'btn primary', disabled: good ? null : true }, good ? (writes === plan.add.length ? `אישור — לכתוב ${plan.add.length} שורות` : `אישור — ${writes} שינויים`) : 'אין מה לכתוב');
   const progress = h('span', { class: 'small muted' });
   const run = () => commit(plan, btn, progress, slot, report);
   btn.addEventListener('click', run);
   parts.push(h('div', { style: { display: 'flex', gap: '12px', alignItems: 'center' } }, btn, progress));
 
   const type = plan.kind === 'credit' ? `אשראי${plan.billingMonth ? `, חיוב ${plan.billingMonth}` : ''}` : plan.kind === 'bank' ? `עו"ש${plan.range ? `, עד ${day(plan.range.to)}` : ''}` : 'לא מזוהה';
-  const text = `חדשות: ${plan.add.length} · קיימות: ${plan.skipped}`;
+  const text = [`חדשות: ${plan.add.length}`, plan.update.length ? `יתעדכנו: ${plan.update.length}` : '', plan.gone.length ? `ירדו: ${plan.gone.length}` : '', `קיימות: ${plan.skipped}`].filter(Boolean).join(' · ');
   report(plan.status === 'duplicate-file' ? { state: 'none', type, text: 'הקובץ הזה כבר נקלט' }
     : plan.status !== 'ok' ? { state: 'bad', type, text: plan.warnings[plan.warnings.length - 1] || 'הקובץ נעצר' }
-      : good ? { state: 'ready', type, text, run, group: plan.kind } : { state: 'none', type, text, group: plan.kind });
+      : good && (plan.gone.length || suspect.length) ? { state: 'check', type, text, group: plan.kind }   // ביטול או חשד לכפילות: רק אחרי שפותחים ורואים
+        : good ? { state: 'ready', type, text, run, group: plan.kind } : { state: 'none', type, text, group: plan.kind });
   return h('div', { class: 'card', style: { display: 'grid', gap: '12px' } }, parts);
 }
 
@@ -277,14 +307,22 @@ async function commit(plan, btn, progress, slot, report) {
   const coll = plan.kind === 'credit' ? 'expenses' : 'bank';
   try {
     await store.putMany(coll, plan.add, { onProgress: (d, t) => { progress.textContent = `${d} / ${t}`; } });
+    await store.patchMany(coll, plan.update.map(u => ({ id: u.id, fields: u.fields })));
+    const by = session.user ? session.user.uid : null;
+    await store.patchMany(coll, plan.gone.map(e => ({ id: e.id, fields: { voided: true, voidedBy: by, voidedAt: new Date().toISOString() } })));
     clearSpendCache();
     await store.put('imports', plan.importId, importRecord(plan));
     progress.textContent = '';
-    const n = plan.add.length, said = n === 1 ? 'נקלטה שורה אחת' : `נקלטו ${n} שורות`;
+    const n = plan.add.length;
+    const said = [n === 1 ? 'נקלטה שורה אחת' : `נקלטו ${n} שורות`, plan.update.length ? `${plan.update.length} עודכנו` : '', plan.gone.length ? `${plan.gone.length} בוטלו` : ''].filter(Boolean).join(', ');
     mount(slot, note(`${said} מ-${plan.fileName}.`, { kind: 'good', action: plan.totals && plan.totals.pending ? h('a', { class: 'btn sm', href: hrefOf('spend', 'pending') }, `לסיווג (${plan.totals.pending})`) : null }));
     report({ state: 'done', text: said });
     toast(said, { onUndo: async () => {
       await voidImport(plan.importId);
+      /* ביטול מיד אחרי הקליטה מחזיר גם מה שהתעדכן ומה שבוטל. */
+      await store.patchMany(coll, plan.update.map(u => ({ id: u.id, fields: Object.fromEntries(Object.keys(u.fields).map(k => [k, u.old[k] === undefined ? '' : u.old[k]])) })));
+      await store.patchMany(coll, plan.gone.map(e => ({ id: e.id, fields: { voided: false } })));
+      clearSpendCache();
       report({ state: 'bad', text: 'הקליטה בוטלה', undone: true });
       toast('הקליטה בוטלה — השורות סומנו כמבוטלות.');
     } });
