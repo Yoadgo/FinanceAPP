@@ -39,3 +39,31 @@ section('חודש — כל המסכים, אותו חודש');
   eq(`${add('2026-11')}|${add('2026-12')}`, `${nov.running}|${dec.running}`, '"על מה הוצאנו" = העו"ש, בכל חודש');
   eq(V.headline(list.filter(x => x.month < '2026-12'), ['2026-10', '2026-11']).regularAvg, 2850, 'הממוצע בלי החודש החלקי');
 }
+
+section('חודש — פירוט אשראי חלקי');
+{
+  const bank = [r('2026-11-13', 1), r('2027-01-02', -9000, 'סילוק אשראי', 'העברה')].map(x => (x.amount < 0 ? { ...x, settlesCard: '5519' } : x));
+  const run = charges => {
+    const expenses = charges.map((charge, i) => ({ id: `e${i}`, date: '2026-12-10', billing: '02/01/2027', billingKey: '2027-01', card: '5519', merchant: 'm', merchantNorm: 'm', charge, category: 'מזון', status: 'ok' }));
+    const { eff, flows } = F.flowsOf({ bank, expenses, rows: expenses.map(d => S.rowOf(d)), offsets: null, oneOff: null });
+    const dec = flows.find(f => f.month === '2026-12');
+    return `${F.fullMonths(flows, eff, '2027-01-12').some(f => f.month === '2026-12')}|${dec.running}|${JSON.stringify(M.coverage(eff).short)}`;
+  };
+  eq(run([4000]), 'false|4000|{"2026-12":[{"card":"5519","missing":5000}]}', 'חיוב 9,000 ופירוט 4,000: החודש חלקי, והחסר כתוב');
+  eq(run([4000, 5000]), 'true|9000|{}', 'הפירוט הושלם: מלא');
+  eq(run([]), 'true|9000|{}', 'בלי שום פירוט: החיוב נספר כסכום אחד, ולכן מלא');
+  eq(run([8999.5]), 'true|8999.5|{}', 'הפרש של אגורות לא פוסל חודש');
+}
+
+section('חודש — זיכוי שמופיע גם בחשבון וגם בפירוט');
+{
+  const fix = { ...r('2026-08-03', 135, 'זיכוי אשראי', 'צריכה'), id: 'fix', desc: 'תיקונים ישראכרט - 5701' }, bill = { ...r('2026-09-02', -1000, 'סילוק אשראי', 'העברה'), settlesCard: '5701' };
+  const x = (id, date, charge, o) => ({ id, date, billing: '02/09/2026', billingKey: '2026-09', card: '5701', merchant: 'm', merchantNorm: 'm', charge, category: 'צרכנות', status: 'ok', ...o });
+  const eff = (o, bank = [fix, bill]) => S.bankEffective(bank, [x('a', '2026-08-10', 1000), x('b', '2026-07-21', -135, o)], null);
+  const both = eff();
+  eq(`${both[0].effBucket}|${both[1].rec.status}|${both[1].missing}`, 'העברה|match|0', 'אותו זיכוי: נספר פעם אחת, והחיוב תואם לפירוט');
+  eq(eff({ card: '5519' })[0].effBucket, 'צריכה', 'כרטיס אחר: לא אותו זיכוי');
+  eq(eff({ charge: -134 })[0].effBucket, 'צריכה', 'סכום אחר: לא אותו זיכוי');
+  eq(eff({ date: '2026-05-01' })[0].effBucket, 'צריכה', 'רחוק מדי: לא אותו זיכוי');
+  eq(eff({}, [fix, { ...fix, id: 'fix2', date: '2026-08-04' }, bill]).map(b => b.effBucket).join(), 'העברה,צריכה,העברה', 'שורת פירוט אחת מכסה תנועה אחת');
+}

@@ -450,16 +450,35 @@ export const isInterest = r => r.category === 'החזר הלוואה' && r.subca
    · סילוק כרטיס שיש לו פירוט → העברה (הפירוט הוא ההוצאה).
    · סילוק כרטיס בלי פירוט → "הוצאה מרוכזת", נספרת במלואה. בלי זה
      חיוב של ₪16,938 (6/2026) היה נעלם, וכך גם כאל שאין לו דוח. */
+/* "תיקונים ישראכרט - 5701": זיכוי שחברת האשראי שלחה ישר לחשבון. כשאותו
+   זיכוי מופיע גם בפירוט (אותו כרטיס, אותו סכום, עד 60 יום לפניו), זה אותו
+   כסף: השורה בפירוט היא ההחזר, והתנועה בחשבון היא הסילוק שלה. בלי זוג
+   התנועה נשארת זיכוי שמקטין הוצאה. מחזיר Map: תנועה → שורת הפירוט. */
+const CORRECTION = /^תיקונים\s+\S+\s*-\s*(\d{4})/;
+export function correctionPairs(bank, expenses) {
+  const pairs = new Map(), used = new Set(), at = d => Date.parse(d) || 0;
+  bank.filter(r => r.amount > 0 && r.category === 'זיכוי אשראי' && CORRECTION.test(r.desc || '')).sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach(r => {
+    const card = r.desc.match(CORRECTION)[1], days = e => (at(r.date) - at(e.date)) / 86400000;
+    const hit = expenses.filter(e => !e.voided && !used.has(e.id) && String(e.card).slice(-4) === card && Math.abs(Number(e.charge) + r.amount) < 0.005 && days(e) >= -3 && days(e) <= 60)
+      .sort((a, b) => days(a) - days(b))[0];
+    if (hit) { used.add(hit.id); pairs.set(r.id, hit.id); }
+  });
+  return pairs;
+}
+
+/* missing = כמה מהחיוב שירד בבנק עוד אין בפירוט, ו-missingBill = חודש החיוב.
+   הסכום הזה לא נספר בשום מקום, ולכן החודש לא נחשב מלא (month.js, coverage). */
 export function bankEffective(bank, expenses, offsets) {
   const used = offsetUsed(expenses, offsets);
-  const rec = reconcile(bank, expenses.map(e => ({ card: e.card, billing: e.billing, charge: e.charge })));
+  const fixes = correctionPairs(bank, expenses), paid = new Set(fixes.values());
+  const rec = reconcile(bank, expenses.filter(e => !paid.has(e.id)).map(e => ({ card: e.card, billing: e.billing, charge: e.charge })));
   const recById = Object.fromEntries(rec.map(x => [x.id, x])), cheques = chequeStates(bank);
   /* כאל יורד בעו"ש בלי מספר כרטיס. כשנקלט פירוט של אותו חודש, הוא הסילוק
      שלו, אחרת אותן קניות היו נספרות פעמיים. */
   const cal = {};
   expenses.filter(e => e.issuer === 'כאל' && !e.voided).forEach(e => { const m = String(e.billing || '').split('/').reverse().slice(0, 2).join('-'); cal[m] = round2((cal[m] || 0) + Number(e.charge || 0)); });
   return bank.map(r => {
-    let effBucket = r.bucket, why = '';
+    let effBucket = r.bucket, why = '', missing = 0, missingBill = '';
     const cheque = cheques.get(r.id) || null;
     if (cheque && cheque.state === 'bounced') {
       effBucket = BUCKET.transfer;
@@ -467,19 +486,23 @@ export function bankEffective(bank, expenses, offsets) {
     } else if (cheque) {
       effBucket = '';
       why = 'שיק שלא חזר: צריך לומר על מה הוא היה';
+    } else if (fixes.has(r.id)) {
+      effBucket = BUCKET.transfer;
+      why = 'זיכוי שכבר נספר בפירוט הכרטיס';
     } else if (isInterest(r)) {
       effBucket = BUCKET.capital;
       why = 'ריבית: חלק מהחזר ההלוואה';
     } else if (/הרשאה כאל/.test(r.desc || '') && r.amount < 0 && cal[String(r.date).slice(0, 7)] !== undefined) {
       const gap = round2(Math.abs(r.amount) - cal[String(r.date).slice(0, 7)]);
       effBucket = BUCKET.transfer;
+      missing = Math.max(0, gap); missingBill = String(r.date).slice(0, 7);
       why = Math.abs(gap) < 0.02 ? 'סילוק — תואם לפירוט כאל' : `סילוק כאל — פער ${gap}`;
     } else if (recById[r.id]) {
       const x = recById[r.id];
       if (x.status === 'no-detail') { effBucket = BUCKET.consume; why = 'חיוב כרטיס בלי פירוט — הוצאה מרוכזת'; }
-      else why = x.status === 'match' ? 'סילוק — תואם לפירוט' : `סילוק — פער ${x.gap}`;
+      else { why = x.status === 'match' ? 'סילוק — תואם לפירוט' : `סילוק — פער ${x.gap}`; missing = Math.max(0, x.gap); missingBill = x.month; }
     }
-    return { ...r, effBucket, effWhy: why, rec: recById[r.id] || null, cheque, offsetUsed: used[r.id] || 0 };
+    return { ...r, effBucket, effWhy: why, rec: recById[r.id] || null, cheque, missing, missingBill, offsetUsed: used[r.id] || 0 };
   });
 }
 
