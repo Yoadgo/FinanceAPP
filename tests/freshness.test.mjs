@@ -23,3 +23,11 @@ section('עדכניות המקורות');
   eq(freshness({ today }).length, 0, 'מה שלא קיים לא מופיע');
   eq([ageText(0), ageText(6), ageText(86), ageText(null)].join('|'), 'היום|לפני 6 ימים|לפני 12 שבועות|', 'הגיל במילים');
 }
+
+section('אשראי: כל כרטיס לבד');
+{
+  const two = [{ card: '1111', billingKey: '2026-12' }, { card: '2222', billingKey: '2026-12' }, { card: '1111', billingKey: '2027-01' }];
+  const at = extra => freshness({ expenses: [...two, ...extra], today: '2027-01-05' }).find(r => r.id === 'credit');
+  eq(`${at([]).stale}|${at([]).missing}`, 'true|2222', 'כרטיס אחד נקלט ואחר לא: כדאי לעדכן');
+  eq(at([{ card: '2222', billingKey: '2027-01' }]).stale, false, 'כולם נקלטו');
+}
