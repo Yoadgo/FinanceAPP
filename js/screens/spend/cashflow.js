@@ -13,6 +13,7 @@
    · ריבית הלוואה = חלק מההחזר, לא הוצאה.
    · תנועה שלא סווגה לא נספרת, ומחכה ב"לסיווג".
    ================================================================ */
+import { mergeBounced } from '../../engines/cheques.js';
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, kpi, chip, table } from '../../ui/components.js';
 import { stackBars } from '../../ui/stackBars.js';
@@ -133,13 +134,15 @@ function rowsPanel(f, flows, data, set, redraw) {
   const bankRows = [...f.incomeRows.map(x => x.row), ...[...f.runningRows, ...f.specialRows].filter(x => !x.credit).map(x => x.row), ...f.movedRows, ...f.openRows];
   const byDate = (a, b) => b.date.localeCompare(a.date) || a.amount - b.amount;
   const asBank = r => ({ id: r.id, bank: r, date: r.date, desc: r.desc, v: r.amount });
+  /* שיק שחזר: שורה אחת של 0, במקום השיק וההחזרה */
+  const lines = list => mergeBounced(list.sort(byDate)).map(({ row, bounced: b }) => (b ? { ...asBank(row), desc: `שיק ${b.no} שחזר`, v: 0, sub: `${ils0(b.amount)}, ירד ${dm(b.out)} וחזר ${dm(b.back)}` } : asBank(row)));
   const parts = k => F.compact(f[`${k}Rows`]).map(x => (x.kind === 'bank' ? asBank(x.row) : { id: `c-${x.label}`, date: '', desc: x.label, n: x.n, v: -x.v }));
-  const rows = type ? type.rows.slice().sort(byDate).map(asBank) : ui.line === 'all' ? bankRows.sort(byDate).map(asBank) : ui.line === 'in' ? f.incomeRows.map(x => x.row).sort(byDate).map(asBank) : parts(ui.line);
+  const rows = type ? lines(type.rows.slice()) : ui.line === 'all' ? lines(bankRows) : ui.line === 'in' ? f.incomeRows.map(x => x.row).sort(byDate).map(asBank) : parts(ui.line);
   const col = {
     date: { key: 'date', label: 'תאריך', render: r => (r.bank ? num(dm(r.date), 'muted') : h('span', { class: 'small muted' }, 'אשראי')) },
-    desc: { key: 'desc', label: 'תיאור', render: r => h('span', { class: 'sp-clip', title: r.desc }, r.desc, r.n ? h('span', { class: 'small muted' }, r.n === 1 ? ' שורה אחת' : ` ${r.n} שורות`) : null, r.bank && bankNote(data, r.id) ? h('span', { class: 'small muted' }, ` ${bankNote(data, r.id)}`) : null) },
+    desc: { key: 'desc', label: 'תיאור', render: r => h('span', { class: 'sp-clip', title: r.desc }, r.desc, r.n ? h('span', { class: 'small muted' }, r.n === 1 ? ' שורה אחת' : ` ${r.n} שורות`) : null, r.sub ? h('span', { class: 'small muted' }, ` ${r.sub}`) : null, r.bank && bankNote(data, r.id) ? h('span', { class: 'small muted' }, ` ${bankNote(data, r.id)}`) : null) },
     v: { key: 'v', label: 'סכום', num: true, render: r => num(ils(r.v, { sign: true }), r.v > 0 ? 'up' : '') },
-    b: { key: 'b', label: 'נספר כ', render: r => { const b = r.bank && r.bank.effBucket; return b ? chip(BUCKET_NAME[b] || b, BUCKET_KIND[b]) : chip(r.bank ? 'לא סווג' : 'הוצאה', r.bank ? 'attn' : ''); } },
+    b: { key: 'b', label: 'נספר כ', render: r => { const b = r.bank && r.bank.effBucket; return r.sub ? chip('לא נספר') : b ? chip(BUCKET_NAME[b] || b, BUCKET_KIND[b]) : chip(r.bank ? 'לא סווג' : 'הוצאה', r.bank ? 'attn' : ''); } },
   };
   const credit = rows.some(r => !r.bank);
   return h('section', { class: 'panel' },
@@ -157,7 +160,7 @@ function editRow(r, tr, data, redraw) {
   tr.parentElement.querySelectorAll('tr.detail').forEach(x => x.remove());
   const doc = data.bank.find(x => x.id === r.id), row = { ...doc, left: Math.round((doc.amount - (r.offsetUsed || 0)) * 100) / 100 };
   const kind = kindOf(doc), guess = kind ? null : guessBank(doc);
-  const body = doc.settlesCard ? noteForm(row, data, redraw)
+  const body = doc.settlesCard || (r.cheque && r.cheque.state === 'bounced') ? noteForm(row, data, redraw)
     : bankForm({ picked: () => [row], side: doc.amount > 0 ? 'in' : 'out', start: kind ? { kind, cat: doc.category, sub: doc.subcategory } : !doc.bucket ? guess : null, data, redraw }).el;
   const now = doc.bucket && !kind && !doc.settlesCard ? `עכשיו: ${[BUCKET_NAME[doc.bucket] || doc.bucket, doc.category].filter(Boolean).join(', ')}` : '';
   const why = [now, r.effWhy || (doc.status === 'ok' || !doc.ruleId ? '' : `סווג לבד לפי ${doc.ruleId}`), doc.settlesCard ? `חיוב כרטיס ${doc.settlesCard}: הסוג נקבע מול הפירוט` : ''].filter(Boolean).join('. ');

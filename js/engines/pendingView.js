@@ -6,6 +6,7 @@
             לסווג חלק מהפריט והשאר נשאר.
      quick  אפשר לאשר את ההצעה בלחיצה אחת, בלי לפתוח.
    ================================================================ */
+import { chequeStates, CHEQUE } from './cheques.js';
 import { decisions, autoReview, bankPending, bankSig, undecided, progress, net, BUCKET } from './spend.js';
 
 const round2 = n => Math.round(n * 100) / 100;
@@ -30,7 +31,7 @@ export function bankItems(bank, used = {}) {
   return bankPending(bank).map(g => {
     const rows = withLeft(g.rows, used), hints = rows.map(guessBank), h = hints[0];
     const start = h && hints.every(x => x && x.kind === h.kind) ? h : null;
-    return { key: `b:${g.sig}`, kind: 'bank', name: g.sample, rows, n: rows.length, total: sum(rows, r => r.left), sug: null, sure: rows.length === 1 || !!start, start,
+    return { key: `b:${g.sig}`, kind: 'bank', cheque: rows[0].category === CHEQUE, name: g.sample, rows, n: rows.length, total: sum(rows, r => r.left), sug: null, sure: rows.length === 1 || !!start, start,
       quick: !!start && !start.kind.optional && !start.kind.offset, label: start ? start.cat || start.kind.label : '',      // מזומן: קודם שואלים על מה
       side: rows.every(r => r.amount > 0) ? 'in' : rows.every(r => r.amount <= 0) ? 'out' : 'mixed' };
   }).sort(byTotal);
@@ -81,7 +82,7 @@ const kindsFor = r => BANK_KINDS[r.amount > 0 ? 'in' : 'out'];
 const byId = (r, id) => kindsFor(r).find(k => k.id === id) || null;
 const isCash = r => String(r.opCode || '') === '271' || /סניפומט|כספומט|משיכת מזומן/.test(r.desc || '');
 
-/* הסוג של תנועה שכבר סווגה. null = סיווג של כלל בנק שאין לו כפתור (שיק, ריבית). */
+/* הסוג של תנועה שכבר סווגה. null = סיווג של כלל בנק שאין לו כפתור (שיק, ריבית). שיקים: cheques.js. */
 export function kindOf(r) {
   if (!r.bucket) return null;
   const same = kindsFor(r).find(k => k.bucket === r.bucket && k.category === r.category);
@@ -108,13 +109,13 @@ const withLeft = (rows, used) => rows.map(r => ({ ...r, left: round2(r.amount - 
    start = הסוג שבחרו באישור האחרון לאותו תיאור, אחרת מה שהכלל קבע. */
 const BY_CODE = ['החזר הלוואה', 'הלוואה בניכוי שכר', 'הלוואה שהתקבלה'];
 export function bankAutoItems(bank, used = {}) {
-  const last = {}, m = {};
+  const last = {}, m = {}, cheques = chequeStates(bank);
   bank.filter(r => r.status === 'ok' && r.bucket).forEach(r => { const k = sigOf(r); if (!last[k] || r.date > last[k].date) last[k] = r; });
-  bank.filter(r => r.status === 'auto' && r.bucket && !r.settlesCard && !BY_CODE.includes(r.category)).forEach(r => { const k = `${sigOf(r)}|${r.bucket}|${r.category}`; (m[k] = m[k] || []).push(r); });
+  bank.filter(r => r.status === 'auto' && r.bucket && !r.settlesCard && !cheques.has(r.id) && !BY_CODE.includes(r.category)).forEach(r => { const k = `${sigOf(r)}|${r.bucket}|${r.category}`; (m[k] = m[k] || []).push(r); });
   return Object.entries(m).map(([k, list]) => {
     const rows = withLeft(list, used), prev = last[sigOf(rows[0])], now = kindOf(rows[0]), was = prev && kindOf(prev);
     const differs = !!(was && was !== now);
-    return { key: `ba:${k}`, kind: 'bank', auto: true, name: rows[0].desc, rows, n: rows.length, total: sum(rows, r => r.left), sure: true, side: rows[0].amount > 0 ? 'in' : 'out',
+    return { key: `ba:${k}`, kind: 'bank', auto: true, counted: [BUCKET.income, BUCKET.consume].includes(rows[0].bucket), name: rows[0].desc, rows, n: rows.length, total: sum(rows, r => r.left), sure: true, side: rows[0].amount > 0 ? 'in' : 'out',
       label: rows[0].category || rows[0].bucket, start: differs ? { kind: was, cat: prev.category, sub: prev.subcategory } : now ? { kind: now, cat: rows[0].category, sub: rows[0].subcategory } : null, quick: !differs };
   }).sort(byTotal);
 }

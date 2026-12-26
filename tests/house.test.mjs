@@ -121,3 +121,12 @@ section('לאן הולך מה שנחסך');
   eq(`${s.cash}|${s.house}|${s.funds}|${s.total}|${s.interest}`, '2400|850|700|3950|150', 'הקרן לדירה, הריבית בחוץ, וההחזר נספר פעם אחת');
   eq(H.savingSplit({ left: null }), null, 'בלי נתוני עו"ש');
 }
+
+section('הדירה — שיק שחזר');
+{
+  const cheque = (id, date, desc, amount, category) => ({ id, date, desc, amount, category, bucket: 'הון' });
+  const paid = bank2 => H.houseView({ doc: { ...doc, links: { ...doc.links, q1: 'sign' } }, bank: bank2, loans, today }).paid.total;
+  const q = [...bank, cheque('q1', '2026-08-01', 'משיכת שיק 555', -1000, 'קניית הבית')];
+  eq(paid(q) - paid(bank), 1000, 'שיק ששויך לתחנה נספר כתשלום');
+  eq(paid([...q, cheque('q2', '2026-09-01', 'החזרת שיק 555', 1000, 'שיק')]) - paid(bank), 0, 'וכשהוא חוזר, הוא כבר לא תשלום');
+}

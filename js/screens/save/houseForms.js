@@ -2,6 +2,7 @@
    HOUSE FORMS — הטפסים של "הדירה": העסקה עצמה, ורישום תשלום.
    מה כל שדה אומר: engines/house.js.
    ================================================================ */
+import { chequeStates } from '../../engines/cheques.js';
 import { h, num } from '../../ui/dom.js';
 import { toast } from '../../ui/toast.js';
 import { ils, day, todayIso } from '../../core/format.js';
@@ -31,7 +32,8 @@ async function linkBank({ data, row, target, redraw }) {
 /* תנועות שיכולות להיות תשלום על הדירה: סווגו "לקניית הבית", או עוד לא סווגו */
 function candidates(view, data) {
   const links = (data.house && data.house.links) || {}, from = view.deal.signed ? `${Number(view.deal.signed.slice(0, 4)) - 1}${view.deal.signed.slice(4)}` : '';
-  return data.bank.filter(r => r.amount <= -500 && !links[r.id] && (r.category === HOUSE_CAT || (!r.bucket && r.date >= from)))
+  const cheques = chequeStates(data.bank), state = r => (cheques.get(r.id) || {}).state;
+  return data.bank.filter(r => r.amount <= -500 && !links[r.id] && state(r) !== 'bounced' && (r.category === HOUSE_CAT || ((!r.bucket || state(r) === 'open') && r.date >= from)))
     .sort((a, b) => (b.category === HOUSE_CAT) - (a.category === HOUSE_CAT) || b.date.localeCompare(a.date));
 }
 

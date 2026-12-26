@@ -76,7 +76,7 @@ function draw(el, data) {
       list.map(it => [itemRow(it, max, cur === it, data, pick, redraw), !wide() && cur === it ? detail : null]));
   };
   const list = h('div', { class: 'panel-b flush pn-list' },
-    part('עו"ש', bank, 'לא נספר עד שמסווגים'), part('עו"ש, סווג לבד לפי הבנק', bankAuto, 'נספר, אפשר לדייק'), part('אשראי', credit, 'נספר, בלי קטגוריה'), part('אשראי, סווג לבד בקליטה', auto, 'נספר, מחכה לאישור'));
+    part('עו"ש', bank, 'לא נספר עד שמסווגים'), part('עו"ש, סווג לבד לפי הבנק', bankAuto, bankAuto.every(x => x.counted) ? 'נספר, אפשר לדייק' : bankAuto.some(x => x.counted) ? 'אפשר לדייק' : 'לא נספר, אפשר לדייק'), part('אשראי', credit, 'נספר, בלי קטגוריה'), part('אשראי, סווג לבד בקליטה', auto, 'נספר, מחכה לאישור'));
   mount(el, head('לסיווג'), strip,
     h('div', { class: 'one one-pend' }, h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, 'מה מחכה'), h('span', { class: 'chart-note' }, 'הסכומים הגדולים קודם')), list), wide() ? detail : null), tagList(data.rows));
   list.scrollTop = top;
@@ -91,9 +91,10 @@ function itemRow(it, max, on, data, pick, redraw) {
     redraw();
   };
   const act = async (e, opts) => { e.currentTarget.disabled = true; await approve({ data, ids: it.rows.map(r => r.id), sub: '', tag: '', rule: null, ...opts }); redraw(); };
+  const small = [it.n > 1 ? `${it.n} ${it.kind === 'bank' ? 'תנועות' : 'שורות'}` : '', it.auto && !it.counted ? 'לא נספר' : ''].filter(Boolean);
   return h('div', { class: `pn-row${on ? ' on' : ''}` },
     h('button', { type: 'button', class: 'pn-main', 'aria-pressed': String(on), onclick: () => pick(it) },
-      h('span', { class: 'pn-n' }, h('b', { title: it.name }, it.name), it.n > 1 ? h('small', null, `${it.n} ${it.kind === 'bank' ? 'תנועות' : 'שורות'}`) : null),
+      h('span', { class: 'pn-n' }, h('b', { title: it.name }, it.name), small.length ? h('small', null, small.join(', ')) : null),
       h('span', { class: 'pn-bar', 'aria-hidden': 'true' }, h('i', { style: { width: `${max ? (Math.abs(it.total) / max) * 100 : 0}%` } })),
       num(it.kind === 'bank' ? signed(it.total) : ils0(it.total))),
     h('div', { class: 'pn-act' },
@@ -101,7 +102,7 @@ function itemRow(it, max, on, data, pick, redraw) {
       it.kind === 'auto' ? h('button', { type: 'button', class: 'btn sm primary', onclick: e => act(e, { cat: it.sug.cat, sub: it.sug.sub }) }, 'אישור') : null,
       it.kind === 'credit' ? h('button', { type: 'button', class: 'btn sm', title: `נסגר כ"${UNKNOWN}" ונשאר בהוצאות`, onclick: e => act(e, { cat: UNKNOWN }) }, 'לא זוכר') : null,
       it.kind === 'bank' && it.quick ? h('button', { type: 'button', class: 'btn sm primary', title: `לאשר: ${it.label}`, onclick: okBank }, it.label) : null,
-      it.kind === 'bank' ? h('button', { type: 'button', class: 'btn sm', onclick: () => pick(it) }, it.quick ? 'לשנות' : 'מה זה היה?') : null));
+      it.kind === 'bank' ? h('button', { type: 'button', class: 'btn sm', onclick: () => pick(it) }, it.quick ? 'לשנות' : it.cheque ? 'על מה זה היה?' : 'מה זה היה?') : null));
 }
 const catName = s => `${s.cat}${s.sub ? ' · ' + s.sub : ''}`;
 const dot = c => h('i', { class: 'pn-dot', style: { background: catColor(c) } });
