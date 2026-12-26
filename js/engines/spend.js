@@ -454,6 +454,10 @@ export function bankEffective(bank, expenses, offsets) {
   const used = offsetUsed(expenses, offsets);
   const rec = reconcile(bank, expenses.map(e => ({ card: e.card, billing: e.billing, charge: e.charge })));
   const recById = Object.fromEntries(rec.map(x => [x.id, x])), cheques = chequeStates(bank);
+  /* כאל יורד בעו"ש בלי מספר כרטיס. כשנקלט פירוט של אותו חודש, הוא הסילוק
+     שלו, אחרת אותן קניות היו נספרות פעמיים. */
+  const cal = {};
+  expenses.filter(e => e.issuer === 'כאל' && !e.voided).forEach(e => { const m = String(e.billing || '').split('/').reverse().slice(0, 2).join('-'); cal[m] = round2((cal[m] || 0) + Number(e.charge || 0)); });
   return bank.map(r => {
     let effBucket = r.bucket, why = '';
     const cheque = cheques.get(r.id) || null;
@@ -466,6 +470,10 @@ export function bankEffective(bank, expenses, offsets) {
     } else if (isInterest(r)) {
       effBucket = BUCKET.capital;
       why = 'ריבית: חלק מהחזר ההלוואה';
+    } else if (/הרשאה כאל/.test(r.desc || '') && r.amount < 0 && cal[String(r.date).slice(0, 7)] !== undefined) {
+      const gap = round2(Math.abs(r.amount) - cal[String(r.date).slice(0, 7)]);
+      effBucket = BUCKET.transfer;
+      why = Math.abs(gap) < 0.02 ? 'סילוק — תואם לפירוט כאל' : `סילוק כאל — פער ${gap}`;
     } else if (recById[r.id]) {
       const x = recById[r.id];
       if (x.status === 'no-detail') { effBucket = BUCKET.consume; why = 'חיוב כרטיס בלי פירוט — הוצאה מרוכזת'; }
