@@ -93,6 +93,11 @@ section('חיסכון — תיקוני המבקר');
   const L = flowsOf({ ...data, bank: loanBank }), nov = P.pastView({ flows: L.flows, eff: L.eff, today }).months.find(m => m.month === '2026-11');
   eq(nov.other.map(x => `${x.label}:${x.v}`).join(), 'הלוואה שהתקבלה:5000', 'כסף שלא נספר מוצג בהרכב החודש');
 
+  /* כאל בלי מספר כרטיס: הסילוק לא מוצג כ"לא נספר" */
+  const calBank = [...bank, b('2026-11-02', 'הרשאה כאל', -123, 'צריכה', 'כללי')];
+  const K = flowsOf({ ...data, bank: calBank, expenses: [...expenses, c('2026-10-09', '2026-11', 'חנות', 123, 'צרכנות', { issuer: 'כאל', card: '9999', billing: '02/11/2026' })] });
+  eq(P.pastView({ flows: K.flows, eff: K.eff, today }).months.flatMap(m => m.other).filter(x => x.label === 'כללי').length, 0, 'סילוק כאל לא מוצג כלא נספר');
+
   const rowsOf = list => list.map(([date, pay]) => ({ date, pay, principal: pay, interest: 0, src: date > today ? 'plan' : 'bank' }));
   const via = [{ id: 'v', viaSalary: true, rows: rowsOf([...MONTHS.map(m => [`${next(m)}-01`, 2918]), ['2027-01-01', 4263]]) }];
   const F = P.forecastMonth({ flows, eff, rows: data.rows, loans: via, today });

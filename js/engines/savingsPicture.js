@@ -53,10 +53,12 @@ function loanMonths(loans, future = false) {
 const studyMonths = pots => new Map(bySalaryMonth(pots.filter(p => p.kind === 'study' && !p.voided).flatMap(p => p.deposits || [])).map(x => [x.month, x.tot]));
 
 /* כסף שזז בחשבון ולא נספר כהכנסה או כהוצאה (הלוואה שהתקבלה, החזר שעוד לא
-   קוזז, העברות). בלעדיו "מה שנשאר" נראה כאילו הוא מה שקרה ליתרה בבנק. */
+   קוזז, העברות). בלעדיו "מה שנשאר" נראה כאילו הוא מה שקרה ליתרה בבנק.
+   סילוק כרטיס (גם כאל, וגם זיכוי שכבר בפירוט) לא כאן: הקניות כבר בהוצאות. */
+const SETTLES = /^(סילוק|זיכוי שכבר נספר)/;
 function uncounted(moved) {
   const by = new Map();
-  moved.filter(r => !r.rec && !r.cheque && ![...SAVE_CATS, ...LOAN_CATS, HOUSE_CAT, 'סילוק אשראי'].includes(r.category))
+  moved.filter(r => !r.rec && !r.cheque && !SETTLES.test(r.effWhy || '') && ![...SAVE_CATS, ...LOAN_CATS, HOUSE_CAT, 'סילוק אשראי'].includes(r.category))
     .forEach(r => { const k = r.category || 'אחר'; by.set(k, r2((by.get(k) || 0) + r.amount - (r.offsetUsed || 0))); });
   return [...by].filter(([, v]) => Math.abs(v) >= 1).map(([label, v]) => ({ label, v })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
 }
