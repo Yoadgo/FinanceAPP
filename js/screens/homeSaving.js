@@ -32,6 +32,7 @@ const tone = v => (v < 0 ? 'down' : 'up');
 /* מה שנשאר בין ציורים: לא נשמר במסד */
 const ui = { all: false, month: null, off: new Set(), open: new Set(), buy: '' };
 
+const calCards = spend => new Set(spend.expenses.filter(e => e.issuer === 'כאל' && !e.voided).map(e => String(e.card)));
 const run = async (action, fail) => { try { await action(); } catch (e) { toast(`${fail}: ${e.message || e}`); } };
 
 /* ── כמה חסכתם ── */
@@ -87,8 +88,9 @@ function detail(m, log) {
     row('הוצאות', ils0(m.spend), m.odd.length ? ['מזה חריג: ', names(m.odd)] : 'ללא חריגים'),
     m.house ? row('תשלום ישיר לבית', ils0(m.house), 'לא חיסכון') : null,
     Math.abs(m.loanCash) >= 1 ? row('החזרי הלוואה מהחשבון', ils0(m.loanCash)) : null,
+    m.other.map(x => row(`${x.label}, לא נספר`, signed(x.v))),
     row(m.cash < 0 ? 'נמשך מהחיסכון או מהתיק' : 'עבר לחיסכון במזומן', ils0(Math.abs(m.cash))),
-    h('div', { class: 'hm-end' }, h('span', null, m.left < 0 ? 'יצא יותר ממה שנכנס, וההפרש ירד מהיתרה בבנק' : 'מה שנשאר בחשבון ולא הועבר לחיסכון'), h('span', { class: `num ${m.left < 0 ? 'down' : ''}` }, ils0(Math.abs(m.left)))),
+    h('div', { class: 'hm-end' }, h('span', null, m.left < 0 ? 'ההוצאות והחיסכון עברו את ההכנסות' : 'מההכנסות נשאר, ולא הועבר לחיסכון'), h('span', { class: `num ${m.left < 0 ? 'down' : ''}` }, ils0(Math.abs(m.left)))),
     /* הפער מול הצפי הראשון שנשמר: הצפי האחרון כבר כמעט שווה לתוצאה */
     saved.length && !m.partial ? h('p', { class: 'small muted' }, 'הצפי ליתרה: ', saved.slice(0, 3).flatMap((x, i) => [i ? ' · ' : '', `ב-${dm(x.asOf)} `, num(signed(x.left))]),
       '. בפועל: ', num(signed(m.left)), '. פער מהצפי הראשון: ', num(ils0(Math.abs(m.left - saved[0].left)))) : null);
@@ -97,7 +99,7 @@ function detail(m, log) {
 /* ── החודש הקרוב ── */
 export function nextPanel({ D, eff, flows, loans, stations, redraw }) {
   const { spend, today } = D;
-  const F = P.forecastMonth({ flows, eff, rows: spend.rows, pots: D.pots, loans, stations, planned: spend.planned, extra: spend.monthPlan, bankTo: spend.bankTo, today });
+  const F = P.forecastMonth({ flows, eff, rows: spend.rows, pots: D.pots, loans, stations, planned: spend.planned, extra: spend.monthPlan, bankTo: spend.bankTo, cal: calCards(spend), today });
   const month = F.month, base = P.totals(F.items);
   /* רק כשיש כבר אשראי של החודש: צפי מקובץ אחד בלבד הוא חצי צפי */
   if (F.months && F.creditTo) logForecast(spend, `${month}_${F.asOf}`, { month, asOf: F.asOf, left: base.left, lo: base.lo, hi: base.hi, saved: base.saved }).catch(() => {});
@@ -112,7 +114,7 @@ export function nextPanel({ D, eff, flows, loans, stations, redraw }) {
     if (!(v > 0)) { verdict.className = 'small muted'; mount(verdict, 'כתבו סכום, ותראו מה נשאר אחריו.'); return; }
     const c = P.totals(F.items, ui.off), left = c.left - v, lo = c.lo - v;
     verdict.className = `small ${left < 0 ? 'down' : lo < 0 ? '' : 'up'}`;
-    mount(verdict, h('b', null, !F.months ? 'אין עדיין אומדן להוצאות המשתנות' : lo >= 0 ? 'כן. גם בקצה הגבוה של האומדן, ההוצאות לא יעברו את ההכנסות' : left >= 0 ? 'אפשרי, אבל בקצה הגבוה של האומדן ההוצאות יעברו את ההכנסות' : 'לא מתוך ההכנסות של החודש. ההפרש יירד מהיתרה בבנק'),
+    mount(verdict, h('b', null, !F.months ? 'אין עדיין אומדן להוצאות המשתנות' : lo >= 0 ? 'כן. גם בקצה הגבוה של האומדן, ההוצאות לא יעברו את ההכנסות' : left >= 0 ? 'אפשרי, אבל בקצה הגבוה של האומדן ההוצאות יעברו את ההכנסות' : 'לא מתוך ההכנסות של החודש'),
       '. צפוי להישאר בחשבון ', num(signed(left)), ', והחיסכון לא משתנה. ',
       h('button', { type: 'button', class: 'btn sm ghost', onclick: () => run(async () => { await setPlanned(spend, newId(), { month, label: 'ההוצאה שבדקתם', amount: v }); ui.buy = ''; ui.open.add('known'); redraw(); }, 'השמירה נכשלה') }, 'להוסיף לצפי'));
   };
@@ -212,7 +214,7 @@ export function nextPanel({ D, eff, flows, loans, stations, redraw }) {
 
 /* "?" — איך מחושב, ובדיקה לאחור של אותה שיטה. */
 function help({ spend, today }, { eff, flows, loans }, F) {
-  const m = F.month, B = P.backtest({ eff, rows: spend.rows, oneOff: spend.oneOff, loans, past: P.pastView({ flows, eff, loans, bankTo: spend.bankTo, today }) });
+  const m = F.month, B = P.backtest({ eff, rows: spend.rows, oneOff: spend.oneOff, loans, cal: calCards(spend), past: P.pastView({ flows, eff, loans, bankTo: spend.bankTo, today }) });
   return explain('איך מחושב',
     `${nameOf(m)} = קניות האשראי של ${nameOf(m)}, והחשבון מ-${BANK_DAY + 1} ב${nameOf(m)} עד ${BANK_DAY} ב${nameOf(nextMonth(m))} (העברה לחיסכון עד ה-${SAVE_DAY}).`,
     'בפועל: מה שנקלט מהקבצים. ידוע מראש: משכורות, תשלומים, מנויים, הוראות קבע, העברה קבועה לחיסכון והוצאות שהוספתם.',
