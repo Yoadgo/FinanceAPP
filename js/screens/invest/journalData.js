@@ -3,28 +3,69 @@
    לכרטיס הנייר, לבית ולקליטה, כדי שכולם יציגו אותם טריידים.
    ================================================================ */
 import { h } from '../../ui/dom.js';
+import { shrinkImage } from '../../ui/imageShrink.js';
 import * as store from '../../core/store.js';
 import * as live from '../../core/live.js';
 import { loadInvest, loadMarket } from './data.js';
+import { candles } from '../../core/market.js';
+import { withCandles } from '../../engines/candles.js';
 import { priceFrom } from '../../engines/holdingsSummary.js';
 import { stockBars } from '../../engines/trades.js';
 import { journalTrades, journalSettings } from '../../engines/journalTrades.js';
-import { journalView, removal } from '../../engines/journalView.js';
+import { journalView, removal, readProposals, proposalId, attachProposals, pictureKey, withPicture } from '../../engines/journalView.js';
+
+/* ── ההצעות מהצילומים ── settings/journalProposals: items.<מזהה> = { ...ההצעה } או
+   { ...ההצעה, no: true } (נדחתה). משותף לכל המכשירים. הצעה שאושרה היא מסמך ביומן. */
+const BOX = 'journalProposals', keyOf = id => String(id).replace(/\./g, '_');
+const boxFile = (box, no) => ({ v: 1, proposals: Object.values((box && box.items) || {}).filter(p => p && !!p.no === no) });
+async function patchBox(fields) {
+  if (!(await store.get('settings', BOX))) await store.put('settings', BOX, { items: {} });
+  await store.patch('settings', BOX, fields);
+}
+async function savePicture(data) {
+  const [head, body] = data.split(','), bytes = Uint8Array.from(atob(body), c => c.charCodeAt(0));
+  const small = await shrinkImage(new Blob([bytes], { type: head.slice(5, head.indexOf(';')) }));
+  return store.putImage(small.blob, small);
+}
+/* קובץ → המסד. הצעה שנדחתה או אושרה לא חוזרת; הצעה שתוקנה מחליפה את הקודמת. מחזיר כמה מחכות מהקובץ */
+export async function storeProposals(json) {
+  const [box, docs] = await Promise.all([store.get('settings', BOX), store.list('journal', { includeVoided: true })]);
+  const known = new Set([...docs.map(e => e.id), ...boxFile(box, true).proposals.map(proposalId)]);
+  const fresh = readProposals(json, known).map(p => ({ ...json.proposals.find(x => x && String(x.id) === p.id), id: p.id }));
+  const items = {};
+  for (const p of fresh) {
+    const key = pictureKey(p), had = box && box.items && box.items[keyOf(p.id)];
+    const id = !key ? null : had && had.pictureKey === key ? had.pictureId : await savePicture(p.picture);      // אותו קובץ שוב: לא מעלים שוב
+    items[`items.${keyOf(p.id)}`] = JSON.parse(JSON.stringify(withPicture(p, id)));
+  }
+  if (fresh.length) await patchBox(items);
+  return fresh.length;
+}
+export const dropProposals = (ids, no = true) => (ids.length ? patchBox(Object.fromEntries(ids.map(id => [`items.${keyOf(id)}.no`, no]))) : Promise.resolve());
 
 export async function loadJournal() {
-  const [inv, market, docs, settings, plan] = await Promise.all([
-    loadInvest(), loadMarket(), store.list('journal', { includeVoided: true }), store.get('settings', 'journal'), store.get('settings', 'strategy').catch(() => null), live.ready().catch(() => null)]);
+  const [inv, market, docs, settings, plan, box] = await Promise.all([
+    loadInvest(), loadMarket(), store.list('journal', { includeVoided: true }), store.get('settings', 'journal'), store.get('settings', 'strategy').catch(() => null), store.get('settings', BOX).catch(() => null), live.ready().catch(() => null)]);
   const latest = live.snapshot().data, map = plan ? plan.map : null, prices = {};
   Object.keys({ ...market.history, ...((latest && latest.prices) || {}) }).forEach(s => { const q = priceFrom(latest && latest.prices ? latest.prices[s] : null, market.history[s]); if (q) prices[s] = q; });
-  const entries = docs.filter(e => !e.voided), J = journalTrades({ rows: inv.rows, rawRows: inv.rawRows, entries, history: market.history, prices, splits: inv.splits, settings, map });
-  return { inv, market, prices, entries, ids: new Set(docs.map(e => e.id)), ...journalView(J, { rows: inv.rows, prices, from: journalSettings(settings).from, map }) };
+  const entries = docs.filter(e => !e.voided), input = { rows: inv.rows, rawRows: inv.rawRows, entries, history: market.history, prices, splits: inv.splits, settings, map };
+  const V = journalView(journalTrades(input), { rows: inv.rows, prices, from: journalSettings(settings).from, map });
+  const waiting = readProposals(boxFile(box, false), new Set(docs.map(e => e.id))), good = waiting.filter(p => !p.problems.length && p.event.accounts.length);
+  const tried = good.length ? journalTrades({ ...input, entries: [...entries, ...good.map(p => ({ ...p.event, id: proposalId(p), createdAt: Date.now() }))], symbols: [...new Set(good.map(p => p.event.symbol))] }).trades : [];
+  return { inv, market, prices, entries, ...V, waiting: attachProposals(V.list, waiting, tried) };
 }
 
 /* שורה לכל יום מסחר, עם המחיר החי ביום האחרון. לא נוגע בכמויות. */
 export function barsOf(D, symbol) {
   const closes = D.market.history[symbol] || [], q = D.prices[symbol], last = closes.length ? closes[closes.length - 1].date : '';
   const all = q && q.asOf && q.asOf >= last ? [...closes.filter(c => c.date < q.asOf), { date: q.asOf, close: q.price }] : closes;
-  return all.length > 5 ? stockBars(all, []) : [];
+  return all.length > 5 ? withCandles(stockBars(all, []), CANDLES[symbol]) : [];
+}
+/* הנרות מגיעים אחרי המסך: onReady נקרא פעם אחת, רק כשהגיע משהו */
+let CANDLES = {};
+export function whenCandles(onReady) {
+  if (Object.keys(CANDLES).length) return;
+  candles().then(c => { if (Object.keys(c).length) { CANDLES = c; onReady(); } });
 }
 
 /* כל האירועים של שמירה אחת נכתבים יחד, או שאף אחד. ids — מזהה קבוע (הצעת סוכן) */

@@ -40,6 +40,10 @@ export const PRICES_RANGE = 'A1:ZZ3';
    (engines/closes.js). */
 export const HISTORY_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vTeeVqldRo9zjBKCnO70WmQVoqKRVbqMVEr92z08j6gcJ5CEtAsMvRz10QT2BbWWlU7pwwylTWA44NH/pub?gid=2123532702&single=true&output=csv';
 
+/* נרות ליומן המסחר: גיליון נפרד, "FinanceAPP — נרות" (engines/candles.js), מפורסם כ-CSV.
+   ריק = עוד לא פורסם, והגרף מציג קו סגירות. */
+export const CANDLES_URL = '';
+
 /* הסגירות שנרשמות כל לילה ב-GitHub Actions (tools/record-closes.mjs), גם כשאף
    אחד לא פותח את האפליקציה. נקרא ישר מהריפו ולא מהאתר: קומיט של Actions לא
    מפעיל בנייה מחדש של GitHub Pages, ולכן העותק שבאתר היה נשאר ישן. */

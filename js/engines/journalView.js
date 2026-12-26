@@ -82,11 +82,12 @@ export function journalView(J, { rows, prices = {}, from, map = null }) {
 export function pick(list, filter) {
   if (filter === 'open') return list.filter(t => t.open && (t.active || t.pending));
   if (filter === 'closed') return list.filter(t => !t.open).sort((a, b) => b.end.localeCompare(a.end) || b.start.localeCompare(a.start));
-  return list.filter(t => t.missing.length);
+  /* הצעה שמחכה חייבת להיות נגישה, גם בטרייד שלא חסר לו כלום */
+  return list.filter(t => t.missing.length || (t.suggest || []).length);
 }
 export function journalTotals(list) {
   const open = list.filter(t => t.open && t.active && !t.pending), dates = open.map(t => t.asOf).filter(Boolean).sort();
-  return { open: open.length, pnl: open.reduce((s, t) => s + t.pnl, 0), noStop: open.filter(t => !t.stops.length).map(t => t.symbol), missing: pick(list, 'missing').length, asOf: dates[0] || null, unpriced: open.filter(t => !t.price).map(t => t.symbol) };
+  return { open: open.length, pnl: open.reduce((s, t) => s + t.pnl, 0), noStop: open.filter(t => !t.stops.length).map(t => t.symbol), missing: list.filter(t => t.missing.length).length, asOf: dates[0] || null, unpriced: open.filter(t => !t.price).map(t => t.symbol) };
 }
 
 /* ── הטופס → אירועים ──
@@ -177,4 +178,73 @@ export function readProposals(json, known = new Set()) {
     /* תיק חסר נבחר במסך, בלחיצה */
     return { id: String(p.id), event, problems: problems.filter(x => x !== 'חסר תיק'), unread: (p.unread || []).map(String), question: text(p.question) };
   });
+}
+
+/* ── ההצעות בתוך הטרייד ──
+   trades — הפלט של journalTrades כשההצעות נכנסות אליו כאילו נרשמו (id = proposalId):
+   אותו כלל שיוך, ואותם מחירים של היום. מוסיף לכל שורה suggest, ומחזיר את מה שאין
+   לו טרייד. הצעה שכבר רשומה ביומן (אותו סטופ באותו יום, אותן רמות) לא מוצעת. */
+const str = v => String(Number(Number(v).toFixed(4)));
+const draftOf = e => ({ stop: e.stop && e.stop.state === 'set' ? str(e.stop.price) : null, levels: e.levels.map(l => ({ type: l.type, role: l.role || '', price: str(l.price) })), images: [...(e.images || [])] });
+const near = (a, b) => Math.abs(a - b) < 0.005;
+function recorded(e, t) {
+  const stop = !e.stop || t.stops.some(s => s.date === e.date && s.stop.state === e.stop.state && (e.stop.state === 'none' || near(s.stop.price, e.stop.price)));
+  const levels = e.levels.every(l => t.doc.levels.some(x => x.type === l.type && near(x.price, l.price)));
+  return stop && levels && !['claim', 'why', 'signal', 'planProfit', 'exitReason', 'byPlan', 'lesson'].some(k => e[k]) && e.images.every(i => t.doc.images.includes(i));
+}
+export function attachProposals(list, proposals, trades) {
+  const byId = new Map(proposals.map(p => [proposalId(p), p])), found = new Set(), byKey = new Map(list.map(t => [t.key, t]));
+  list.forEach(t => { t.suggest = []; });
+  trades.forEach(x => {
+    const t = byKey.get(`${x.symbol}|${x.accounts[0]}|${x.trade.start}`);
+    x.events.filter(e => byId.has(e.id)).forEach(e => {
+      const p = byId.get(e.id);
+      if (!t || p.problems.length) return;
+      found.add(p.id);
+      if (!recorded(e, t)) t.suggest.push({ ...p, shown: e, draft: draftOf(e) });
+    });
+  });
+  return proposals.filter(p => !found.has(p.id));
+}
+
+/* picture — הצילום שמצורף להצעה בקובץ, בתוך הטקסט (base64). נשמר כתמונה במסד, ובהצעה
+   נשאר רק המזהה שלו, בין התמונות של האירוע: ארבעה צילומים היו ממלאים מסמך שלם. */
+export const pictureKey = p => { const m = String(p.picture || '').match(/^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/); return m ? `${m[1].length}-${m[1].slice(-32).replace(/[^\w]/g, '')}` : null; };
+export function withPicture(p, id) {
+  const { picture, ...rest } = p, event = p.event || {};
+  return id ? { ...rest, pictureId: id, pictureKey: pictureKey(p), event: { ...event, images: [...(event.images || []), id] } } : rest;
+}
+
+/* הצעות שאושרו → אירועים לשמירה. סטופ הוא אירוע משלו. פרטי כניסה (רמה, סיבה)
+   נכנסים לאירוע הכניסה שכבר קיים, אחרת הטופס היה רואה שתי כניסות. רמה שמחירה
+   רוקן בטופס לא נשמרת. הסטופ של פרטי הכניסה נשאר אירוע משלו, ביום שלו, וכך
+   גם עסקה אחרת שנראתה וגם תיק שהכניסה הקיימת לא שלו. folded — הצעות
+   שנבלעו באירוע של הצעה אחרת, ואין להן מסמך משלהן. */
+const merged = (a, b, splits) => {
+  const k = factor(splits, a.date) / factor(splits, b.date), levels = [...(a.levels || [])];
+  b.levels.forEach(l => { const price = Number((l.price * k).toFixed(6)); if (!levels.some(x => x.type === l.type && near(x.price, price))) levels.push({ ...l, price }); });
+  const join = (...v) => [...new Set(v.filter(Boolean))].join('\n');
+  const why = join(a.why, b.why, a.signal && b.signal !== a.signal ? b.signal : '');
+  return { levels, why, images: [...new Set([...(a.images || []), ...b.images])], signal: a.signal || b.signal, planProfit: join(a.planProfit, b.planProfit), stop: a.stop, claim: a.claim };
+};
+export function acceptEvents(list, t, entries) {
+  const out = new Map(), folded = [], problems = [];
+  list.forEach(s => {
+    const was = draftOf(s.shown), k = factor(t.splits, s.event.date), back = v => (text(v) ? Number((Number(v) * k).toFixed(6)) : '');
+    const { event: e, problems: bad } = normalizeEvent({ ...s.event, images: s.draft.images || s.event.images,
+      ...(s.draft.stop !== null && s.draft.stop !== was.stop ? { stop: { state: 'set', price: back(s.draft.stop) } } : {}),
+      levels: s.event.levels.map((l, i) => { const d = s.draft.levels[i]; return { ...l, type: d.type, role: d.role, price: d.price === was.levels[i].price ? l.price : back(d.price) }; }).filter(l => l.price !== '') });
+    bad.forEach(p => { if (!problems.includes(p)) problems.push(p); });
+    const id = proposalId(s);
+    if (e.kind !== 'buy') { out.set(id, { id, event: e }); return; }
+    const old = t.active ? t.doc.entry : t.events.find(x => x.kind === 'buy' && x.date === e.date), key = old ? old.id : t.active ? 'buy' : `buy|${e.date}`, prev = out.get(key), raw = old && rawOf(entries, old.id), into = prev ? prev.event : raw;
+    const same = (a, b) => !!a && a.side === b.side && near(a.qty, b.qty);
+    if (into && e.claim && !(into.date === e.date && same(into.claim, e.claim))) { out.set(id, { id, event: e }); return; }
+    if (into && e.stop) out.set(`${id}-stop`, { id: `${id}-stop`, event: normalizeEvent({ v: 2, kind: 'stop', symbol: e.symbol, accounts: e.accounts, date: e.date, dateKind: e.dateKind, source: e.source, links: e.links, stop: e.stop }).event });
+    const others = into ? e.accounts.filter(a => !into.accounts.includes(a)) : [];
+    if (others.length) out.set(`${id}-more`, { id: `${id}-more`, event: normalizeEvent({ ...e, stop: undefined, accounts: others }).event });
+    if (prev) { prev.event = normalizeEvent({ ...prev.event, ...merged(prev.event, e, t.splits) }).event; folded.push(s.id); return; }
+    out.set(key, { id, event: raw ? normalizeEvent(fixOf(raw, merged(raw, e, t.splits))).event : e });
+  });
+  return { events: [...out.values()].map(x => x.event), ids: [...out.values()].map(x => x.id), folded, problems };
 }

@@ -1,55 +1,38 @@
 /* ================================================================
-   JOURNAL INBOX — ההצעות של הסוכן, מחכות לאישור מעל הטבלה. כל הצעה
-   נכנסת ליומן רק בלחיצה.
-   המקור כרגע: הקובץ proposals.json, שגוררים או בוחרים במסך. הקורא מקבל
-   הצעות מכל מקור (setProposals), כדי שתיבה במסד תתחבר בלי לשנות את המסך.
-   מה שעוד לא טופל נשמר במכשיר הזה בלבד. המבנה: readProposals ב-journalView.
+   JOURNAL INBOX — מעל הטבלה: כמה הצעות מהצילומים מחכות ובאילו טריידים,
+   וההצעות שאין להן טרייד או תיק. ההצעה עצמה מוצגת בתוך הטופס ובטרייד
+   (journalSuggest.js).
+   קובץ הצעות נטען פעם אחת, ונשמר ב-settings/journalProposals לכל המכשירים.
    ================================================================ */
 import { h } from '../../ui/dom.js';
 import { toast } from '../../ui/toast.js';
-import { usd, day } from '../../core/format.js';
-import { readProposals, proposalId } from '../../engines/journalView.js';
-import { SOURCES } from '../../engines/journalTrades.js';
-import { saveEvents } from './journalData.js';
+import { day } from '../../core/format.js';
+import { proposalId } from '../../engines/journalView.js';
 import { ACCOUNTS } from './journalForm.js';
+import { saveEvents, storeProposals } from './journalData.js';
+import { reject, say, about } from './journalSuggest.js';
 
-const KEY = 'journal:proposals', NO = 'journal:proposals:no';
-const read = (k, none) => { try { return JSON.parse(localStorage.getItem(k)) || none; } catch (e) { return none; } };
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* בלי זיכרון במכשיר: ההצעות נשארות עד רענון */ } };
-let source = null;
-const current = () => source || (source = read(KEY, { v: 1, proposals: [] }));
+export const countText = n => (n === 1 ? 'הצעה אחת' : `${n} הצעות`);
 
-/* כל מה שעוד לא אושר ולא נדחה */
-const waiting = D => { try { return readProposals(current(), new Set([...D.ids, ...read(NO, []).map(id => proposalId({ id }))])); } catch (e) { return []; } };
-export function setProposals(json, D) {
-  readProposals(json);                                                 // קובץ לא מוכר נעצר כאן
-  const ids = new Set(json.proposals.map(p => p.id));
-  source = { v: 1, proposals: [...current().proposals.filter(p => !ids.has(p.id)), ...json.proposals] };
-  write(KEY, source);
-  return waiting(D).length;
-}
-
-export function inboxTools({ D, redraw }) {
+export function inboxTools({ reload }) {
   const input = h('input', { type: 'file', accept: '.json,application/json' });
   input.addEventListener('change', async () => {
     const file = input.files[0]; input.value = '';
     if (!file) return;
-    try { const n = setProposals(JSON.parse(await file.text()), D); toast(n ? `${n === 1 ? 'הצעה אחת מחכה' : `${n} הצעות מחכות`} לאישור` : 'אין בקובץ הצעות חדשות'); redraw(); }
+    try { const n = await storeProposals(JSON.parse(await file.text())); toast(n ? `נטענו ${countText(n)}. הן מסומנות בסגול בטריידים` : 'אין בקובץ הצעות חדשות'); reload(); }
     catch (e) { toast(e instanceof SyntaxError ? 'הקובץ לא נקרא' : e.message || String(e)); }
   });
-  return h('label', { class: 'btn jr-file' }, 'הצעות מהסוכן', input);
+  return h('label', { class: 'btn jr-file' }, 'טעינת קובץ הצעות', input);
 }
 
-const UNREAD = { symbol: 'נייר', accounts: 'תיק', account: 'תיק', date: 'תאריך', qty: 'כמות', price: 'מחיר', stop: 'סטופ', side: 'קנייה או מכירה' };
-function say(e) {
-  if (e.claim) return `${e.claim.side === 'buy' ? 'קנייה' : 'מכירה'} של ${e.claim.qty} ${e.symbol}${e.claim.price ? ` ב-${usd(e.claim.price, { digits: 2 })}` : ''}`;
-  if (e.stop) return e.stop.state === 'none' ? `אין סטופ ב-${e.symbol}` : `סטופ ב-${e.symbol}: ${usd(e.stop.price, { digits: 2 })}`;
-  return `${e.symbol}: ${e.exitReason || e.why || 'רישום'}`;
-}
-export function inboxRows({ D, redraw }, row, act) {
+export function inboxRows({ D, reload, show }, row, act) {
+  const on = D.list.filter(t => t.suggest.length), n = on.reduce((s, t) => s + t.suggest.length, 0);
   /* תיק לא ידוע: הכפתור הוא התיק, כדי שהרישום לא ייכנס לתיק שהמנוע ניחש */
   const approve = (p, accounts, label) => h('button', { type: 'button', class: 'btn sm primary', onclick: act(() => saveEvents([{ ...p.event, accounts }], [proposalId(p)])) }, label);
-  return waiting(D).map(p => row(say(p.event), [p.question, `${SOURCES[p.event.source] || ''}, ${p.event.accounts.join(', ') || 'תיק לא ידוע'}, ${day(p.event.date)}`, p.unread.length ? `לא נקרא: ${p.unread.map(k => UNREAD[k] || k).join(', ')}` : '', p.problems.length ? `אי אפשר לאשר: ${p.problems.join(', ')}` : ''].filter(Boolean).map(x => (/[.?!]$/.test(x) ? x : `${x}.`)).join(' '),
-    p.problems.length ? null : p.event.accounts.length ? approve(p, p.event.accounts, 'לאשר') : ACCOUNTS.map(a => approve(p, [a], a)),
-    h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { write(NO, [...read(NO, []), p.id]); redraw(); } }, 'לא נכון')));
+  return [
+    n ? h('div', { class: 'jr-in jr-sug-in' }, h('span', null, `${countText(n)} מהצילומים ${n === 1 ? 'מחכה' : 'מחכות'} לאישור שלך`, h('small', null, 'לוחצים על נייר, ובטרייד מאשרים או דוחים כל הצעה.')),
+      h('span', { class: 'jr-in-b' }, on.map(t => h('button', { type: 'button', class: 'btn sm', onclick: () => show(t) }, `${t.symbol} ${t.suggest.length}`)))) : null,
+    ...D.waiting.map(p => row(say(p.event), about(p, `${p.event.accounts.join(', ') || 'תיק לא ידוע'}, ${day(p.event.date)}`),
+      p.problems.length ? null : p.event.accounts.length ? approve(p, p.event.accounts, 'לאשר') : ACCOUNTS.map(a => approve(p, [a], a)),
+      h('button', { type: 'button', class: 'btn sm ghost', onclick: () => reject(p, reload) }, 'לא נכון')))].filter(Boolean);
 }

@@ -100,6 +100,6 @@ export function tradeChart(t, bars, { lite = false, stops = null, levels = null 
   const mark = (kid, label) => h('span', null, s('svg', { width: 13, height: 13, 'aria-hidden': 'true' }, kid), label);
   return h('div', { class: 'tc' },
     h('div', { class: 'tc-key' }, toggle('ma50', 'ממוצע 50', 'var(--ma-50)'), toggle('ma150', 'ממוצע 150', 'var(--accent)'), full ? toggle('vol', 'מחזור', 'var(--line-strong)') : null,
-      mark(tri(6.5, 1, 5, true), 'קנייה'), mark(tri(6.5, 12, 5, false), 'מכירה'), mark(s('path', { d: 'M6.5 1l5.5 5.5-5.5 5.5-5.5-5.5Z', fill: 'var(--attn)' }), 'סטופ'), full ? null : h('span', { class: 'muted' }, 'קו סגירות, עד שיהיו נרות')),
+      mark(tri(6.5, 1, 5, true), 'קנייה'), mark(tri(6.5, 12, 5, false), 'מכירה'), mark(s('path', { d: 'M6.5 1l5.5 5.5-5.5 5.5-5.5-5.5Z', fill: 'var(--attn)' }), 'סטופ'), full ? null : h('span', { class: 'muted' }, 'קו סגירות')),
     read, view.el);
 }

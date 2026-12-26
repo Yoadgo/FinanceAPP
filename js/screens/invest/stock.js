@@ -37,6 +37,7 @@ import { paymentsTable } from './dividends.js';
 import { loadJournal } from './journalData.js';
 import { openForm } from './journalForm.js';
 import { docBlocks } from './journalParts.js';
+import { suggestPanel } from './journalSuggest.js';
 import { dividends, dividendYears, sumDividends } from '../../engines/dividends.js';
 
 const YEAR = 365 * 86400000;
@@ -214,7 +215,7 @@ function sidePanel(X) {
 function docView({ sym, T, data, redraw }) {
   const D = data.journal, mine = D.list.filter(t => t.symbol === sym && !t.pending && t.start <= T.end && t.end >= T.start);
   const again = async () => { try { data.journal = await loadJournal(); } catch (e) { return; } redraw(); };
-  return mine.map(t => h('div', { class: 'st-doc' }, h('div', { class: 'st-doc-h' }, h('b', null, `${t.portfolios.join(', ')}, מ-${day(t.start)}`), h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => openForm(t, D, again) }, t.missing.length ? 'להשלים' : 'עדכון')), docBlocks(t, again)));
+  return mine.map(t => h('div', { class: 'st-doc' }, h('div', { class: 'st-doc-h' }, h('b', null, `${t.portfolios.join(', ')}, מ-${day(t.start)}`), h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => openForm(t, D, again) }, t.missing.length ? 'להשלים' : 'עדכון')), suggestPanel(t, D, again), docBlocks(t, again)));
 }
 
 function tradeView({ T, price }) {
