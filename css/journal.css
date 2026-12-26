@@ -170,13 +170,20 @@ table.dense.ja th { padding: 0 8px; }
 .jr-hist-h { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
 .jr-page .panel-h .tools { display: flex; gap: 6px; align-items: center; }
 @media (min-width: 1100px) {
-  .one-jr { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
-  .jr-cols { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: var(--s4); }
+  .one-jr { grid-template-columns: minmax(330px, 23%) minmax(0, 1fr); }
+  /* רשימה צרה (יועד, 26.12): נייר, כניסה, רווח ותיעוד. כמות, מחיר וסטופ בעמוד הטרייד */
+  .one-jr .jr .hide-m { display: none; }
+  .one-jr .jr table.dense td, .one-jr .jr table.dense th { padding: 0 7px; }
+  .one-jr .jr-doc { padding: 3px 8px; }
+  .one-jr .jr table.dense td:last-child, .one-jr .jr table.dense th:last-child { padding-inline-end: 12px; }
+  .one-jr .jr-doc small { display: none; }
+  .one-jr > .panel:first-child .panel-h { flex-wrap: wrap; gap: 6px; }
+  .jr-cols { grid-template-columns: minmax(0, 2.4fr) minmax(280px, 1fr); gap: var(--s4); }
   .jr-main { order: -1; }
   .jr-now .jr-docs { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 1100px) and (min-height: 680px) {
-  .jr-page .tc-box { height: max(215px, calc(100dvh - 720px)); }
+  .jr-page .tc-box { height: max(300px, calc(100dvh - 560px)); }
 }
 /* הכללים: מגירה משמאל. ✓ עמד · ✗ לא עמד · ? לא ידוע · – עוד לא רלוונטי */
 .drawer.jr-rules { width: min(440px, 100vw); }
@@ -189,7 +196,6 @@ table.dense.ja th { padding: 0 8px; }
 .jr-rule i { grid-row: span 2; font-style: normal; font-family: var(--mono); font-weight: 700; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--sunken); color: var(--muted); }
 .jr-rule.ok i { background: color-mix(in srgb, var(--up) 14%, var(--card)); color: var(--up); }
 .jr-rule.no i { background: color-mix(in srgb, var(--attn) 18%, var(--card)); color: var(--attn); }
-@media (min-width: 1100px) and (max-width: 1900px) { .jr .now { display: none; } }
 @media (max-width: 760px) {
   .jr .hide-m, .jr-form footer small { display: none; }
   .jr table.dense td { height: 64px; }
