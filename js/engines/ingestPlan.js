@@ -113,7 +113,7 @@ async function planCredit(values, ctx, base) {
            ההבדל בין אוטומציה להחלטה. */
         status: hit ? 'auto' : 'pending', ruleId: hit ? hit.ruleId : '',
         key: rec.key, occ: rec.occ,
-        source: { kind: 'credit', importId: base.importId, fileName: ctx.fileName, sheetRow: rec.sheetRow, ...(format === 'site' ? { format, voucher: rec.voucher } : {}) },
+        source: { kind: 'credit', importId: base.importId, fileName: ctx.fileName, sheetRow: rec.sheetRow, ...(format === 'site' ? { format, ...(rec.voucher ? { voucher: rec.voucher } : {}) } : {}) },
       },
     };
   };
