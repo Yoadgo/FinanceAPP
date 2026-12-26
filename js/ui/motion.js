@@ -3,9 +3,10 @@
    שיאפשר את החוויה של לראות אותם. לא איטי מדי אבל גם לא מהיר מדי".)
 
    · roll  — ספרה שהשתנתה מתגלגלת מהערך הישן לחדש; ספרה שלא השתנתה עומדת.
-             בכניסה למסך הספרות עולות למקום, ותמיד הספרות הנכונות: אף פעם
-             לא מוצג סכום שלא היה.
-   · enter — החלקים של מסך עולים בזה אחר זה, רק בכניסה ולא בכל ציור מחדש.
+             רק כשמספר משתנה, לא בכניסה למסך, ואף פעם לא מוצג סכום
+             שלא היה.
+   · enter — החלקים של מסך עולים בקצרה, רק במעבר בין מסכים. בטעינה הראשונה
+             אין שום תנועה: התוכן פשוט מופיע (יועד, 26.12: "מרגיש קצת איטי").
    · navigate — מעבר רציף (View Transitions). נייר שנלחץ עובר לכותרת הכרטיס.
    · רקע המתג מחליק, ואור עוקב אחרי העכבר בשולי הכרטיס.
 
@@ -15,10 +16,10 @@
 import { rollPlan } from '../engines/measure.js';
 
 export const EASE = 'cubic-bezier(.2, .8, .2, 1)';
-/* הקצב: כל ספרה 0.95 שנייה, וכל ספרה שמאלה ממנה מתחילה מעט אחריה */
-export const ROLL = { ms: 950, stagger: 60, ease: 'cubic-bezier(.45, .05, .15, 1)' };
-const ENTER = { ms: 520, stagger: 70, max: 8 };
-const HOLD = 300;      // כמה זמן המעבר מחכה למסך החדש לפני שהוא מציג "טוען"
+/* הקצב: כל ספרה 0.6 שנייה, וכל ספרה שמאלה ממנה מתחילה מעט אחריה */
+export const ROLL = { ms: 600, stagger: 35, ease: 'cubic-bezier(.45, .05, .15, 1)' };
+const ENTER = { ms: 240, stagger: 25, max: 4 };
+const HOLD = 100;      // כמה זמן המעבר מחכה למסך החדש לפני שהוא מציג "טוען"
 
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const phone = () => matchMedia('(max-width: 760px)').matches;
@@ -27,7 +28,7 @@ export const phone = () => matchMedia('(max-width: 760px)').matches;
 const node = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; };
 const rolling = new WeakMap();
 
-/* before = null: כניסה למסך */
+/* before = הטקסט הקודם (null = כל הספרות חדשות) */
 export function roll(el, before) {
   const text = el.textContent;
   if (still() || el.children.length || !/\d/.test(text) || before === text) return;
@@ -83,9 +84,8 @@ export function watch(el) {
 export function enter(root) {
   if (still() || !root.isConnected) return;
   const all = [...root.querySelectorAll('.strip, .panel, .card')].filter(x => !x.parentElement.closest('.strip, .panel, .card'));
-  all.forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }],
+  all.forEach((x, i) => x.animate([{ opacity: 0.4, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
     { duration: ENTER.ms, delay: Math.min(i, ENTER.max) * ENTER.stagger, easing: EASE, fill: 'backwards' }));
-  root.querySelectorAll('.strip .value .num, .st-cell > .num').forEach(x => roll(x, null));
 }
 
 /* ── מעבר בין מסכים ── */
@@ -107,7 +107,7 @@ export async function navigate(work, from) {
   const to = location.hash, src = source && source.hash === to && source.el.isConnected ? source.el : null, leaving = stockOf(from);
   source = null;
   if (from === to) { await work(); return; }
-  const fresh = async () => { seen = new Map(); const el = await work(); if (el) { seen = new Map([...numbers(el)].map(([k, x]) => [k, x.textContent])); enter(el); } };
+  const fresh = async () => { seen = new Map(); const el = await work(); if (el) { seen = new Map([...numbers(el)].map(([k, x]) => [k, x.textContent])); if (from !== null) enter(el); } };
   if (from === null || still() || document.hidden || !document.startViewTransition) { await fresh(); return; }
   let named = null;
   const mark = el => { if (named) named.style.viewTransitionName = ''; named = el; if (el) el.style.viewTransitionName = 'morph'; };
@@ -143,7 +143,7 @@ function watchSegments() {
       const thumb = node('i', 'seg-thumb');
       thumb.style.width = `${on.offsetWidth}px`; thumb.style.left = `${on.offsetLeft}px`;
       now.prepend(thumb); now.classList.add('sliding');
-      thumb.animate([{ transform: `translateX(${a.x - on.offsetLeft}px)`, width: `${a.w}px` }, { transform: 'none', width: `${on.offsetWidth}px` }], { duration: 420, easing: EASE })
+      thumb.animate([{ transform: `translateX(${a.x - on.offsetLeft}px)`, width: `${a.w}px` }, { transform: 'none', width: `${on.offsetWidth}px` }], { duration: 260, easing: EASE })
         .finished.catch(() => {}).then(() => { thumb.remove(); if (!now.querySelector('.seg-thumb')) now.classList.remove('sliding'); });
     });
   }, true);
