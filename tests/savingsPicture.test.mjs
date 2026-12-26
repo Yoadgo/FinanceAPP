@@ -83,8 +83,8 @@ section('חיסכון — החודש שרץ');
   /* ביטוח שנתי שחוזר: הרכישה הישנה הסתיימה, החדשה ממשיכה */
   const yearly = (date, billing, installment) => rowOf(c(date, billing, 'ביטוח', 90, 'צרכנות', { noteKind: 'installment', installment, installments: 12, amount: 1080 }));
   eq(P.forecastMonth({ flows, eff, rows: [...data.rows, yearly('2025-11-01', '2026-11', 12), yearly('2026-11-01', '2026-12', 1)], today }).items.find(x => x.id === 'installments').v, 90, 'רכישה זהה שחוזרת לא נבלעת בקודמת');
-  eq(P.nextUpdate('2026-12-26'), '2027-01-03', 'העדכון הבא');
-  eq(P.nextUpdate('2026-12-03'), '2026-12-13', 'באותו חודש');
+  eq(P.nextUpdate('2026-12-26'), '2026-12-27', 'העדכון הבא'); eq(P.nextUpdate('2026-12-27'), '2027-01-04', 'מעבר שנה');
+  eq(P.nextUpdate('2026-12-04'), '2026-12-16', 'באותו חודש');
 }
 
 section('חיסכון — תיקוני המבקר');

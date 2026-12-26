@@ -32,7 +32,7 @@ const SAVE_CATS = ['חיסכון', 'השקעות'];
 const LOAN_CATS = ['החזר הלוואה', 'הלוואה בניכוי שכר'];
 const CAL = /הרשאה כאל/;
 export const HISTORY = 6;          /* כמה חודשים מלאים מודדים */
-export const UPDATE_DAYS = [3, 13, 23];
+export const UPDATE_DAYS = [4, 16, 27];
 const sig = d => String(d || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
 const clean = d => String(d || '').replace(/\s*\d{3,}\s*$/, '').trim();
 const median = list => { const s = [...list].sort((a, b) => a - b), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
