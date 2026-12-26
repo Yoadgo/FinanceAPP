@@ -3,6 +3,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { section, ok, eq, info } from './lib.mjs';
 import { dailyPnl } from '../js/engines/periods.js';
 import { strategy, groupOf, GROUPS } from '../js/engines/strategy.js';
+import { efficiency } from '../js/engines/efficiency.js';
 import { Classifier } from '../js/engines/classifier.js';
 import { analyzeTransactions } from '../js/engines/migration.js';
 import { toEngineRow } from '../js/engines/model.js';
@@ -41,9 +42,8 @@ section('אסטרטגיה: נטו מול המדד (סינתטי)');
   const A = strategy(D.days, hist, rows, {});
   const g = id => A.groups.find(x => x.id === id);
   eq(A.groups.length, GROUPS.length, 'ארבע קבוצות, תמיד');
-  /* ZS: 1,294 − 1,006 = 288 אחרי עמלות. המדד: השווי בתחילת כל יום × תשואת IVV באותו יום. */
-  const zsStart = [1010, 1100, 1050, 1200, 1250];                       // שווי ZS בסוף 1.9, 2.9, 3.9, 4.9, 7.9
-  const zsBench = zsStart.reduce((s, v, i) => s + v * (ivv[i + 1] / ivv[i] - 1), 0);
+  /* ZS: 1,294 − 1,006 = 288 אחרי עמלות. המדד: אותם 1,000 שנכנסו ל-ZS, במדד מיום הקנייה עד יום המכירה, בלי לגעת. */
+  const zsBench = 1000 * (ivv[5] / ivv[0] - 1);
   const act = g('active');
   near(act.pnl, 288 - 4, 'מסחר אקטיבי: ZS +288, ו-NOW ביום אחד −4 (503 − 507)');
   near(act.bench, zsBench, 'המדד: רק על ZS — עסקת יום אחד לא ישנה במדד');
@@ -61,12 +61,22 @@ section('אסטרטגיה: נטו מול המדד (סינתטי)');
   near(A.total.other, 20, 'הדיבידנד לא מיוחס לנייר — בשורה נפרדת');
   near(A.total.net, D.days.reduce((s, d) => s + d.pnlUsd, 0), 'סך הקבוצות + הכנסות והוצאות = הרווח של "רווח לפי תקופה"');
   near(act.months.reduce((s, m) => s + m.edge, 0), act.edge, 'החודשים מסתכמים ליתרון של הקבוצה');
+  /* אותה שיטה כמו כרטיס הנייר: על כל ההיסטוריה "המדד היה" זהה ל-efficiency, נייר אחרי נייר */
+  const E = efficiency(rows, hist, {});
+  A.groups.flatMap(x => x.symbols).forEach(o => near(o.bench, (E.bySymbol.find(x => x.symbol === o.symbol) || { benchPnl: 0 }).benchPnl, `${o.symbol}: המדד באסטרטגיה = המדד בכרטיס הנייר`));
+  /* המניה הכפילה את עצמה והמדד עלה: הבסיס נשאר הסכום שנכנס, לא השווי של המניה */
+  const up = Classifier.enrichAll([R({ Date: '2026-09-01', Type: 'קניה חול מטח', Symbol: 'ZS', Name: 'ZS US', Qty: 10, ExecutionRate: 100, TotalFX: -1000 })]);
+  const upH = { IVV: series([100, 100, 100, 100, 100, 110, 110]), ZS: series([100, 200, 200, 200, 200, 200, 200]) };
+  near(strategy(dailyPnl(up, upH, { to: '2026-09-09' }).days, upH, up, {}).groups.find(x => x.id === 'active').bench, 100, 'מניה שהוכפלה: המדד על 1,000 שנכנסו, לא על 2,000');
   near(g('core').weight, 1, 'משקל היום: רק IVV נשאר בתיק');
 
-  /* טווח חלקי: מ-3.9. הבסיס הוא השווי בסוף 2.9. */
+  /* טווח חלקי: מ-3.9. המדד: מה שעשה מסגירת 2.9 עד המכירה, על היחידות שנקנו ב-1.9. */
   const P = strategy(D.days, hist, rows, { from: '2026-09-03' });
   const pz = P.groups.find(x => x.id === 'active').symbols.find(s => s.symbol === 'ZS');
   near(pz.pnl, 288 - 4 - 90, 'מ-3.9: בלי שני הימים הראשונים');
+  near(pz.bench, (1000 / ivv[0]) * (ivv[5] - ivv[1]), 'מ-3.9: המדד רק בתוך הטווח');
+  const first = strategy(D.days, hist, rows, { to: '2026-09-02' }).groups.find(x => x.id === 'active').symbols.find(s => s.symbol === 'ZS');
+  near(first.bench + pz.bench, zsBench, 'שני חלקי הטווח מסתכמים למדד של כל התקופה');
   near(pz.mvStart, 1100, 'שווי בתחילת הטווח = הסגירה של היום שלפניו');
   eq(pz.buys, 0, 'הקנייה מ-1.9 מחוץ לטווח — לא נספרת');
   eq(P.from, '2026-09-03', 'הטווח בפועל מדווח');
