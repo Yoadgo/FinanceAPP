@@ -25,7 +25,7 @@ import { openRules } from './journalRules.js';
 
 const usd0 = (v, sign) => usd(v, { digits: 0, sign }), px = v => num(usd(v, { digits: 2 })), short = shortDay;
 const FILTERS = [['open', 'פתוחים'], ['closed', 'סגורים'], ['missing', 'חסר תיעוד']];
-const RECENT = 3;                                                              // כמה שורות היסטוריה מוצגות לפני ההרחבה
+const RECENT = 5;                                                              // כמה שורות היסטוריה מוצגות לפני ההרחבה
 let filter = 'open', selected = null, full = false, again = null;   // again — ציור חוזר של מה שמוצג עכשיו
 
 export async function render(el) {
@@ -87,7 +87,8 @@ function tablePanel({ D, t, shown, edit, redraw, el }) {
     const tr = h('tr', { class: `clickable${x === t ? ' sel' : ''}`, tabindex: '0', onclick: () => go(x), onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) go(x); } },
       h('td', null, h('span', { class: 'jr-sym' }, symLogo(x.symbol), two(h('b', { class: 'num' }, x.symbol), [x.portfolios.join(', '), x.group].filter(Boolean).join(', ')))),
       h('td', null, two(x.avgBuy ? px(x.avgBuy) : dash, short(x.start))),
-      h('td', { class: 'hide-m' }, two(x.qty ? num(fq(x.qty, 2)) : dash, x.pending ? null : about(x.size, v => usd0(v)))),
+      h('td', { class: 'hide-m' }, x.qty ? num(fq(x.qty, 2)) : dash),
+      h('td', null, x.pending ? dash : (about(x.size, v => usd0(v)) || dash)),
       h('td', { class: 'hide-m now' }, x.pending ? h('small', null, x.qty ? 'מחכה לקובץ' : 'מחכה לקנייה') : x.price ? two(px(x.price), short(x.asOf)) : dash),
       h('td', { class: 'hide-m' }, x.stop ? (x.stop.stop.price ? two(px(x.stop.stop.price), x.open && x.price ? ['במרחק ', num(pct(Math.abs(x.stop.stop.price / x.price - 1) * 100, { sign: false }))] : null) : h('small', null, 'בלי סטופ')) : dash),
       h('td', null, x.pnl === null || (x.open && !x.price) ? dash : two(num(usd0(x.pnl, true), dirClass(x.pnl)), x.ret ? about(x.ret, v => pct(v * 100)) : null)),
@@ -97,7 +98,7 @@ function tablePanel({ D, t, shown, edit, redraw, el }) {
   const empty = { open: ['אין טריידים פתוחים', 'מה שנקנה במסחר האקטיבי יופיע כאן אחרי קליטת הקובץ, או בלחיצה על "+ טרייד חדש".'], closed: ['אין טריידים סגורים', 'טרייד נסגר כשכל המניות נמכרו.'], missing: ['הכול מתועד', 'אין טרייד שחסר לו תיעוד.'] }[filter];
   return h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, 'הטריידים'),
     h('div', { class: 'seg', role: 'group', 'aria-label': 'מה מוצג' }, FILTERS.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(filter === k), onclick: () => { filter = k; full = false; history.replaceState(null, '', hrefOf('invest', `journal/${k}`)); redraw(); } }, l)))),
-  h('div', { class: 'panel-b flush' }, shown.length ? h('div', { class: 'table-wrap jr' }, h('table', { class: 'dense' }, h('thead', null, h('tr', null, ['נייר', 'כניסה', 'כמות', filter === 'open' ? 'מחיר עכשיו' : filter === 'closed' ? 'יציאה' : 'עכשיו או יציאה', 'סטופ', 'רווח', 'תיעוד'].map((c, i) => h('th', { scope: 'col', class: i === 3 ? 'hide-m now' : i > 1 && i < 5 ? 'hide-m' : null }, c)))),
+  h('div', { class: 'panel-b flush' }, shown.length ? h('div', { class: 'table-wrap jr' }, h('table', { class: 'dense' }, h('thead', null, h('tr', null, ['נייר', 'כניסה', 'כמות', 'סכום', filter === 'open' ? 'מחיר עכשיו' : filter === 'closed' ? 'יציאה' : 'עכשיו או יציאה', 'סטופ', 'רווח', 'תיעוד'].map((c, i) => h('th', { scope: 'col', class: i === 4 ? 'hide-m now' : i === 2 || i === 5 ? 'hide-m' : null }, c)))),
     h('tbody', null, shown.map(row)))) : emptyState({ title: empty[0], text: empty[1] })));
 }
 

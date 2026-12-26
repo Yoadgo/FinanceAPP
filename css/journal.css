@@ -170,10 +170,10 @@ table.dense.ja th { padding: 0 8px; }
 .jr-hist-h { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
 .jr-page .panel-h .tools { display: flex; gap: 6px; align-items: center; }
 @media (min-width: 1100px) {
-  .one-jr { grid-template-columns: minmax(330px, 23%) minmax(0, 1fr); }
+  .one-jr { grid-template-columns: minmax(430px, 27%) minmax(0, 1fr); }
   /* רשימה צרה (יועד, 26.12): נייר, כניסה, רווח ותיעוד. כמות, מחיר וסטופ בעמוד הטרייד */
   .one-jr .jr .hide-m { display: none; }
-  .one-jr .jr table.dense td, .one-jr .jr table.dense th { padding: 0 7px; }
+  .one-jr .jr table.dense td, .one-jr .jr table.dense th { padding: 0 5px; }
   .one-jr .jr-doc { padding: 3px 8px; }
   .one-jr .jr table.dense td:last-child, .one-jr .jr table.dense th:last-child { padding-inline-end: 12px; }
   .one-jr .jr-doc small { display: none; }
@@ -183,7 +183,7 @@ table.dense.ja th { padding: 0 8px; }
   .jr-now .jr-docs { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 1100px) and (min-height: 680px) {
-  .jr-page .tc-box { height: max(300px, calc(100dvh - 560px)); }
+  .jr-page .tc-box { height: max(220px, calc(100dvh - 760px)); }
 }
 /* הכללים: מגירה משמאל. ✓ עמד · ✗ לא עמד · ? לא ידוע · – עוד לא רלוונטי */
 .drawer.jr-rules { width: min(440px, 100vw); }
