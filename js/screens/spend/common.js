@@ -6,8 +6,8 @@ import { h } from '../../ui/dom.js';
 import * as store from '../../core/store.js';
 import { docId } from '../../engines/hash.js';
 import { PENDING, UNKNOWN } from '../../engines/spend.js';
-import { nextMonth, prevMonth } from '../../engines/flowView.js';
-import { hrefOf } from '../../core/routes.js';
+import { BANK_DAY, SAVE_DAY, daysOf, nextMonth } from '../../engines/month.js';
+import { explain } from '../../ui/explain.js';
 
 export const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 export const monthName = ym => (ym && /^\d{4}-\d{2}$/.test(ym) ? `${MONTHS[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}` : ym || '—');
@@ -28,20 +28,21 @@ export function catColor(name) {
   return `hsl(${x} 62% 45%)`;
 }
 
-/* משפט קישור בין שני המסכים: איזה חודש קנייה הוא איזה חודש חיוב. בכותרת,
-   כי השורות מתחת לגרפים מוסתרות בחלון נמוך. (יועד, 26.12.2026) */
+/* איך מחושב חודש, כתוב ליד המספרים (יועד, 26.12.2026: "צריך שזה יהיה כתוב
+   איפשהוא כדי שיהיה אפשר להבין את החישובים"). הכלל עצמו: engines/month.js. */
 const nameOnly = ym => MONTHS[Number(ym.slice(5)) - 1];
-const toMonth = (screen, ym, text) => h('a', { href: `${hrefOf('spend', screen)}/${ym}` }, text);
-export function monthLink(where, ym) {
-  if (!ym) return null;
-  const before = nameOnly(prevMonth(ym)), after = nextMonth(ym);
-  if (where === 'date') return [`מה שקנינו ב${nameOnly(ym)}. האשראי יורד מהחשבון ב${nameOnly(after)}: `, toMonth('cashflow', after, `${nameOnly(after)} בעו"ש ותזרים`)];
-  if (where === 'billing') return [`מה שירד מהחשבון ב${nameOnly(ym)}, רוב הקניות מ${before}. אותו סכום כמו `, toMonth('cashflow', ym, `${nameOnly(ym)} בעו"ש ותזרים`)];
-  return [`מה שירד מהחשבון ב${nameOnly(ym)}. באשראי אלה הקניות מ${before}: `, toMonth('breakdown', ym, 'לפירוט ב"על מה הוצאנו"')];
+const day = iso => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
+export function monthRule(ym, full = true) {
+  const m = ym || '2026-11', d = daysOf(m), name = nameOnly(m), after = nameOnly(nextMonth(m));
+  return h('span', { class: 'question' }, `${name}${full ? '' : ' (חלקי)'}: קניות האשראי של ${name}, והחשבון מ-${day(d.from)} עד ${day(d.to)} `, explain('איך מחושב חודש',
+    `אשראי: לפי החודש שבו קניתם. החיוב שיורד בתחילת ${after} הוא ההוצאות של ${name}.`,
+    `חשבון: מה שנכנס או יצא עד ה-${BANK_DAY} בחודש שייך לחודש הקודם. משכורת שנכנסה ב-1 ב${after} היא של ${name}.`,
+    `העברה לחיסכון או לתיק: עד ה-${SAVE_DAY} בחודש היא של החודש הקודם. היא לא הוצאה, ולכן לא מקטינה את מה שנשאר.`,
+    `חודש חלקי: חודש שעוד לא נקלט כולו. ${name} מושלם אחרי קליטת העו"ש עד ${day(d.to)} וחיוב האשראי של ${after}. עד אז הוא לא נכנס לממוצעים.`));
 }
 
 export function head(title, question, tools) {
-  return h('div', { class: 'world-head' }, h('div', { class: 'sp-titles' }, h('h1', null, title), question ? h('span', { class: 'question' }, question) : null), tools || null);
+  return h('div', { class: 'world-head' }, h('div', { class: 'sp-titles' }, h('h1', null, title), question instanceof Node ? question : question ? h('span', { class: 'question' }, question) : null), tools || null);
 }
 
 export function seg(options, value, onPick, label) {

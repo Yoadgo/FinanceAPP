@@ -8,17 +8,17 @@ section('חיסכון החודש מול היעד');
 {
   const bank = [
     // חודש קודם
-    { date: '2026-08-10', desc: 'משכורת 08', amount: 25000, bucket: 'הכנסה', freq: 'קבוע' },
+    { date: '2026-08-22', desc: 'משכורת 08', amount: 25000, bucket: 'הכנסה', freq: 'קבוע' },
     { date: '2026-08-15', desc: 'ועד בית', amount: -500, bucket: 'צריכה', freq: 'קבוע' },
-    { date: '2026-08-02', desc: 'אמריקן אקספרס - 5519', amount: -9000, bucket: 'העברה', freq: 'קבוע' },
+    { date: '2026-08-14', desc: 'אמריקן אקספרס - 5519', amount: -9000, bucket: 'העברה', freq: 'קבוע' },
     // החודש
-    { date: '2026-09-02', desc: 'אמריקן אקספרס - 5519', amount: -9000, bucket: 'העברה', freq: 'קבוע' },
-    { date: '2026-09-05', desc: 'החזר מס', amount: 3000, bucket: 'הכנסה', freq: 'חד-פעמי' },
-    { date: '2026-09-06', desc: 'העברה לאיביאי', amount: -5000, bucket: 'הון', freq: '' },
+    { date: '2026-09-14', desc: 'אמריקן אקספרס - 5519', amount: -9000, bucket: 'העברה', freq: 'קבוע' },
+    { date: '2026-09-17', desc: 'החזר מס', amount: 3000, bucket: 'הכנסה', freq: 'חד-פעמי' },
+    { date: '2026-09-18', desc: 'העברה לאיביאי', amount: -5000, bucket: 'הון', freq: '' },
   ];
   const credit = [
-    { billingKey: '2026-09', charge: 8000, category: 'מזון' },
-    { billingKey: '2026-09', charge: 1000, category: 'העברות' },    // BIT — לא צריכה
+    { billingKey: '2026-10', charge: 8000, category: 'מזון' },
+    { billingKey: '2026-10', charge: 1000, category: 'העברות' },    // BIT — לא צריכה
   ];
   const m = monthSavings({ month: '2026-09', bank, credit, goal: 8000, creditBucket });
   eq(m.incomeActual, 3000, 'הכנסה בפועל: החזר המס (חד-פעמי נכנס לחישוב)');

@@ -7,11 +7,12 @@ import { bankEffective, applyOffsets, rowOf } from '../js/engines/spend.js';
 
 let n = 0;
 const b = (date, desc, amount, bucket, o = {}) => ({ id: `b${++n}`, date, desc, amount, bucket, category: '', subcategory: '', status: 'ok', ...o });
-const e = (billingKey, norm, charge, category, o = {}) => ({ id: `e${++n}`, date: `${billingKey}-01`, billingKey, card: '1111', merchant: norm, merchantNorm: norm, charge, category, status: 'ok', ...o });
+/* month = החודש שבו קנינו; החיוב בחודש שאחריו */
+const e = (month, norm, charge, category, o = {}) => ({ id: `e${++n}`, date: `${month}-01`, billingKey: F.nextMonth(month), card: '1111', merchant: norm, merchantNorm: norm, charge, category, status: 'ok', ...o });
 const bank = [
-  b('2026-10-01', 'חברה א', 10000, 'הכנסה', { category: 'משכורת', freq: 'קבוע' }), b('2026-10-05', 'ועד', -300, 'צריכה', { freq: 'קבוע' }), b('2026-10-08', 'לתיק', -2000, 'הון'),
-  b('2026-11-01', 'חברה א', 10000, 'הכנסה', { category: 'משכורת', freq: 'קבוע' }), b('2026-11-02', 'ביט', 500, 'הכנסה', { category: 'העברה מאדם' }), b('2026-11-05', 'ועד', -300, 'צריכה', { freq: 'קבוע' }),
-  b('2026-11-07', 'שיפוץ', -4000, 'צריכה'), b('2026-11-20', 'לא ברור', -50, ''),
+  b('2026-10-13', 'חברה א', 10000, 'הכנסה', { category: 'משכורת', freq: 'קבוע' }), b('2026-10-17', 'ועד', -300, 'צריכה', { freq: 'קבוע' }), b('2026-10-20', 'לתיק', -2000, 'הון'),
+  b('2026-11-13', 'חברה א', 10000, 'הכנסה', { category: 'משכורת', freq: 'קבוע' }), b('2026-11-14', 'ביט', 500, 'הכנסה', { category: 'העברה מאדם' }), b('2026-11-17', 'ועד', -300, 'צריכה', { freq: 'קבוע' }),
+  b('2026-11-19', 'שיפוץ', -4000, 'צריכה'), b('2026-11-20', 'לא ברור', -50, ''),
 ];
 const exp = [e('2026-10', 'סופר', 1000, 'מזון'), e('2026-11', 'סופר', 900, 'מזון'), e('2026-11', 'מלון', 3000, 'נסיעות', { tag: 'טיול' }), e('2026-11', 'דלת', 700, ''),
   e('2026-11', 'פייבוקס', 99, 'העברות'), e('2026-11', 'מסעדה', 200, 'מזון')];
@@ -40,11 +41,11 @@ section('תזרים — שוטפות מול חד-פעמיות');
 section('תזרים — ממוצעים ומקורות');
 {
   const flows = F.flowMonths(bank).map(flow);
-  eq(F.partialMonth(bank).month, '2026-11', 'החודש האחרון חלקי');
-  eq(F.partialMonth([{ date: '2026-02-28' }]), null, 'סוף פברואר הוא חודש שלם');
-  const a = F.averages(flows, F.partialMonth(bank));
+  const full = F.fullMonths(flows, bank);
+  eq(full.map(f => f.month).join(), '2026-10', 'החודש האחרון חלקי');
+  const a = F.averages(full);
   eq(`${a.n}|${a.left}`, `1|${flows[0].left}`, 'חודש חלקי לא נכנס לממוצע');
-  eq(F.averages([flows[1]], F.partialMonth(bank)), null, 'אין חודש שלם: אין ממוצע');
+  eq(F.averages(F.fullMonths([flows[1]], bank)), null, 'אין חודש שלם: אין ממוצע');
   const src = F.incomeSources(flows);
   eq(src.reduce((s, g) => s + g.sum, 0), flows.reduce((s, f) => s + f.income, 0), 'המקורות מסתכמים להכנסות');
   eq(F.incomeSources(flows, 1).length, 1, 'מקורות קטנים מתאחדים לשורה אחת');

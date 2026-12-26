@@ -19,6 +19,7 @@
    ⚠️ המנוע לא מנרמל שמות סוחרים. הנירמול קורה בקליטה (merchants.js)
    ונשמר ב-merchantNorm. עותק שני של הנירמול היה נפרד בשקט.
    ================================================================ */
+import { monthOfBank, monthOfBill } from './month.js';
 import { chequeStates, isBounced, CHEQUE } from './cheques.js';
 import { creditBucket } from './ingestPlan.js';
 import { reconcile } from './bankRules.js';
@@ -288,12 +289,9 @@ export function washPairs(rows, days = 3) {
   return pairs;
 }
 
-/* החודש שבו השורה נספרת. billing = חודש החיוב. date = מתי קנינו; תשלום
-   מתוך כמה שייך לחודש שלפני החיוב שלו, כמו כל קנייה באותו חיוב. לפי יום
-   הקנייה, כל התשלומים היו נערמים על החודש הראשון, לפעמים לפני תחילת הנתונים. */
-const prevMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; };
-const monthOf = (r, basis) => (basis !== 'date' ? r.billing
-  : r.installments > 1 && r.billing ? prevMonth(r.billing) : r.date.slice(0, 7));
+/* החודש שבו השורה נספרת. billing = חודש החיוב. month = החודש שלפניו, שבו
+   קנינו (engines/month.js), וכך גם תשלום מתוך כמה: כל חיוב הוא חודש אחד. */
+const monthOf = (r, basis) => (basis !== 'month' ? r.billing : monthOfBill(r.billing) || r.date.slice(0, 7));
 
 /* הקטגוריה שבה השורה נספרת. זיכוי שקושר ידנית להוצאה (offsetOf) יורש
    את הקטגוריה שלה — כך החזר על מעיל מקטין את "ביגוד" ולא נשאר צף. */
@@ -308,11 +306,11 @@ function effCat(r, byId) {
 /* סינון אחד לסיכום ולרשימת השורות — כדי ש"₪1,200 מזון" ייפתח בדיוק
    לשורות שמסתכמות ב-₪1,200. בדיקה נועלת את השוויון. */
 function filterFn(opts, byId) {
-  const basis = opts.basis === 'date' ? 'date' : 'billing';
+  const basis = opts.basis === 'month' ? 'month' : 'billing';
   const wash = new Set();
   /* לפי חיוב, זוג שירד בחודש אחד וחזר בחודש אחר לא מתקזז: כך באמת זז הכסף
      בחשבון, וכך הוא נספר ב"עו"ש ותזרים" ובבית. */
-  (opts.washPairs || []).forEach(p => { if (basis === 'date' || p.credit.billing === p.debit.billing) { wash.add(p.credit.id); wash.add(p.debit.id); } });
+  (opts.washPairs || []).forEach(p => { if (p.credit.billing === p.debit.billing) { wash.add(p.credit.id); wash.add(p.debit.id); } });
   return {
     basis, wash,
     keep: r => {
@@ -481,7 +479,7 @@ export function bankEffective(bank, expenses, offsets) {
 export function cashflow(effRows) {
   const m = {};
   effRows.forEach(r => {
-    const k = String(r.date).slice(0, 7);
+    const k = monthOfBank(r);
     const o = m[k] = m[k] || { month: k, in: 0, out: 0, income: 0, consume: 0, transfer: 0, capital: 0, pending: 0 };
     if (r.amount > 0) o.in += r.amount; else o.out -= r.amount;
     const b = r.effBucket;

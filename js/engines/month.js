@@ -1,0 +1,40 @@
+/* ================================================================
+   MONTH — לאיזה חודש שייך הכסף. המקום היחיד שמחליט, לכל המסכים.
+   (יועד, 26.12.2026: "החיוב של 2.12 הוא הוצאות של חודש נובמבר",
+   "עד ה-12 לחודש הכסף שייך לחודש הקודם", והעברה לחיסכון עד ה-15.)
+
+     אשראי            — החודש שלפני החיוב, כלומר החודש שבו קנינו.
+     תנועה בחשבון     — עד ה-12 בחודש שייכת לחודש הקודם.
+     העברה לחיסכון או לתיק — עד ה-15.
+
+   נובמבר = קניות האשראי של נובמבר + החשבון מ-13.11 עד 12.12.
+   חודש חלקי = חודש שהעו"ש עוד לא מכסה את כולו: מוצג ומסומן, ולא נכנס
+   לאף ממוצע ולאף השוואה. טהור, נבדק ב-node.
+   ================================================================ */
+export const BANK_DAY = 12, SAVE_DAY = 15;
+const SAVING = ['חיסכון', 'השקעות'];
+
+export const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
+export const prevMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; };
+
+/* כסף שיצא לחיסכון או לתיק. משיכה מהתיק (סכום חיובי) היא לא חיסכון. */
+export const isSaving = r => r.amount < 0 && SAVING.includes(r.category);
+
+export function monthOfDay(date, until = BANK_DAY) {
+  const d = String(date), m = d.slice(0, 7);
+  return Number(d.slice(8, 10)) <= until ? prevMonth(m) : m;
+}
+export const monthOfBank = r => monthOfDay(r.date, isSaving(r) ? SAVE_DAY : BANK_DAY);
+export const monthOfBill = billing => (billing ? prevMonth(billing) : '');
+
+/* הימים בחשבון ששייכים לחודש */
+export const daysOf = month => ({ from: `${month}-${BANK_DAY + 1}`, to: `${nextMonth(month)}-${BANK_DAY}` });
+
+/* מה העו"ש מכסה. until = סוף התקופה של הקובץ האחרון, אם הוא מאוחר מהתנועה האחרונה. */
+export function coverage(bank, until = '') {
+  const days = bank.map(r => String(r.date)).sort();
+  if (!days.length) return null;
+  const last = days[days.length - 1];
+  return { from: days[0], until: (until || '') > last ? until : last };
+}
+export const isFull = (month, cover) => { const d = daysOf(month); return !!cover && cover.from <= d.from && cover.until >= d.to; };

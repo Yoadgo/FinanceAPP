@@ -17,14 +17,15 @@ import { mergeBounced } from '../../engines/cheques.js';
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, kpi, chip, table } from '../../ui/components.js';
 import { stackBars } from '../../ui/stackBars.js';
-import { ils, todayIso } from '../../core/format.js';
+import { ils } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
 import * as S from '../../engines/spend.js';
 import * as F from '../../engines/flowView.js';
+import { coverage, daysOf, isFull } from '../../engines/month.js';
 import { kindOf, guessBank } from '../../engines/pendingView.js';
 import { loadSpend, bankNote } from './data.js';
 import { bankForm, noteForm } from './bankTools.js';
-import { head, monthLink, seg, monthName, monthShort, dm } from './common.js';
+import { head, monthRule, seg, monthName, monthShort, dm } from './common.js';
 
 const ui = { month: null, range: 6, line: 'all', dir: 'in', type: null, moved: false, cards: false };
 const BUCKET_KIND = { 'הכנסה': 'up', 'צריכה': '', 'העברה': '', 'הון': 'accent' };
@@ -56,28 +57,30 @@ function draw(el, data) {
   const set = patch => { Object.assign(ui, patch); draw(el, data); };
   const { eff, flows: all } = F.flowsOf(data), every = all.map(f => f.month);
   const flows = ui.range && ui.range < every.length ? all.slice(-ui.range) : all, months = flows.map(f => f.month);
-  if (!months.includes(ui.month)) ui.month = months[months.length - 1];
-  const partial = F.partialMonth(data.bank), avg = F.averages(F.fullMonths(all, data.bank, todayIso())), back = F.looseRefunds(eff);
+  const cover = coverage(data.bank, data.bankTo), isDone = m => isFull(m, cover), full = F.fullMonths(all, data.bank, data.bankTo);
+  /* נפתח על החודש האחרון שהושלם */
+  if (!months.includes(ui.month)) ui.month = full.length && months.includes(full[full.length - 1].month) ? full[full.length - 1].month : months[months.length - 1];
+  const avg = F.averages(full), back = F.looseRefunds(eff);
   const f = flows.find(x => x.month === ui.month);
   const open = S.bankPending(data.bank).reduce((a, g) => a + g.rows.length, 0);
   const span = avg && (avg.n === 1 ? monthName(avg.from) : `${monthName(avg.from)} עד ${monthName(avg.to)}`);
 
   mount(el,
-    head('עו"ש ותזרים', monthLink('flow', ui.month), every.length > 6 ? seg([[6, '6 חודשים'], [0, 'הכול']], ui.range, v => set({ range: v }), 'טווח') : null),
+    head('עו"ש ותזרים', monthRule(ui.month, isDone(ui.month)), every.length > 6 ? seg([[6, '6 חודשים'], [0, 'הכול']], ui.range, v => set({ range: v }), 'טווח') : null),
     h('div', { class: `strip lead${back.n ? ' four' : ''}` },
       kpi({ label: 'נשאר בחודש ממוצע', value: avg ? signed(avg.left) : '—', cls: avg ? dir(avg.left) : '', ctx: [span || 'אין עדיין חודש שלם', avg && avg.specialIn ? ['. מזה ', num(ils0(avg.specialIn)), ' מתנות והחזרי ביטוח'] : null] }),
       kpi({ label: 'בלי חד-פעמיות', value: avg ? signed(avg.leftRunning) : '—', cls: avg ? dir(avg.leftRunning) : '', size: 'sm', ctx: avg ? ['הוצאות: ', num(ils0(avg.special)), avg.specialIn ? [', הכנסות: ', num(ils0(avg.specialIn))] : null, ' בחודש ממוצע'] : null }),
       kpi({ label: 'תנועות שעוד לא סווגו', value: String(open), size: 'sm', cls: open ? 'attn' : '', ctx: open ? ['לא נספרות עד שמחליטים. ', h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')] : 'הכול סווג' }),
       back.n ? kpi({ label: 'החזרים שעוד לא קוזזו', value: ils0(back.sum), size: 'sm', cls: 'attn', ctx: ['ההוצאה שלהם נספרת במלואה. ', h('button', { type: 'button', class: 'linkish', onclick: () => set({ dir: 'moved', type: F.REFUND, range: 0 }) }, 'להציג')] }) : null),
     h('div', { class: 'one one-flow' },
-      chartPanel(flows, partial, set), monthPanel(f, partial, set), typesPanel(flows, set), rowsPanel(f, flows, data, set, () => draw(el, data))),
+      chartPanel(flows, isDone, set), monthPanel(f, isDone(f.month), set), typesPanel(flows, set), rowsPanel(f, flows, data, set, () => draw(el, data))),
     h('div', { class: 'feet' }, movedPanel(eff, every), cardsPanel(eff)));
 }
 
 /* ── נכנס מול יצא ── */
-function chartPanel(flows, partial, set) {
+function chartPanel(flows, isDone, set) {
   const items = flows.map(f => ({ key: f.month, name: monthName(f.month), label: monthShort(f.month), total: f.running + f.special,
-    parts: { running: f.running, special: f.special }, mark: f.income, foot: { text: `${f.left > 0 ? '+' : '−'}${short(Math.abs(f.left))}`, cls: dir(f.left) } }));
+    parts: { running: f.running, special: f.special }, mark: f.income, foot: !isDone(f.month) ? { text: 'חלקי' } : { text: `${f.left > 0 ? '+' : '−'}${short(Math.abs(f.left))}`, cls: dir(f.left) } }));
   const read = h('div', { class: 'sb-read' });
   const show = key => {
     const f = flows.find(x => x.month === key);
@@ -89,26 +92,26 @@ function chartPanel(flows, partial, set) {
     h('div', { class: 'panel-h' }, h('h2', null, 'נכנס מול יצא'), read),
     h('div', { class: 'panel-b fit' }, stackBars({ items, order: ['running', 'special'], color: k => PART[k][1], format: short, selected: ui.month,
       onPick: k => set({ month: k, type: null }), onHover: k => show(k || ui.month), label: 'נכנס מול יצא לפי חודש' })),
-    h('p', { class: 'small muted sb-note' }, `העמודה היא מה שיצא, הקו הוא מה שנכנס, ומתחת: כמה נשאר. לפי מועד החיוב.${partial && flows.some(f => f.month === partial.month) ? ` ${monthName(partial.month)} נקלט עד ${dm(partial.until)}.` : ''}`));
+    h('p', { class: 'small muted sb-note' }, `העמודה היא מה שיצא, הקו הוא מה שנכנס, ומתחת: כמה נשאר.`));
 }
 
 /* ── החודש שנבחר: ארבע שורות, לחיצה מציגה את התנועות שלהן ── */
-function monthPanel(f, partial, set) {
+function monthPanel(f, done, set) {
   const max = Math.max(1, f.income, f.running, f.special);
   const line = (key, label, v, color, text, cls = '') => h('button', { type: 'button', class: 'fl-line', 'aria-pressed': String(ui.line === key && !ui.type), onclick: () => set({ line: ui.line === key && !ui.type ? 'all' : key, type: null }) },
     h('span', null, label), h('span', { class: 'sp-track' }, v > 0 ? h('i', { style: { width: `${Math.max(1, (v / max) * 100)}%`, background: color } }) : null), num(text, cls));
-  const cut = partial && partial.month === f.month;
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, monthName(f.month)), cut ? h('span', { class: 'chart-note' }, `נקלט עד ${dm(partial.until)}`) : null),
+    h('div', { class: 'panel-h' }, h('h2', null, monthName(f.month)), !done ? h('span', { class: 'chart-note' }, 'חלקי, עוד לא נקלט כולו') : null),
     h('div', { class: 'panel-b' },
       line('in', 'נכנס', f.income, 'var(--up)', signed(f.income), 'up'),
       line('running', 'הוצאות שוטפות', f.running, PART.running[1], signed(-f.running)),
       line('special', 'הוצאות חד-פעמיות', f.special, PART.special[1], signed(-f.special)),
-      h('div', { class: 'fl-line sum' }, h('b', null, 'נשאר'), h('span'), num(signed(f.left), dir(f.left))),
+      h('div', { class: 'fl-line sum' }, h('b', null, 'נשאר'), h('span'), done ? num(signed(f.left), dir(f.left)) : h('span', { class: 'small muted' }, `ייוודע אחרי ${dm(daysOf(f.month).to)}`)),
+      f.saved ? h('p', { class: 'small muted' }, 'לחיסכון ולתיק עברו ', num(ils0(f.saved)), '. זו לא הוצאה.') : null,
       f.specialIn ? h('p', { class: 'small muted' }, 'מתוך מה שנכנס, ', num(ils0(f.specialIn)), ' הם מתנות והחזרי ביטוח. הם נספרים בחודש הזה, ולא ממשיכים לתחזית.') : null,
-      cut && (f.expIncome || f.expSpend) ? h('p', { class: 'small muted' }, 'עוד צפוי עד סוף החודש, לפי החודש הקודם: ',
+      !done && (f.expIncome || f.expSpend) ? h('p', { class: 'small muted' }, 'קבוע מהחודש הקודם, ועוד לא הגיע: ',
         [f.expIncome ? ['נכנס ', num(ils0(f.expIncome))] : null, f.expIncome && f.expSpend ? ', ' : null, f.expSpend ? ['יוצא ', num(ils0(f.expSpend))] : null], '.') : null,
-      f.creditKnown ? null : h('p', { class: 'small muted' }, 'אין פירוט אשראי לחודש הזה. חיובי הכרטיס נספרים כסכום אחד, בשוטפות.')));
+      f.creditKnown ? null : h('p', { class: 'small muted' }, !done ? 'קניות האשראי של החודש עוד לא נקלטו.' : 'אין פירוט אשראי לחודש הזה. חיובי הכרטיס נספרים כסכום אחד, בשוטפות.')));
 }
 
 /* ── תנועות העו"ש לפי סוג וחודש. לחיצה על סוג מציגה את התנועות שלו ── */
