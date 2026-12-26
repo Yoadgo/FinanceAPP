@@ -43,20 +43,22 @@ a.hm-line:hover { color: var(--accent); }
 .hm-v { display: block; font-size: 32px; font-weight: 600; line-height: 1.15; }
 .hm-sec > .num, .hm-sec > span { font-size: 18px; font-weight: 600; }
 .hm-s1 { background: var(--up); }
-.hm-s2 { background: color-mix(in srgb, var(--up) 48%, var(--card)); }
-.hm-s3 { background: color-mix(in srgb, var(--attn) 65%, var(--card)); }
+.hm-s2 { background: color-mix(in srgb, var(--up) 30%, var(--card)); }
+.hm-s3 { background: color-mix(in srgb, var(--attn) 40%, var(--card)); }
 .hm-leg { border-top: 1px solid var(--grid); padding-top: 8px; }
 .hm-past > .hm-cols { display: flex; direction: ltr; gap: 4px; overflow-x: auto; flex: 1 0 190px; min-height: 190px; }
 .hm-col { direction: rtl; flex: 1 0 58px; display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; padding: 6px 2px; border-radius: 9px; font: inherit; color: inherit; cursor: pointer; }
 .hm-col:hover { background: var(--grid); }
 .hm-col[aria-pressed="true"] { background: var(--accent-soft); }
 .hm-area { flex: 1 1 0; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; }
-.hm-tot { font-weight: 600; font-size: 13px; }
+.hm-cash { font-weight: 700; font-size: 17px; line-height: 1.2; color: var(--up); white-space: nowrap; }
+.hm-cash.down { color: var(--down); }
 .hm-stack { flex: 1 1 0; min-height: 0; width: min(56px, 70%); display: flex; flex-direction: column; gap: 2px; }
 .hm-stack i { border-radius: 3px; min-height: 0; }
 .hm-nm { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); width: 100%; text-align: center; padding-top: 4px; white-space: nowrap; }
 .hm-col small { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.hm-col small.down { color: var(--down); }
+.hm-main .hm-v { font-size: 38px; }
+.one-saving { display: grid; gap: var(--s4); }
 .hm-det { background: var(--grid); border-radius: 8px; padding: 8px 14px; font-size: 13px; }
 .hm-det .hm-line { padding: 3px 0; border: 0; font-size: 13px; }
 .hm-end { display: flex; justify-content: space-between; gap: var(--s3); border-top: 2px solid var(--fg); margin-top: 4px; padding-top: 5px; font-weight: 600; }
@@ -92,6 +94,7 @@ a.hm-line:hover { color: var(--accent); }
 @media (min-width: 1100px) and (min-height: 680px) {
   .one-home { grid-template-rows: minmax(0, 2.3fr) minmax(0, 1fr); }
   .hm-row { gap: var(--s3); grid-template-rows: minmax(0, 1fr); }
+  .one-saving { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: minmax(0, 1fr); }
   .hm-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
   .hm-low { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .hm-row .panel-b.hm-list .hm-line { padding-block: 4px; }
@@ -105,6 +108,8 @@ a.hm-line:hover { color: var(--accent); }
   .hm-wait { padding-block: 5px; }
   .hm-big { font-size: 22px; }
   .hm-v { font-size: 26px; }
+  .hm-main .hm-v { font-size: 30px; }
+  .hm-cash { font-size: 15px; }
   .hm-split { height: 10px; }
   .one-home .panel-b, .hm-assets { padding-block: var(--s2); }
   .hm-cats { gap: 3px; }

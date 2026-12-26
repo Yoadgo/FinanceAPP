@@ -43,6 +43,7 @@ export const WORLDS = [
     id: 'save', label: 'חסכונות ופנסיה', short: 'חסכונות', dot: 'save',
     question: 'כמה צברנו, כמה נכנס כל חודש, ולאן זה מגיע',
     subs: [
+      { id: 'saving', label: 'חיסכון', stage: 6, load: () => import('../screens/save/saving.js') },
       { id: 'funds', label: 'קופות', stage: 6, load: () => import('../screens/save/funds.js') },
       { id: 'house', label: 'הדירה', stage: 6, load: () => import('../screens/save/house.js') },
       { id: 'forecast', label: 'תחזית', stage: 6, load: () => import('../screens/save/forecast.js') },
