@@ -30,6 +30,7 @@ const r2 = v => Math.round(v * 100) / 100;
 const sum = (list, f) => r2(list.reduce((a, x) => a + f(x), 0));
 const SAVE_CATS = ['חיסכון', 'השקעות'];
 const LOAN_CATS = ['החזר הלוואה', 'הלוואה בניכוי שכר'];
+const CAL = /הרשאה כאל/;
 export const HISTORY = 6;          /* כמה חודשים מלאים מודדים */
 export const UPDATE_DAYS = [3, 13, 23];
 const sig = d => String(d || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
@@ -51,6 +52,15 @@ function loanMonths(loans, future = false) {
 }
 const studyMonths = pots => new Map(bySalaryMonth(pots.filter(p => p.kind === 'study' && !p.voided).flatMap(p => p.deposits || [])).map(x => [x.month, x.tot]));
 
+/* כסף שזז בחשבון ולא נספר כהכנסה או כהוצאה (הלוואה שהתקבלה, החזר שעוד לא
+   קוזז, העברות). בלעדיו "מה שנשאר" נראה כאילו הוא מה שקרה ליתרה בבנק. */
+function uncounted(moved) {
+  const by = new Map();
+  moved.filter(r => !r.rec && !r.cheque && ![...SAVE_CATS, ...LOAN_CATS, HOUSE_CAT, 'סילוק אשראי'].includes(r.category))
+    .forEach(r => { const k = r.category || 'אחר'; by.set(k, r2((by.get(k) || 0) + r.amount - (r.offsetUsed || 0))); });
+  return [...by].filter(([, v]) => Math.abs(v) >= 1).map(([label, v]) => ({ label, v })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+}
+
 /* ── אחורה ── flows = flowView.flowsOf, eff = bankEffective, loans = loansView.loans.
    כל חודש שיש בו תנועות בחשבון, עד החודש שלפני החודש שרץ. */
 export function pastView({ flows, eff, pots = [], loans = [], bankTo = '', today }) {
@@ -69,7 +79,7 @@ export function pastView({ flows, eff, pots = [], loans = [], bankTo = '', today
       total: r2(cash + (study.get(f.month) || 0) + loan.principal),
       income: f.income, once: f.specialIn, spend,
       odd: compact(f.specialRows).map(x => ({ label: x.kind === 'credit' ? x.label : clean(x.row.desc), v: x.v })),
-      house, loanCash, left: r2(f.income - spend - house - loanCash - cash),
+      house, loanCash, other: uncounted(f.movedRows), left: r2(f.income - spend - house - loanCash - cash),
     };
   });
   return {
@@ -132,7 +142,7 @@ const dm = iso => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
    planned = settings/planned · extra = settings/monthPlan (הכנסה / חיסכון
    שהוסיפו) · stations = houseView.stations · loans = loansView.loans.
    מחזיר פריטים; הסכומים מסוכמים ב-totals, כדי שאפשר להחריג פריט. */
-export function forecastMonth({ flows, eff, rows, pots = [], loans = [], stations = [], planned = null, extra = null, bankTo = '', today }) {
+export function forecastMonth({ flows, eff, rows, pots = [], loans = [], stations = [], planned = null, extra = null, bankTo = '', cal = new Set(), today }) {
   const month = currentMonth(today), cover = coverage(eff, bankTo);
   const full = flows.filter(f => f.month < month && isFull(f.month, cover) && f.creditKnown !== false);
   const history = full.slice(-HISTORY), last3 = history.slice(-3).map(f => f.month);
@@ -145,6 +155,9 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
   const creditTo = credit.reduce((d, r) => (r.date > d && r.date <= today ? r.date : d), '');
   const bankUntil = cover ? (cover.until <= today ? cover.until : today) : '';
   const asOf = [creditTo, bankUntil].filter(Boolean).sort().pop() || '';
+  /* כשפירוט כאל של החודש כבר נקלט, חיובי "הרשאה כאל" מחודשים בלי פירוט
+     אינם חלק מהצפי: אותן קניות כבר בפירוט. */
+  const calCovered = credit.some(r => cal.has(r.card)), lump = desc => calCovered && CAL.test(String(desc || ''));
 
   /* ── בפועל ── */
   now.incomeRows.forEach(({ row, v }) => add({ id: `done-in-${row.id}`, group: 'done', dir: 'in', label: clean(row.desc) || row.category, sub: `נכנסה ב-${dm(row.date)}`, v }));
@@ -162,9 +175,9 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
   const incomeFixed = recurring(history, f => f.incomeRows.filter(x => !ONCE_IN.includes(x.row.category)), row => sig(row.desc));
   incomeFixed.filter(g => !seenSig.has(g.key)).forEach(g => add({ id: `in-${g.key}`, group: 'known', dir: 'in',
     label: g.row.category === 'משכורת' ? `משכורת, ${clean(g.row.desc)}` : clean(g.row.desc) || g.row.category,
-    sub: `${g.n > 1 ? `לפי ${g.n} החודשים האחרונים` : 'כמו בחודש הקודם'}, בדרך כלל ב-${usualDay(month, g.offset)} לחודש`, v: g.amount }));
+    sub: `${g.n > 1 ? `לפי ${g.n} החודשים האחרונים` : 'כמו בחודש הקודם'}, בדרך כלל ב-${usualDay(month, g.offset)} לחודש`, v: g.amount, salary: g.row.category === 'משכורת' }));
 
-  const bankFixed = recurring(history, f => f.runningRows.filter(x => !x.credit), row => sig(row.desc)).filter(g => g.amount > 0 && stable(g, 0.35));
+  const bankFixed = recurring(history, f => f.runningRows.filter(x => !x.credit && !lump(x.row.desc)), row => sig(row.desc)).filter(g => g.amount > 0 && stable(g, 0.35));
   const bankKeys = new Set(bankFixed.map(g => g.key));
   const standing = bankFixed.filter(g => !seenSig.has(g.key));
   if (standing.length) add({ id: 'standing', group: 'known', dir: 'out', label: 'הוראות קבע וחיובים קבועים', sub: listOf(standing.map(g => clean(g.row.desc))), v: sum(standing, g => g.amount) });
@@ -185,6 +198,14 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
   const planLoan = loans.filter(l => !l.viaSalary).flatMap(l => (l.rows || []).filter(r => r.src === 'plan' && monthOfDay(r.date) === month));
   if (planLoan.length) add({ id: 'loan-plan', group: 'known', dir: 'out', label: 'החזרי הלוואה מהחשבון', sub: 'לפי לוח הסילוקין', v: sum(planLoan, r => r.pay) });
 
+  /* המשכורת הידועה היא לפי העבר, והיא כבר אחרי ניכוי ההלוואות של אז. כשהלוח
+     משתנה (הלוואה חדשה או שהסתיימה), ההפרש נכנס לצפי. */
+  if (items.some(x => x.group === 'known' && x.dir === 'in' && x.salary)) {
+    const deducted = m => sum(loans.filter(l => l.viaSalary).flatMap(l => (l.rows || []).filter(r => monthOfDay(r.date) === m)), r => r.pay);
+    const change = r2(deducted(month) - median(history.map(f => deducted(f.month))));
+    if (Math.abs(change) >= 50) add({ id: 'salary-loans', group: 'known', dir: 'out', label: change > 0 ? 'ניכוי הלוואות גדול יותר מהמשכורת' : 'ניכוי הלוואות קטן יותר מהמשכורת', sub: 'לפי לוח הסילוקין, מול החודשים האחרונים', v: change });
+  }
+
   /* ── אומדן ── */
   const newCredit = r => !(r.noteKind === 'installment' && r.installment > 1) && !r.oneOff && !r.tag && !subsAll.has(`${r.card}|${r.norm}`) && creditBucket(r.cat) === BUCKET.consume;
   const cutC = creditTo ? days(creditTo, `${month}-01`) : -1;
@@ -192,7 +213,7 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
   const per = history.map(f => {
     const m = new Map(), put = (cat, v) => m.set(cat, (m.get(cat) || 0) + v);
     rows.forEach(r => { if (monthOfBill(r.billing) === f.month && newCredit(r) && days(r.date, `${f.month}-01`) > cutC) put(catOf({ credit: true, row: r }), net(r)); });
-    f.runningRows.forEach(x => { if (!x.credit && !bankKeys.has(sig(x.row.desc)) && days(x.row.date, `${f.month}-01`) > cutB) put(catOf(x), x.v); });
+    f.runningRows.forEach(x => { if (!x.credit && !lump(x.row.desc) && !bankKeys.has(sig(x.row.desc)) && days(x.row.date, `${f.month}-01`) > cutB) put(catOf(x), x.v); });
     return m;
   });
   if (per.length) {
@@ -234,12 +255,12 @@ export function nextUpdate(today) {
 
 /* ── בדיקה לאחור ── הצפי כפי שהיה יוצא ב-23 של כל חודש סגור, מאותו
    מנוע ורק מהשורות שתאריכן עד אז, מול מה שקרה, בלי תשלומים לבית. לא צפי שנשמר בזמן אמת. */
-export function backtest({ eff, rows, past, oneOff = null, loans = [], day = 23, max = HISTORY }) {
+export function backtest({ eff, rows, past, oneOff = null, loans = [], cal = new Set(), day = 23, max = HISTORY }) {
   const out = [];
   past.months.filter(m => !m.partial).slice(-max).forEach(m => {
     const today = `${m.month}-${day}`, e = eff.filter(r => r.date <= today), rs = rows.filter(r => r.date <= today && r.billing <= nextMonth(m.month));
     const flows = flowMonths(e).map(month => monthFlow({ month, bank: e, rows: rs, oneOff }));
-    const F = forecastMonth({ flows, eff: e, rows: rs, loans, today });
+    const F = forecastMonth({ flows, eff: e, rows: rs, loans, cal, today });
     if (F.months < 3) return;
     /* תשלומים לבית לא בשני הצדדים: תחנות הדירה של אז לא ידועות כאן */
     out.push({ month: m.month, forecast: totals(F.items, new Set(['done-house'])).left, actual: r2(m.left + m.house) });
