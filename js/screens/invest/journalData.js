@@ -2,6 +2,7 @@
    JOURNAL DATA — טעינה, שמירה ותמונות של יומן המסחר. משותף למסך היומן,
    לכרטיס הנייר, לבית ולקליטה, כדי שכולם יציגו אותם טריידים.
    ================================================================ */
+import { isLine, lineValues } from '../../engines/levels.js';
 import { h } from '../../ui/dom.js';
 import { shrinkImage } from '../../ui/imageShrink.js';
 import * as store from '../../core/store.js';
@@ -52,8 +53,16 @@ export async function loadJournal() {
   const V = journalView(journalTrades(input), { rows: inv.rows, prices, from: journalSettings(settings).from, map });
   const waiting = readProposals(boxFile(box, false), new Set(docs.map(e => e.id))), good = waiting.filter(p => !p.problems.length && p.event.accounts.length);
   const tried = good.length ? journalTrades({ ...input, entries: [...entries, ...good.map(p => ({ ...p.event, id: proposalId(p), createdAt: Date.now() }))], symbols: [...new Set(good.map(p => p.event.symbol))] }).trades : [];
-  return { inv, market, prices, entries, ...V, waiting: attachProposals(V.list, waiting, tried) };
+  const D = { inv, market, prices, entries, ...V, waiting: attachProposals(V.list, waiting, tried) };
+  V.list.forEach(t => {
+    const lines = [...t.events, ...t.suggest.map(s => s.shown)].flatMap(e => e.levels || []).filter(isLine);
+    if (lines.length) { const dates = barsOf(D, t.symbol).map(b => b.date); lines.forEach(l => LINES.set(l.line, { ...lineValues(l.line, dates, t.start, t.open ? '' : t.end), open: t.open })); }
+  });
+  return D;
 }
+/* הערכים של קו משופע, לתצוגה בלבד: לא נשמרים ביומן */
+const LINES = new WeakMap();
+export const valuesOf = l => LINES.get(l.line) || null;
 
 /* שורה לכל יום מסחר, עם המחיר החי ביום האחרון. לא נוגע בכמויות. */
 export function barsOf(D, symbol) {
