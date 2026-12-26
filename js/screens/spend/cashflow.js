@@ -24,7 +24,7 @@ import * as F from '../../engines/flowView.js';
 import { kindOf, guessBank } from '../../engines/pendingView.js';
 import { loadSpend, bankNote } from './data.js';
 import { bankForm, noteForm } from './bankTools.js';
-import { head, seg, monthName, monthShort, dm } from './common.js';
+import { head, monthLink, seg, monthName, monthShort, dm } from './common.js';
 
 const ui = { month: null, range: 6, line: 'all', dir: 'in', type: null, moved: false, cards: false };
 const BUCKET_KIND = { 'הכנסה': 'up', 'צריכה': '', 'העברה': '', 'הון': 'accent' };
@@ -63,7 +63,7 @@ function draw(el, data) {
   const span = avg && (avg.n === 1 ? monthName(avg.from) : `${monthName(avg.from)} עד ${monthName(avg.to)}`);
 
   mount(el,
-    head('עו"ש ותזרים', null, every.length > 6 ? seg([[6, '6 חודשים'], [0, 'הכול']], ui.range, v => set({ range: v }), 'טווח') : null),
+    head('עו"ש ותזרים', monthLink('flow', ui.month), every.length > 6 ? seg([[6, '6 חודשים'], [0, 'הכול']], ui.range, v => set({ range: v }), 'טווח') : null),
     h('div', { class: `strip lead${back.n ? ' four' : ''}` },
       kpi({ label: 'נשאר בחודש ממוצע', value: avg ? signed(avg.left) : '—', cls: avg ? dir(avg.left) : '', ctx: [span || 'אין עדיין חודש שלם', avg && avg.specialIn ? ['. מזה ', num(ils0(avg.specialIn)), ' מתנות והחזרי ביטוח'] : null] }),
       kpi({ label: 'בלי חד-פעמיות', value: avg ? signed(avg.leftRunning) : '—', cls: avg ? dir(avg.leftRunning) : '', size: 'sm', ctx: avg ? ['הוצאות: ', num(ils0(avg.special)), avg.specialIn ? [', הכנסות: ', num(ils0(avg.specialIn))] : null, ' בחודש ממוצע'] : null }),

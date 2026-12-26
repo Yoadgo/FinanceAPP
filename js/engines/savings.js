@@ -8,7 +8,7 @@
    כולו ביום החיוב שלו.
 
      הכנסה צפויה  = הכנסות שכבר נכנסו + הכנסות קבועות מהחודש הקודם
-                    שעוד לא הגיעו
+                    שעוד לא הגיעו (בלי מתנות והחזרי ביטוח, ONCE_IN)
      צריכה צפויה  = צריכה שכבר יצאה + חיובים קבועים מהחודש הקודם שעוד
                     לא ירדו
      חיסכון צפוי  = הכנסה צפויה − צריכה צפויה
@@ -23,6 +23,9 @@
 /* הדלי שבו השורה נספרת: effBucket (spend.bankEffective — ריבית של
    הלוואה, סילוק בלי פירוט = הוצאה מרוכזת) אם חושב, אחרת הדלי השמור. */
 const bk = r => r.effBucket || r.bucket;
+/* קטגוריות הכנסה שלא חוזרות (יועד, 24.12.2026): נספרות בחודש שלהן, ולא נכנסות
+   לצפי, גם אם הכלל של הבנק סימן אותן "קבוע". השמות כמו ב-BANK_KINDS (בדיקה). */
+export const ONCE_IN = ['מתנות', 'החזר מביטוח'];
 const sig = desc => String(desc || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
 const prevMonth = ym => { const [y, m] = ym.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
 
@@ -47,7 +50,7 @@ export function monthSavings({ month, bank = [], credit = [], goal = 0, creditBu
 
   /* קבועות מהחודש הקודם שעוד לא הופיעו החודש — לפי "חתימת" התיאור */
   const seen = new Set(bank.filter(inMonth).map(r => sig(r.desc)));
-  const pendingFixed = bank.filter(r => inPrev(r) && r.freq === 'קבוע' && !seen.has(sig(r.desc)));
+  const pendingFixed = bank.filter(r => inPrev(r) && r.freq === 'קבוע' && !ONCE_IN.includes(r.category) && !seen.has(sig(r.desc)));
   const expIncome = pendingFixed.filter(r => bk(r) === 'הכנסה').reduce((s, r) => s + r.amount, 0);
   const expSpend = pendingFixed.filter(r => bk(r) === 'צריכה').reduce((s, r) => s - r.amount, 0);
 

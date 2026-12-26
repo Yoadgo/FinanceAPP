@@ -6,6 +6,8 @@ import { h } from '../../ui/dom.js';
 import * as store from '../../core/store.js';
 import { docId } from '../../engines/hash.js';
 import { PENDING, UNKNOWN } from '../../engines/spend.js';
+import { nextMonth, prevMonth } from '../../engines/flowView.js';
+import { hrefOf } from '../../core/routes.js';
 
 export const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 export const monthName = ym => (ym && /^\d{4}-\d{2}$/.test(ym) ? `${MONTHS[Number(ym.slice(5)) - 1]} ${ym.slice(0, 4)}` : ym || '—');
@@ -24,6 +26,18 @@ export function catColor(name) {
   let x = 0;
   for (let i = 0; i < name.length; i++) x = (x * 31 + name.charCodeAt(i)) % 360;
   return `hsl(${x} 62% 45%)`;
+}
+
+/* משפט קישור בין שני המסכים: איזה חודש קנייה הוא איזה חודש חיוב. בכותרת,
+   כי השורות מתחת לגרפים מוסתרות בחלון נמוך. (יועד, 26.12.2026) */
+const nameOnly = ym => MONTHS[Number(ym.slice(5)) - 1];
+const toMonth = (screen, ym, text) => h('a', { href: `${hrefOf('spend', screen)}/${ym}` }, text);
+export function monthLink(where, ym) {
+  if (!ym) return null;
+  const before = nameOnly(prevMonth(ym)), after = nextMonth(ym);
+  if (where === 'date') return [`מה שקנינו ב${nameOnly(ym)}. האשראי יורד מהחשבון ב${nameOnly(after)}: `, toMonth('cashflow', after, `${nameOnly(after)} בעו"ש ותזרים`)];
+  if (where === 'billing') return [`מה שירד מהחשבון ב${nameOnly(ym)}, רוב הקניות מ${before}. אותו סכום כמו `, toMonth('cashflow', ym, `${nameOnly(ym)} בעו"ש ותזרים`)];
+  return [`מה שירד מהחשבון ב${nameOnly(ym)}. באשראי אלה הקניות מ${before}: `, toMonth('breakdown', ym, 'לפירוט ב"על מה הוצאנו"')];
 }
 
 export function head(title, question, tools) {

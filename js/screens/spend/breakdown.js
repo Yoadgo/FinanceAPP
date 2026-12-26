@@ -23,7 +23,7 @@ import * as S from '../../engines/spend.js';
 import * as V from '../../engines/spendView.js';
 import * as F from '../../engines/flowView.js';
 import { loadSpend, applyLocal } from './data.js';
-import { head, seg, catColor, monthName, monthShort, dm, bar } from './common.js';
+import { head, monthLink, seg, catColor, monthName, monthShort, dm, bar } from './common.js';
 import { rowsTable } from './rowTools.js';
 
 /* open: undefined = הקבוצה הגדולה פתוחה, null = נסגרה בלחיצה */
@@ -74,7 +74,7 @@ function draw(el, data) {
     seg([['date', 'לפי קנייה'], ['billing', 'לפי חיוב']], ui.basis, v => set({ basis: v, month: null }), 'ציר זמן'));
 
   mount(el,
-    head('על מה הוצאנו', null, tools),
+    head('על מה הוצאנו', monthLink(ui.basis, ui.month), tools),
     strip(V.headline(all, months, ui.month), months, all),
     h('div', { class: `one one-spend${open ? '' : ' solo'}` },
       monthsPanel({ list: all, months, set }),
@@ -109,8 +109,7 @@ function monthsPanel({ list, months, set }) {
     h('div', { class: 'panel-h' }, h('h2', null, 'הוצאות לפי חודש'), read),
     h('div', { class: 'panel-b fit' }, stackBars({ items, order, color: k => KIND[k][1], format: short, selected: ui.month,
       line: items.length > 1 ? { value: Math.max(0, V.headline(list, months).regularAvg), label: 'שוטפות בממוצע' } : null,
-      onPick: k => set({ month: k, view: 'month' }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש' }),
-    h('p', { class: 'small muted sb-note' }, ui.basis === 'date' ? 'כל חודש הוא החודש שבו קנינו. הכסף יורד מהחשבון בחודש שאחריו.' : 'כל חודש הוא החודש שבו הכסף ירד מהחשבון, כמו בבית וב"עו"ש ותזרים". רוב הקניות הן מהחודש שלפניו.')));
+      onPick: k => set({ month: k, view: 'month' }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש' })));
 }
 
 const spanName = ms => (ms.length === 1 ? monthName(ms[0]) : `${monthShort(ms[0])} עד ${monthShort(ms[ms.length - 1])}`);
