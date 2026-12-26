@@ -10,19 +10,20 @@
    ================================================================ */
 import { currentEvents, normalizeEvent, missingFields, addDays, factor, accountGroup } from './journalTrades.js';
 import { groupOf, GROUPS } from './strategy.js';
+import { addLevel, covers, scaleLevel } from './levels.js';
 
 export const MISSING = { why: 'סיבה', level: 'רמה', stop: 'סטופ', image: 'תמונה' };
 const day = v => String(v || '').slice(0, 10), portOf = r => String(r.Portfolio || '').trim(), symOf = r => String(r.Symbol || '').trim().toUpperCase();
 const labelOf = id => GROUPS.find(g => g.id === id).label;
 
 const near = (a, b) => Math.abs(a - b) < 0.005;
-const levelKey = l => `${l.type}|${l.role || ''}|${l.price}`;
+const levelKey = l => `${l.type}|${l.role || ''}|${l.price}|${l.to || ''}|${l.line ? JSON.stringify(l.line) : ''}`, shaped = l => !!l.line || l.to !== undefined;
 /* התיעוד מאוחד מכל האירועים. entry — אירוע הכניסה, שאותו הטופס משלים. adds — ימי
    הגדלה: מה שנכתב עליהם אינו הכניסה. */
 export function docOf(events, adds = []) {
   const entry = events.find(e => e.kind === 'buy' && !adds.includes(e.date)) || null, sells = events.filter(e => e.kind === 'sell'), seen = new Set(), pics = e => (e.images || []).length > 0;
   const exit = sells.filter(e => e.exitReason || e.byPlan || e.lesson).pop() || sells.filter(pics).pop() || null;
-  const levels = events.flatMap(e => e.levels || []).filter(l => { const k = levelKey(l); return !seen.has(k) && seen.add(k); });
+  const levels = events.flatMap(e => e.levels || []).filter((l, i, all) => { const k = levelKey(l); return !seen.has(k) && seen.add(k) && (shaped(l) || !all.some(x => shaped(x) && x.type === l.type && (x.role || '') === (l.role || '') && near(x.price, l.price))); });
   return {
     entry, exit, levels, why: entry ? entry.why || '' : '', signal: (entry && entry.signal) || '', plan: (entry && entry.planProfit) || '',
     notes: events.filter(e => (e.why || e.signal || e.planProfit || (e.kind === 'note' && pics(e))) && e !== entry && e !== exit && !(e.kind === 'stop' && e.stop)), images: [...new Set(events.flatMap(e => e.images || []))],
@@ -164,7 +165,7 @@ export function formEvents(t, mode, f, entries) {
   if (mode === 'why') { Object.entries(f.days || {}).forEach(([date, why]) => put(t.events.find(e => e.kind === 'buy' && e.date === date), 'buy', date, { why: text(why) })); }
   if (mode === 'in') {
     const old = t && t.doc.entry, date = old ? old.date : t ? t.start : f.date, claimed = (!t || t.pending) && text(f.qty);
-    const levels = (f.levels || []).filter(l => text(l.price)).map(l => ({ ...l, price: priced(l.price, date) }));
+    const levels = (f.levels || []).filter(l => text(l.price) || l.line).map(l => scaleLevel(l, v => priced(v, date)));
     put(old, 'buy', date, {
       why: text(f.why), signal: text(f.signal), planProfit: text(f.plan), levels, images,
       stop: f.noStop ? { state: 'none' } : old && old.stop && old.stop.state === 'set' ? rawOf(entries, old.id).stop : undefined,
@@ -179,7 +180,8 @@ export function formEvents(t, mode, f, entries) {
     if (extra && !stop) problems.push('חסר מחיר הסטופ');
   }
   if (mode === 'out') put(t.doc.exit, 'sell', f.outDate, { date: f.outDate, exitReason: text(f.reason), byPlan: text(f.byPlan), lesson: text(f.lesson), images });
-  if (mode === 'note') add({ kind: 'note', symbol, accounts: [account], date: t.open ? f.date : t.end, why: f.note, images });
+  if (mode === 'note' && f.noteDate && (f.noteDate < t.start || (!t.open && f.noteDate > t.end))) problems.push('היום של ההערה צריך להיות בתוך הטרייד');
+  if (mode === 'note') add({ kind: 'note', symbol, accounts: [account], date: f.noteDate || (t.open ? f.date : t.end), why: f.note, images });
   if (!events.length && !voids.length && !problems.length) problems.push(mode === 'in' && !t ? 'חסר מה לשמור: כמות, סיבה, רמה או סטופ' : NOTHING);
   return { events, voids, problems };
 }
@@ -228,10 +230,10 @@ export function readProposals(json, known = new Set()) {
    אותו כלל שיוך, ואותם מחירים של היום. מוסיף לכל שורה suggest, ומחזיר את מה שאין
    לו טרייד. הצעה שכבר רשומה ביומן (אותו סטופ באותו יום, אותן רמות) לא מוצעת. */
 const str = v => String(Number(Number(v).toFixed(4)));
-const draftOf = e => ({ stop: e.stop && e.stop.state === 'set' ? str(e.stop.price) : null, levels: e.levels.map(l => ({ type: l.type, role: l.role || '', price: str(l.price), note: l.note || '' })), images: [...(e.images || [])], why: e.kind === 'stop' ? e.why || '' : null });
+const draftOf = e => ({ stop: e.stop && e.stop.state === 'set' ? str(e.stop.price) : null, levels: e.levels.map(l => ({ type: l.type, role: l.role || '', price: str(l.price), note: l.note || '', ...(l.line ? { line: l.line }  : l.to === undefined ? {} : { to: l.to }), ...(l.from ? { from: l.from } : {}) })), images: [...(e.images || [])], why: e.kind === 'stop' ? e.why || '' : null });
 function recorded(e, t) {
   const stop = !e.stop || t.stops.some(s => s.date === e.date && s.stop.state === e.stop.state && (e.stop.state === 'none' || near(s.stop.price, e.stop.price)));
-  const levels = e.levels.every(l => t.doc.levels.some(x => x.type === l.type && near(x.price, l.price) && (!l.note || x.note)));
+  const levels = e.levels.every(l => covers(t.doc.levels, l));
   return stop && levels && !['claim', 'why', 'signal', 'planProfit', 'exitReason', 'byPlan', 'lesson'].some(k => e[k]) && e.images.every(i => t.doc.images.includes(i));
 }
 export function attachProposals(list, proposals, trades) {
@@ -263,8 +265,7 @@ export function withPicture(p, id) {
    גם עסקה אחרת שנראתה וגם תיק שהכניסה הקיימת לא שלו. folded — הצעות
    שנבלעו באירוע של הצעה אחרת, ואין להן מסמך משלהן. */
 const merged = (a, b, splits) => {
-  const k = factor(splits, a.date) / factor(splits, b.date), levels = [...(a.levels || [])];
-  b.levels.forEach(l => { const price = Number((l.price * k).toFixed(6)); const i = levels.findIndex(x => x.type === l.type && near(x.price, price)); if (i < 0) levels.push({ ...l, price }); else if (l.note && !levels[i].note) levels[i] = { ...levels[i], note: l.note }; });
+  const k = factor(splits, a.date) / factor(splits, b.date), levels = b.levels.map(l => scaleLevel(l, p => Number((p * k).toFixed(6)))).reduce(addLevel, a.levels || []);
   const join = (...v) => [...new Set(v.filter(Boolean))].join('\n');
   const why = join(a.why, b.why, a.signal && b.signal !== a.signal ? b.signal : '');
   return { levels, why, images: [...new Set([...(a.images || []), ...b.images])], signal: a.signal || b.signal, planProfit: join(a.planProfit, b.planProfit), stop: a.stop, claim: a.claim };

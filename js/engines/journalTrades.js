@@ -9,7 +9,8 @@
      v: 2, kind: buy · sell · stop · note · fix,
      symbol, accounts: [תיק, …]      כמה תיקים = ניתוח אחד לכמה טריידים
      date, dateKind: exact · seen    seen = נראה בצילום באותו יום, לא יום השינוי
-     levels: [{ price, type: support · resistance · average, role: entry · stop · target, note }]
+     levels: [{ price, type: support · resistance · average, role: entry · stop · target, note,
+                line: [{ date, price } ×2] · to · from }]   קו משופע או אזור (levels.js)
      stop: { state: set · none, price }   none = בלי סטופ בכוונה. אין שדה = לא ידוע
      why, images: [מזהה תמונה או קישור], source: manual · photo · ibkr
      of      — רק ב-fix: האירוע המקורי שמתוקן (לא תיקון קודם שלו: תיקון
@@ -35,6 +36,7 @@ import { PortfolioEngine } from './fifo.js';
 import { splitEvents, withSplitEvents } from './splits.js';
 import { stockTrades } from './trades.js';
 import { groupOf } from './strategy.js';
+import { scaleLevel } from './levels.js';
 
 const num = v => parseFloat(String(v ?? '').replace(/[^\d.-]/g, '')) || 0;
 const day = v => String(v || '').slice(0, 10);
@@ -78,7 +80,9 @@ export function normalizeEvent(input) {
     v: 2, kind: text(input.kind), symbol: text(input.symbol).toUpperCase(),
     accounts: [...new Set((input.accounts || []).map(text).filter(Boolean))],
     date: text(input.date), dateKind: text(input.dateKind) || 'exact',
-    levels: (input.levels || []).map(l => ({ price: number(l.price), type: text(l.type), ...(text(l.role) ? { role: text(l.role) } : {}), ...(text(l.note) ? { note: text(l.note) } : {}) })),
+    levels: (input.levels || []).map(l => ({ price: number(l.price), type: text(l.type), ...(text(l.role) ? { role: text(l.role) } : {}), ...(text(l.note) ? { note: text(l.note) } : {}),
+      ...(l.line ? { line: (Array.isArray(l.line) ? l.line : []).map(p => ({ date: text(p && p.date), price: number(p && p.price) })).sort((a, b) => a.date.localeCompare(b.date)) } : text(l.to) ? { to: number(l.to) } : {}),
+      ...(l.from && !l.line ? { from: text(l.from) } : {}) })),
     why: text(input.why), images: (input.images || []).map(text).filter(Boolean), source: text(input.source) || 'manual',
   };
   bad(!EVENT_KINDS[e.kind], 'סוג אירוע לא מוכר');
@@ -90,6 +94,9 @@ export function normalizeEvent(input) {
   bad(e.levels.some(l => !positive(l.price)), 'מחיר של רמה חייב להיות מספר חיובי');
   bad(e.levels.some(l => !LEVEL_TYPES[l.type]), 'סוג רמה לא מוכר');
   bad(e.levels.some(l => l.role && !LEVEL_ROLES[l.role]), 'תפקיד רמה לא מוכר');
+  bad(e.levels.some(l => l.line && (l.line.length !== 2 || l.line.some(p => !realDay(p.date) || !positive(p.price)) || l.line[0].date === l.line[1].date)), 'לקו משופע צריך שתי נקודות, כל אחת עם תאריך ומחיר');
+  bad(e.levels.some(l => l.from && !realDay(l.from)), 'תאריך התחלה של קו לא תקין');
+  bad(e.levels.some(l => l.to !== undefined && !positive(l.to)), 'לאזור צריך שני מחירים');
   bad(e.images.some(s => !imageOk(s)), 'תמונה: מזהה או קישור https בלבד');
 
   if (input.stop) {
@@ -170,7 +177,7 @@ export const factor = (events, date) => events.reduce((k, e) => (e.date > date ?
 function inTodayPrices(event, splits) {
   const e = event.original ? { ...event, original: inTodayPrices(event.original, splits) } : event, k = factor(splits, e.date);
   if (k === 1) return e;
-  return { ...e, levels: (e.levels || []).map(l => ({ ...l, price: l.price / k })), ...(e.stop && e.stop.price ? { stop: { ...e.stop, price: e.stop.price / k } } : {}) };
+  return { ...e, levels: (e.levels || []).map(l => scaleLevel(l, p => p / k)), ...(e.stop && e.stop.price ? { stop: { ...e.stop, price: e.stop.price / k } } : {}) };
 }
 
 /* ── כשסדר הקניות באותו יום לא ידוע ──

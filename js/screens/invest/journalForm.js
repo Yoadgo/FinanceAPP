@@ -11,6 +11,7 @@ import { shrinkImage } from '../../ui/imageShrink.js';
 import { putImage } from '../../core/store.js';
 import { tradeChart } from '../../ui/tradeChart.js';
 import { LEVEL_TYPES, LEVEL_ROLES, BY_PLAN, accountGroup } from '../../engines/journalTrades.js';
+import { isLine, linePrice, reconcile } from '../../engines/levels.js';
 import { formAll } from '../../engines/journalView.js';
 import { barsOf, saveEvents, voidEvents, tvLink, picture, loadJournal } from './journalData.js';
 import { symLogo } from './journalParts.js';
@@ -19,6 +20,7 @@ import { suggestRow, levelNote, suggestBox, allButton, approve, reject } from '.
 const SIGNALS = ['פריצה', 'ממוצע 150', 'אחר', 'בלי סימן ברור'], PLANS = ['להעלות סטופ אחרי 10%', 'לממש חלק ב-10%', 'להחזיק עד הסטופ'], EXITS = ['הסטופ נתפס', 'מימוש רווח', 'הסיבה לכניסה כבר לא נכונה', 'החלטה ברגע'];
 export const ACCOUNTS = ['איביאי-יועד', 'איביאי-דר', 'IBKR-יועד'], px = v => num(usd(v, { digits: 2 })), str = v => (v === null || v === undefined ? '' : String(Number(Number(v).toFixed(4))));
 
+const copyLevel = l => ({ ...l, price: l.price ? str(l.price) : '', ...(l.line ? { line: l.line.map(p => ({ ...p })) } : {}) });
 /* t — שורה מ-journalView, או null לטרייד חדש · D — מ-loadJournal · onSaved(key) */
 export function openForm(t, D, onSaved, startMode = null) {
   const today = todayIso(), doc = t && t.doc, simple = !!t && !t.active, bars = t && !t.pending ? barsOf(D, t.symbol) : [], root = document.getElementById('drawer-root'), from = document.activeElement;
@@ -35,8 +37,8 @@ export function openForm(t, D, onSaved, startMode = null) {
     };
   };
   const K = known(t), f = {
-    symbol: '', account: ACCOUNTS[0], date: today, qty: str(claim.qty), px: str(claim.price), ...K,
-    levels: doc && doc.entry && (doc.entry.levels || []).length ? doc.entry.levels.map(l => ({ ...l, price: str(l.price) })) : t && t.suggest.some(s => s.shown.levels.length) ? [] : [{ type: 'support', price: '', role: 'stop' }],
+    symbol: '', account: ACCOUNTS[0], date: today, noteDate: last, qty: str(claim.qty), px: str(claim.price), ...K,
+    levels: doc && doc.entry && (doc.entry.levels || []).length ? doc.entry.levels.map(copyLevel) : t && t.suggest.some(s => s.shown.levels.length) ? [] : [{ type: 'support', price: '', role: 'stop' }],
     stop: '', stopDate: t && !t.stops.length && (!t.pending || t.qty) ? t.start : last, stopWhy: '', next: false, note: '',
     /* לכל לשונית התמונות שלה: של הכניסה ושל היציאה נשמרות באירוע שלהן */
     pics: { ...K.pics, stop: [], note: [] },
@@ -74,7 +76,7 @@ export function openForm(t, D, onSaved, startMode = null) {
   const field = (label, hint, ...kids) => h('div', { class: 'jr-f' }, h('span', { class: 'l' }, label, hint ? h('small', null, hint) : null), kids);
   const input = (k, label, o = {}) => { const el = h('input', { type: 'text', 'aria-label': label, placeholder: o.ph, class: o.money ? 'p' : null, inputmode: o.money ? 'decimal' : null, maxlength: '4000' }); el.value = f[k]; el.addEventListener('input', () => { if (o.money) el.value = el.value.replace(/[^\d.]/g, ''); if (o.upper) el.value = el.value.toUpperCase(); f[k] = el.value; touched(); follow(); }); return el; };
   const area = (obj, k, label, ph) => { const el = h('textarea', { rows: '2', maxlength: '4000', 'aria-label': label, placeholder: ph }); el.value = obj[k]; el.addEventListener('input', () => { obj[k] = el.value; touched(); }); return el; };
-  const date = (k, label, min, max) => { const el = h('input', { type: 'date', 'aria-label': label, min, max }); el.value = f[k]; el.addEventListener('change', () => { f[k] = el.value; if (k === 'stopDate') stopDated = true; touched(); if (k === 'date' && !t && !stopDated) { f.stopDate = f.date; paint(); } else follow(); }); return el; };
+  const date = (k, label, min, max) => { const el = h('input', { type: 'date', 'aria-label': label, min, max }); el.value = f[k]; el.addEventListener('change', () => { f[k] = el.value; if (k === 'stopDate') stopDated = true; touched(); if (k === 'date' && !t) { if (!stopDated) f.stopDate = f.date; f.levels.filter(l => l.line).forEach(reprice); paint(); } else follow(); }); return el; };
   const chips = (k, options) => h('div', { class: 'jr-chips' }, options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return h('button', { type: 'button', 'aria-pressed': String(f[k] === v), onclick: () => { f[k] = f[k] === v ? '' : v; touched(); paint(); } }, l); }));
   const check = (k, label) => { const el = h('input', { type: 'checkbox' }); el.checked = f[k]; el.addEventListener('change', () => { f[k] = el.checked; if (k === 'noStop' && f.noStop) f.stop = ''; touched(); paint(); }); return h('label', null, el, label); };
   const select = (l, k, names, label) => { const el = h('select', { 'aria-label': label }, k === 'role' ? h('option', { value: '' }, 'בלי תפקיד') : null, Object.entries(names).map(([v, n]) => h('option', { value: v }, k === 'role' ? `ל${n}` : n))); el.value = l[k] || ''; el.addEventListener('change', () => { l[k] = el.value; touched(); follow(); }); return el; };
@@ -94,9 +96,7 @@ export function openForm(t, D, onSaved, startMode = null) {
     ['why', 'signal', 'plan', 'noStop', 'reason', 'byPlan', 'lesson', 'outDate'].forEach(k => { if (f[k] === was[k]) f[k] = now[k]; });
     Object.keys(now.days).forEach(d => { if ((f.days[d] || '') === (was.days[d] || '')) f.days[d] = now.days[d]; });
     ['in', 'out'].forEach(k => f.pics[k].push(...now.pics[k].filter(i => !was.pics[k].includes(i))));
-    const added = ((t.doc.entry && t.doc.entry.levels) || []).filter(l => !had.some(x => x.type === l.type && str(x.price) === str(l.price)));
-    f.levels.forEach(l => { const a = had.find(x => x.type === l.type && str(x.price) === l.price), b = t.doc.entry && (t.doc.entry.levels || []).find(x => x.type === l.type && str(x.price) === l.price); if (b && (l.note || '') === ((a && a.note) || '')) l.note = b.note || ''; });
-    if (added.length) f.levels = [...f.levels.filter(l => l.price), ...added.map(l => ({ ...l, price: str(l.price) }))];
+    f.levels = reconcile(f.levels, had, (t.doc.entry && t.doc.entry.levels) || []).map(copyLevel);
     paint();
   };
   const again = () => refresh().catch(e => toast(`הרענון נכשל: ${e.message || e}`));
@@ -116,10 +116,22 @@ export function openForm(t, D, onSaved, startMode = null) {
     drop.addEventListener('dragover', e => e.preventDefault()); drop.addEventListener('drop', e => { e.preventDefault(); [...e.dataTransfer.files].forEach(addFile); });
     return field('הצילום שלך מ-TradingView', 'תמונה או קישור', drop, list.length ? h('div', { class: 'jr-pics' }, list.map((p, i) => h('span', null, p.blob ? h('img', { src: p.url, alt: 'התמונה שצורפה' }) : picture(typeof p === 'string' ? p : p.id), h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { list.splice(i, 1); touched(); paint(); } }, 'הסרה')))) : null);
   };
+  /* הצורה של הרמה, כמו ב-TradingView: מחיר, אזור או קו משופע */
+  const startDay = () => (doc && doc.entry ? doc.entry.date : t ? t.start : f.date);
+  const reprice = l => { const v = isLine(l) ? linePrice(l.line, bars.map(b => b.date), startDay()) : null; l.price = v > 0 ? str(v) : ''; };
+  const shapeRow = (l, price) => {
+    const kind = l.line ? 'line' : l.to !== undefined ? 'zone' : '', el = h('select', { 'aria-label': 'צורה' }, [['', 'קו אופקי'], ['zone', 'אזור'], ['line', 'קו משופע']].map(([v, n]) => h('option', { value: v }, n)));
+    el.value = kind;
+    el.addEventListener('change', () => { delete l.line; delete l.to; delete l.from; if (el.value === 'zone') l.to = ''; if (el.value === 'line') l.line = [{ date: '', price: '' }, { date: '', price: '' }]; touched(); paint(); });
+    const money = (o, k, label) => { const i = h('input', { type: 'text', class: 'p', inputmode: 'decimal', placeholder: 'מחיר', 'aria-label': label }); i.value = o[k] ? str(o[k]) : ''; i.addEventListener('input', () => { i.value = i.value.replace(/[^\d.]/g, ''); o[k] = i.value; done(); }); return i; };
+    const when = (o, label) => { const i = h('input', { type: 'date', max: today, 'aria-label': label }); i.value = o.date; i.addEventListener('change', () => { o.date = i.value; done(); }); return i; };
+    const done = () => { if (l.line) { reprice(l); price.value = l.price; } touched(); follow(); };
+    return h('div', { class: 'jr-shape' }, el, kind === 'zone' ? ['עד', money(l, 'to', 'הקצה השני של האזור')] : kind === 'line' ? l.line.map((o, i) => h('span', null, i ? 'דרך' : 'מ-', when(o, `נקודה ${i + 1}, תאריך`), money(o, 'price', `נקודה ${i + 1}, מחיר`))) : null);
+  };
   const levelsField = () => field('תמיכות והתנגדויות', 'שעליהן בנית', here(isLevel), f.levels.map((l, i) => {
-    const p = h('input', { type: 'text', class: 'p', inputmode: 'decimal', placeholder: 'מחיר', 'aria-label': 'מחיר הרמה' }); p.value = l.price;
+    const p = h('input', { type: 'text', class: 'p', inputmode: 'decimal', placeholder: 'מחיר', 'aria-label': 'מחיר הרמה' }); p.value = l.price; p.readOnly = !!l.line; if (l.line) p.title = 'ערך הקו ביום הכניסה, מחושב משתי הנקודות. קו שמתחיל אחרי הכניסה: ערכו בנקודה הראשונה';
     p.addEventListener('input', () => { p.value = p.value.replace(/[^\d.]/g, ''); l.price = p.value; touched(); follow(); });
-    return h('div', { class: 'jr-lv' }, select(l, 'type', LEVEL_TYPES, 'סוג הרמה'), p, select(l, 'role', LEVEL_ROLES, 'למה היא משמשת'), h('button', { type: 'button', class: 'btn sm ghost', 'aria-label': 'להוריד את הרמה', onclick: () => { f.levels.splice(i, 1); touched(); paint(); } }, '×'), levelNote(l, touched));
+    return h('div', { class: 'jr-lv' }, select(l, 'type', LEVEL_TYPES, 'סוג הרמה'), p, select(l, 'role', LEVEL_ROLES, 'למה היא משמשת'), h('button', { type: 'button', class: 'btn sm ghost', 'aria-label': 'להוריד את הרמה', onclick: () => { f.levels.splice(i, 1); touched(); paint(); } }, '×'), shapeRow(l, p), levelNote(l, touched));
   }), h('button', { type: 'button', class: 'btn sm ghost jr-more', onclick: () => { f.levels.push({ type: 'resistance', price: '', role: 'target' }); paint(); } }, '+ עוד רמה'));
 
   /* מה הסטופ אומר בכסף, והגרף, תוך כדי הקלדה */
@@ -150,7 +162,7 @@ export function openForm(t, D, onSaved, startMode = null) {
         field('מה אעשה כשארוויח', null, chips('plan', PLANS), area(f, 'plan', 'מה אעשה כשארוויח', 'או במילים שלך')), picField()] : null,
       mode === 'stop' ? [stopField(), field('למה', null, area(f, 'stopWhy', 'למה שינית את הסטופ', 'למשל: תמיכה חדשה')), picField()] : null,
       mode === 'out' ? [field('למה יצאתי', null, chips('reason', EXITS)), field('לפי התוכנית?', null, chips('byPlan', Object.entries(BY_PLAN))), field('מה למדתי', null, area(f, 'lesson', 'מה למדתי', 'משפט אחד')), field('מתי יצאתי', null, h('div', null, date('outDate', 'מתי יצאתי', t.start, last))), picField()] : null,
-      mode === 'note' ? [field('הערה', null, area(f, 'note', 'הערה', 'מה חשוב לזכור?')), picField()] : null);
+      mode === 'note' ? [field('הערה', null, area(f, 'note', 'הערה', 'מה חשוב לזכור?')), field('על איזה יום', null, h('div', null, date('noteDate', 'היום של ההערה', t.start, last))), picField()] : null);
     follow(); body.scrollTop = y;
   }
 

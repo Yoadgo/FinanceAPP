@@ -9,6 +9,7 @@ const Y = 'איביאי-יועד', K = 'IBKR-יועד', D = 'איביאי-דר',
 const T = o => ({ Portfolio: Y, Currency: '$', Fees: 0, TotalILS: 0, TotalFX: 0, EstimatedTax: 0, Commission: 5, Name: 'ZS US', Symbol: 'ZS', ...o });
 const buy = (Date, Qty, ExecutionRate, o) => T({ Date, Type: 'קניה חול מטח', Qty, ExecutionRate, TotalFX: -Qty * ExecutionRate - 5, ...o });
 const sell = (Date, Qty, ExecutionRate, o) => T({ Date, Type: 'מכירה חול מטח', Qty, ExecutionRate, TotalFX: Qty * ExecutionRate - 5, ...o });
+import { lineAt, linePrice, addLevel, covers, reconcile } from '../js/engines/levels.js';
 const px = { ZS: { price: 110, asOf: '2026-12-24' } };
 /* מסד קטן: save כותב, view קורא מחדש — כמו במסך */
 function book(list, o = {}) {
@@ -261,4 +262,41 @@ section('מסך היומן: כל הפעולות, והערה על כל פעולה
   eq(`${WL[0].suggest.length}|${WL[0].suggest[0].draft.why}`, '1|פספסתי בטרום מסחר', 'ההסבר מוצע, ואפשר לערוך אותו');
   const WR = acceptEvents(WL[0].suggest, WL[0], W.entries); WR.events.forEach((e, i) => W.entries.push({ ...e, id: WR.ids[i], createdAt: 99 }));
   eq(`${W.view().list[0].stops.length}|${W.view().list[0].stops[0].why}`, '1|פספסתי בטרום מסחר', 'ואחרי אישור יש סטופ אחד, עם ההסבר');
+}
+
+section('קווים כמו ב-TradingView: קו משופע ואזור');
+{
+  const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15'], line = [{ date: '2026-12-07', price: 120 }, { date: '2026-12-09', price: 116 }];
+  eq([lineAt(line, days, '2026-12-11'), lineAt(line, days, '2026-12-14'), lineAt(line, days, '2026-12-04')].join(), '112,110,', 'הקו ישר לפי ימי מסחר: סוף שבוע הוא צעד אחד, ולפני הנקודה הראשונה אין קו');
+  eq(lineAt(line, days.slice(2), '2026-12-14'), 110, 'נקודה מלפני המחירים שיש לנו: לפי ימי חול');
+  const B = book([buy('2026-12-14', 10, 112)]), t = () => B.view().list[0], L = o => ({ type: 'resistance', role: 'entry', ...o });
+  B.save(t(), 'in', F({ why: 'פריצה', levels: [L({ price: '111' }), L({ price: '105', role: '', note: 'שלי' }), { type: 'support', price: '101' }] }));
+  const P = readProposals({ v: 1, proposals: [{ id: 'shape', event: { v: 2, kind: 'buy', symbol: 'ZS', accounts: [Y], date: '2026-12-14', source: 'photo', levels: [L({ price: 110, line, note: 'קו' }), { price: 105, to: 101, type: 'resistance', from: '2026-12-08' }] } }] }), list = B.view().list;
+  attachProposals(list, P, journalTrades({ rows: Classifier.enrichAll([buy('2026-12-14', 10, 112)]), prices: px, entries: [...B.entries, { ...P[0].event, id: 'ja-shape', createdAt: 90 }] }).trades);
+  eq(list[0].suggest.length, 1, 'קו שנרשם כמחיר בודד: הצורה מוצעת');
+  const R = acceptEvents(list[0].suggest, list[0], B.entries); R.events.forEach((e, i) => B.entries.push({ ...e, id: R.ids[i], createdAt: 99 }));
+  eq(t().doc.levels.map(l => [l.price, l.to || '', l.line ? 'קו' : '', l.note || ''].join('|')).join(' · '), '110||קו|קו · 105|101||שלי', 'המחיר הבודד הפך לקו, האזור החליף את שני הקצוות, וההערה שלי נשארה');
+  eq(t().doc.levels[1].from, '2026-12-08', 'גם היום שממנו האזור מצויר');
+  eq(B.save(t(), 'in', F({ why: 'פריצה', levels: t().doc.entry.levels.map(l => ({ ...l, price: String(l.price) })) })).problems.length, 1, 'שמירת הטופס בלי שינוי לא מאבדת את הקו');
+  eq(B.save(t(), 'in', F({ why: 'פריצה', levels: [L({ price: '', line: [{ date: '', price: '' }, { date: '', price: '' }] })] })).problems.length > 0, true, 'קו בלי שתי נקודות לא נשמר');
+  /* פיצול 2:1: גם הנקודות של הקו והקצה של האזור מותאמים, ונשמרים במחיר המקורי */
+  const S = book([buy('2026-12-14', 10, 112)], { splits: [{ symbol: 'ZS', date: '2026-12-18', ratio: 2 }] }), st = () => S.view().list[0];
+  S.save(st(), 'in', F({ why: 'א', levels: [L({ price: '55', line: line.map(p => ({ ...p, price: p.price / 2 })) }), { type: 'support', price: '50', to: '48' }] }));
+  eq(`${S.entries.at(-1).levels[0].line[0].price}|${S.entries.at(-1).levels[1].to}|${st().doc.levels[0].line[1].price}|${st().doc.levels[1].to}`, '120|96|58|48', 'פיצול');
+  B.save(t(), 'note', F({ note: 'מאוחרת', noteDate: '2026-12-15' }));
+  eq(B.entries.at(-1).date, '2026-12-15', 'הערה נרשמת על היום שבחרתי');
+  eq(B.save(t(), 'note', F({ note: 'א', noteDate: '2026-12-01' })).problems.join(), 'היום של ההערה צריך להיות בתוך הטרייד', 'הערה לפני הטרייד לא נעלמת בשקט');
+
+  /* ממצאי הסקירה (26.12) */
+  eq(lineAt(line, [], '2026-12-14'), 110, 'טרייד חדש בלי מחירים: לפי ימי חול');
+  eq(linePrice(line, days, '2026-12-01'), 120, 'קו שמתחיל אחרי הכניסה: ערכו בנקודה הראשונה');
+  const S1 = { type: 'support', price: 101, role: 'stop', note: 'שלי' }, Z = L({ price: 105, to: 101 }), show = l => l.map(x => `${x.price}${x.to ? `-${x.to}` : ''}${x.line ? 'קו' : ''}${x.role ? `/${x.role}` : ''}${x.note ? `/${x.note}` : ''}`).join(' ');
+  eq(show(addLevel([S1], Z)), '101/stop/שלי 105-101/entry', 'אזור לא מוחק רמה עם תפקיד או הערה');
+  eq(show(addLevel([L({ price: 111, role: 'target' }), L({ price: 110 })], L({ price: 110, line }))), '111/target 110קו/entry', 'קו מחליף את המחיר שלו ולא רמה קרובה');
+  eq([covers([Z], L({ price: 105, to: 95 })), covers([Z], L({ price: 105 })), addLevel([Z], L({ price: 105, to: 95 })).length].join(), 'false,true,2', 'אזור אחר הוא רמה אחרת');
+  const typed = { type: 'support', price: '', line: [{ date: '2026-12-07', price: '9' }, { date: '', price: '' }] };
+  eq(show(reconcile([{ ...L({ price: '105' }), note: 'חדש' }, { type: 'resistance', price: '111', role: 'entry' }, typed], [L({ price: 105 }), L({ price: 111 })], [Z, L({ price: 110, line })])), '105-101/entry/חדש 110קו/entry קו', 'אישור בתוך הטופס: הצורה נכנסת, וההערה והקו שבהקלדה נשארים');
+  eq(show(reconcile([], [L({ price: 105 })], [Z])), '', 'רמה שהוסרה בטופס לא חוזרת');
+  const bad = readProposals({ v: 1, proposals: [[null, null], { a: 1 }].map((x, i) => ({ id: `bad${i}`, event: { v: 2, kind: 'buy', symbol: 'ZS', accounts: [Y], date: '2026-12-14', source: 'photo', levels: [L({ price: 1, line: x })] } })) });
+  eq(bad.map(x => x.problems.length).join(), '1,1', 'קו משובש פוסל רק את ההצעה שלו');
 }

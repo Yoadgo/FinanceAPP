@@ -105,7 +105,7 @@ function sidePanel({ D, t, edit, reload, redraw }) {
   return h('section', { class: 'panel jr-side' },
     h('div', { class: 'panel-h' }, h('div', { class: 'jr-who' }, symLogo(t.symbol), h('span', null, h('b', { class: 'num' }, t.symbol), h('small', null, `${t.portfolios.join(', ')}, ${when}`))),
       h('div', { class: 'tools' }, h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => edit(t) }, t.missing.length ? 'להשלים' : 'עדכון'), t.pending ? removeBtn(t.events, t.accounts, () => reload(), 'מחיקת הרישום') : h('a', { class: 'btn sm ghost', href: stockHref(t.symbol) }, 'לכרטיס הנייר'))),
-    h('div', { class: 'jr-tabs' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'מה מוצג על הטרייד' }, [['trade', 'הטרייד'], ['acts', 'היסטוריה']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(side === k), onclick: () => { side = k; redraw(); } }, l)))),
+    h('div', { class: 'jr-tabs' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'מה מוצג על הטרייד' }, [['trade', 'הטרייד'], ['acts', 'היסטוריה']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(side === k), onclick: () => { side = k; redraw(); } }, l))), side === 'acts' ? h('button', { type: 'button', class: 'btn sm', onclick: () => edit(t, 'note') }, '+ הערה') : null),
     side === 'acts' ? h('div', { class: 'panel-b' }, actionsTable(t, { entries: D.entries, onChange: () => reload() }))
     : h('div', { class: 'panel-b' }, suggestPanel(t, D, () => reload()),
       t.pending ? null : h('div', { class: 'jr-minis' }, mini('כניסה, בממוצע', usd(t.avgBuy, { digits: 2 })), mini(t.open ? 'מחיר עכשיו' : 'יציאה, בממוצע', usd(t.price, { digits: 2 })),
