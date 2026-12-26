@@ -84,9 +84,12 @@ export function pastView({ flows, eff, pots = [], loans = [], bankTo = '', today
       house, loanCash, other: uncounted(f.movedRows), left: r2(f.income - spend - house - loanCash - cash),
     };
   });
+  /* המצטבר רק מחודשים מלאים (יועד, 26.12.2026). חלקי מוצג בנפרד */
+  const full = months.filter(m => !m.partial);
   return {
-    months,
-    cash: sum(months, m => m.cash), study: sum(months, m => m.study), principal: sum(months, m => m.principal), total: sum(months, m => m.total),
+    months, from: full.length ? full[0].month : '',
+    skipped: months.filter(m => m.partial && (m.cash || m.total)),
+    cash: sum(full, m => m.cash), study: sum(full, m => m.study), principal: sum(full, m => m.principal), total: sum(full, m => m.total),
     noTerms: loans.filter(l => l.status === 'needs').length,
   };
 }

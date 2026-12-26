@@ -58,13 +58,16 @@ export function pastPanel({ D, eff, flows, loans }) {
       h('span', { class: 'hm-nm' }, nameOf(m.month), m.partial ? h('small', null, ' חלקי') : null),
       h('small', { class: m.cash < 0 ? 'down' : null }, 'מזומן ', h('span', { class: 'num' }, kIls(m.cash))))));
 
+    const full = list.filter(m => !m.partial);
     head.replaceChildren(h('h2', null, 'כמה חסכתם'), V.months.length > SHOWN
       ? h('button', { type: 'button', class: 'btn sm ghost', 'aria-pressed': String(ui.all), onclick: () => { ui.all = !ui.all; draw(); } }, ui.all ? 'להציג חצי שנה' : 'להציג הכול') : null);
     mount(box,
       h('div', { class: 'hm-hero' },
-        h('div', null, h('small', null, `מזומן שעבר לחיסכון, מאז ${nameOf(V.months[0].month)} ${V.months[0].month.slice(0, 4)}`), h('span', { class: `hm-v ${tone(V.cash)}` }, num(ils0(V.cash)))),
+        h('div', null, h('small', null, V.from ? `מזומן שעבר לחיסכון, מאז ${nameOf(V.from)} ${V.from.slice(0, 4)}` : 'מזומן שעבר לחיסכון, עוד אין חודש מלא'), h('span', { class: `hm-v ${tone(V.cash)}` }, num(ils0(V.cash)))),
         h('div', { class: 'hm-sec' }, h('small', null, 'ביחד עם ההשתלמות וקרן ההלוואות'), num(ils0(V.total))),
-        h('div', { class: 'hm-sec' }, h('small', null, `מזומן ב-${list.length} החודשים`), num(ils0(list.reduce((a, m) => a + m.cash, 0))))),
+        h('div', { class: 'hm-sec' }, h('small', null, `מזומן ב-${full.length} החודשים המלאים`), num(ils0(full.reduce((a, m) => a + m.cash, 0))))),
+      V.skipped.length ? h('p', { class: 'small muted' }, 'לא נספר במצטבר, כי החודש חלקי: ',
+        V.skipped.flatMap((m, i) => [i ? ' · ' : '', `${nameOf(m.month)}, מזומן `, num(signed(m.cash)), ' וביחד ', num(signed(m.total))])) : null,
       h('div', { class: 'hm-key hm-leg' }, h('b', null, `${nameOf(sel.month)} ${sel.month.slice(0, 4)}`),
         PARTS.map(([k, c, label]) => h('span', null, h('i', { class: c }), `${label} `, num(ils0(sel[k])),
           k === 'study' && study.length && sel.month > studyTo ? ' (עוד לא נקלטה)' : null)),
