@@ -14,12 +14,9 @@ const full = flows.slice(0, 2);
 
 section('בית — החודש והחודש הבא');
 {
-  eq(H.homeMonth(['2026-11', '2026-12'], '2026-12-24'), '2026-12', 'החודש של היום');
-  eq(H.homeMonth(['2026-11', '2026-12'], '2027-01-03'), '2026-12', 'חודש בלי תנועות: האחרון שיש');
-  const o = H.outlook(flows[2]);
-  eq(`${o.income}|${o.running}|${o.left}|${o.leftRunning}`, '1000|275|-175|725', 'צפי: מה שקרה ומה שעוד צפוי');
-  const bars = H.savingBars(flows, '2026-12');
-  eq(`${bars[2].left}|${bars[2].expected}|${bars[0].left}|${bars[0].expected}`, '-175|true|700|false', 'העמודה של החודש זהה למספר הראשי');
+  eq(H.homeMonth(flows, full), '2026-11', 'החודש האחרון שהושלם, לא החלקי');
+  eq(H.homeMonth(flows, []), '2026-12', 'אין אף חודש מלא: האחרון שיש');
+  eq(H.homeMonth([], []), null, 'בלי נתונים אין חודש');
   const planned = { items: { a: { month: '2027-01', label: 'ביטוח', amount: 80 }, z: { month: '2027-03', label: 'טיול', amount: 500 }, gone: null } };
   const n = H.nextView({ full, planned, month: '2026-12' });
   eq(`${n.month}|${n.income}|${n.running}|${n.planned}|${n.left}`, '2027-01|1000|375|80|545', 'הכנסה ממוצעת פחות חודש ממוצע פחות מה שתוכנן');

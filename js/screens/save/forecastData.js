@@ -35,7 +35,7 @@ export async function loadForecast() {
 /* ── מה שכל חישוב קדימה צריך ── משותף לתחזית, לדירה, לקופות ולבית, כדי
    שאותו מספר ייצא זהה בכולם. יכולת החיסכון: חודשים מלאים בלבד. */
 export function outlookOf({ spend, pots, doc, today, portfolio = null }) {
-  const start = today.slice(0, 7), { eff, flows } = F.flowsOf(spend, start), cap = capacity(F.fullMonths(flows, spend.bank, today));
+  const start = today.slice(0, 7), { eff, flows } = F.flowsOf(spend), cap = capacity(F.fullMonths(flows, spend.bank, spend.bankTo));
   const G = fundGroups(pots.filter(p => !p.voided), today), funds = [...G.liquid, ...G.later].map(p => ({ ...p, monthly: effectiveMonthly(p).value }));
   const loans = loansView(spend.bank, spend.loans, today), LK = loansKnown(loans, cap.months.map(m => m.month), start);
   const house = houseView({ doc: spend.house, bank: spend.bank, loans, today }), plan = house ? mortgagePlan(house, spend.house) : null;

@@ -2,7 +2,7 @@
    FLOW VIEW — "כמה נשאר בחודש". טהור, נבדק ב-node. משותף ל"עו"ש
    ותזרים" ולבית, כדי ששני המסכים יראו תמיד אותו מספר.
 
-   בסיס: מועד החיוב, כמו engines/savings.js, והסכומים זהים לו (בדיקה).
+   החודש: engines/month.js, כמו engines/savings.js, והסכומים זהים לו (בדיקה).
    ההוצאות מתחלקות לשתיים בלבד (יועד, 24.12.2026):
      שוטפות     — כל מה שלא סומן אחרת.
      חד-פעמיות  — מה שסומן חד-פעמי, וכל מה ששייך לטיול (תג).
@@ -12,32 +12,34 @@
    חישוב קדימה (specialIn = כמה כאלה היו בחודש).
    ================================================================ */
 import { creditBucket } from './ingestPlan.js';
+import { coverage, isFull, isSaving, monthOfBank, monthOfBill, nextMonth, prevMonth } from './month.js';
 import { monthSavings, ONCE_IN } from './savings.js';
 import { net, bankEffective, BUCKET, PENDING } from './spend.js';
 
 const r2 = v => Math.round(v * 100) / 100;
 const add = (list, f) => r2(list.reduce((a, x) => a + f(x), 0));
-export { ONCE_IN };
+export { ONCE_IN, nextMonth, prevMonth };
 const SALARY = 'משכורת';
 const sig = d => String(d || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
-export const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };
 
 /* bank = spend.bankEffective · rows = spend.rowOf · oneOff = settings/oneOff */
 export function monthFlow({ month, bank, rows, oneOff = null, goal = 0 }) {
   const marked = id => !!(oneOff && oneOff.items && oneOff.items[id]);
   const byId = Object.fromEntries(rows.map(r => [r.id, r]));
   const isSpecial = r => { const t = byId[r.offsetOf] || {}; return !!(r.oneOff || r.tag || t.oneOff || t.tag); };
-  const mine = bank.filter(r => String(r.date).slice(0, 7) === month);
+  const mine = bank.filter(r => monthOfBank(r) === month);
   const income = mine.filter(r => r.effBucket === BUCKET.income).map(r => ({ row: r, v: r2(r.amount - (r.offsetUsed || 0)) })).filter(x => x.v);
   const spend = [
     ...mine.filter(r => r.effBucket === BUCKET.consume).map(r => ({ row: r, v: r2(-r.amount), credit: false, special: marked(r.id) })),
-    ...rows.filter(r => r.billing === month && creditBucket(r.cat) === BUCKET.consume).map(r => ({ row: r, v: net(r), credit: true, special: isSpecial(r) })),
+    ...rows.filter(r => monthOfBill(r.billing) === month && creditBucket(r.cat) === BUCKET.consume).map(r => ({ row: r, v: net(r), credit: true, special: isSpecial(r) })),
   ];
   const salary = add(income.filter(x => x.row.category === SALARY), x => x.v);
   const S = monthSavings({ month, bank, credit: rows.map(r => ({ billingKey: r.billing, charge: net(r), category: r.cat })), goal, creditBucket });
+  /* saved = כמה מזה עבר לחיסכון או לתיק. מוצג בלבד: זו לא הוצאה */
+  const saved = add(mine.filter(isSaving), r => -r.amount);
   const inSum = add(income, x => x.v), specialIn = add(income.filter(x => ONCE_IN.includes(x.row.category)), x => x.v), special = add(spend.filter(x => x.special), x => x.v), running = add(spend.filter(x => !x.special), x => x.v);
   return {
-    month, income: inSum, specialIn, salary, running, special, left: r2(inSum - running - special), leftRunning: r2(inSum - specialIn - running),
+    month, saved, income: inSum, specialIn, salary, running, special, left: r2(inSum - running - special), leftRunning: r2(inSum - specialIn - running),
     incomeRows: income, runningRows: spend.filter(x => !x.special), specialRows: spend.filter(x => x.special),
     movedRows: mine.filter(r => r.effBucket === BUCKET.transfer || r.effBucket === BUCKET.capital),
     openRows: mine.filter(r => !r.effBucket),
@@ -47,13 +49,6 @@ export function monthFlow({ month, bank, rows, oneOff = null, goal = 0 }) {
   };
 }
 
-/* החודש האחרון חלקי כשהעו"ש נקלט לפני סופו: לא נכנס לממוצע. */
-export function partialMonth(bank) {
-  const last = bank.reduce((m, r) => (r.date > m ? r.date : m), '');
-  if (!last) return null;
-  const [y, m] = last.split('-').map(Number);
-  return Number(last.slice(8, 10)) < new Date(Date.UTC(y, m, 0)).getUTCDate() ? { month: last.slice(0, 7), until: last } : null;
-}
 
 /* ── החודשים של כל המסכים ── data = מה ש-loadSpend מחזיר. הבית, העו"ש
    והתחזית בונים את החודשים כאן בלבד, ולא כל אחד לבד. */
@@ -63,11 +58,11 @@ export function flowsOf(data, upTo = null) {
   return { eff, flows: months.map(month => monthFlow({ month, bank: eff, rows: data.rows, oneOff: data.oneOff })) };
 }
 
-/* "חודש ממוצע" בכל המסכים: החודשים המלאים, עד 12 האחרונים. בלי החודש
-   הנוכחי ובלי חודש שנקלט חלקית. today = 'YYYY-MM-DD'. */
-export function fullMonths(flows, bank, today) {
-  const cut = partialMonth(bank), now = today.slice(0, 7);
-  return flows.filter(f => f.month < now && !(cut && f.month === cut.month)).slice(-12);
+/* "חודש ממוצע" בכל המסכים: החודשים המלאים, עד 12 האחרונים. חודש שהעו"ש לא
+   מכסה את כולו (הנוכחי, או הראשון במסד) לא נכנס. until = עד מתי נקלט העו"ש. */
+export function fullMonths(flows, bank, until = '') {
+  const cover = coverage(bank, until);
+  return flows.filter(f => isFull(f.month, cover)).slice(-12);
 }
 
 /* כסף שסומן כהחזר על הוצאה ועוד לא קוזז מולה: לא הכנסה, וההוצאה עדיין
@@ -85,20 +80,18 @@ const bankCat = row => (row.rec ? CARD_LUMP : row.category || PENDING);
 export const catOf = x => (x.credit ? x.row.cat || PENDING : bankCat(x.row));
 
 /* מה ששולם ישר מהחשבון, באותו מבנה כמו spend.consumeRows, כדי ש"על מה
-   הוצאנו" יכלול גם אותו. לפי קנייה, חיוב כרטיס בלי פירוט שייך לחודש שלפניו,
-   כמו כל שאר הקניות בכרטיס. r.bank = התנועה המקורית. */
-export const prevMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`; };
-export function bankConsume(eff, { basis = 'billing', oneOff = null, notes = null } = {}) {
+   הוצאנו" יכלול גם אותו. r.bank = התנועה המקורית. */
+export function bankConsume(eff, { oneOff = null, notes = null } = {}) {
   const at = (doc, id) => (doc && doc.items && doc.items[id]) || null;
   return eff.filter(r => r.effBucket === BUCKET.consume).map(b => {
-    const mark = at(oneOff, b.id), note = at(notes, b.id), paid = String(b.date).slice(0, 7), v = r2(-b.amount), cat = bankCat(b), sub = b.rec ? '' : b.subcategory || '';
-    const r = { id: b.id, bank: b, date: b.date, card: 'עו"ש', billing: paid, merchant: String(b.desc || ''), norm: String(b.desc || '').replace(/\s*\d{3,}\s*$/, '').trim() || cat,
+    const mark = at(oneOff, b.id), note = at(notes, b.id), month = monthOfBank(b), v = r2(-b.amount), cat = bankCat(b), sub = b.rec ? '' : b.subcategory || '';
+    const r = { id: b.id, bank: b, date: b.date, card: 'עו"ש', billing: month, merchant: String(b.desc || ''), norm: String(b.desc || '').replace(/\s*\d{3,}\s*$/, '').trim() || cat,
       charge: v, back: 0, cat, sub, tag: '', oneOff: !!mark, memo: (mark && mark.note) || (note && note.note) || '' };
-    return { r, month: basis === 'date' && b.rec ? prevMonth(paid) : paid, v, cat, sub, tag: '', kind: mark ? 'oneoff' : 'regular' };
+    return { r, month, v, cat, sub, tag: '', kind: mark ? 'oneoff' : 'regular' };
   });
 }
 
-export const flowMonths = bank => [...new Set(bank.map(r => String(r.date).slice(0, 7)))].sort();
+export const flowMonths = bank => [...new Set(bank.map(monthOfBank))].sort();
 
 /* ממוצע לחודש שלם. steady = ההכנסה שחוזרת, בלי מתנות והחזרי ביטוח. אין אף חודש שלם → null, לא 0. */
 export function averages(flows, partial = null) {

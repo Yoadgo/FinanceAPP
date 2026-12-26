@@ -21,6 +21,7 @@ import { timeChart, PALETTE } from '../../ui/charts.js';
 import { hrefOf } from '../../core/routes.js';
 import { ils, todayIso } from '../../core/format.js';
 import * as V from '../../engines/forecastView.js';
+import { BANK_DAY, SAVE_DAY } from '../../engines/month.js';
 import { hasHouse, ownPath } from '../../engines/house.js';
 import { loadSpend } from '../spend/data.js';
 import { MONTHS } from '../spend/common.js';
@@ -125,7 +126,7 @@ function strip({ cap, sel, base }) {
 function capacityPanel({ cap, open }) {
   const more = h('a', { class: 'small', href: hrefOf('spend', 'cashflow') }, 'לעו"ש ותזרים');
   if (!cap.n) return panel('יכולת החיסכון', more, emptyState({ title: 'אין עדיין חודש מלא', text: 'יכולת החיסכון מחושבת מהעו"ש ומהאשראי: מה שנכנס פחות מה שיצא, בכל חודש. בינתיים אפשר לבנות תרחיש עם סכום קבוע.' }));
-  return panel('יכולת החיסכון', more,
+  return panel(['יכולת החיסכון ', explain('איך מחושבת יכולת החיסכון', 'ממוצע של חודשים מלאים בלבד. חודש שעוד לא נקלט כולו לא נכנס.', `כל חודש: קניות האשראי שלו, והחשבון עד ה-${BANK_DAY} בחודש שאחריו. העברה לחיסכון או לתיק, עד ה-${SAVE_DAY}, היא לא הוצאה.`)], more,
     h('div', { class: 'panel-b fit fc-cap' },
       periodBars({ items: cap.months.map(m => ({ key: m.month, label: shortMonth(m.month), value: m.left, others: [m.leftRunning] })), colors: ['--s-2'],
         format: v => (v ? kBar(v).replace('+', '').replace('.0', '') : '0'), valueText: kBar, read: false, label: 'חיסכון לפי חודש' })),
