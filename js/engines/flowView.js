@@ -12,13 +12,12 @@
    חישוב קדימה (specialIn = כמה כאלה היו בחודש).
    ================================================================ */
 import { creditBucket } from './ingestPlan.js';
-import { monthSavings } from './savings.js';
+import { monthSavings, ONCE_IN } from './savings.js';
 import { net, bankEffective, BUCKET, PENDING } from './spend.js';
 
 const r2 = v => Math.round(v * 100) / 100;
 const add = (list, f) => r2(list.reduce((a, x) => a + f(x), 0));
-/* קטגוריות הכנסה שלא חוזרות. השמות כמו ב-BANK_KINDS (pendingView.js), בדיקה. */
-export const ONCE_IN = ['מתנות', 'החזר מביטוח'];
+export { ONCE_IN };
 const SALARY = 'משכורת';
 const sig = d => String(d || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
 export const nextMonth = m => { const [y, mo] = m.split('-').map(Number); return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`; };

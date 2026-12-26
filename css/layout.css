@@ -136,7 +136,7 @@
   .one-tax { grid-template: "split years" auto "months symbols" minmax(0, 1fr) / minmax(0, 1.25fr) minmax(0, 1fr); }
   .one-tax > :nth-child(1) { grid-area: split; } .one-tax > :nth-child(2) { grid-area: months; } .one-tax > :nth-child(3) { grid-area: symbols; } .one-tax > :nth-child(4) { grid-area: years; }
   .one-tax > :is(:nth-child(1), :nth-child(4)) .panel-b { flex-basis: auto; }
-  .one-spend { grid-template: "months group" minmax(0, 1fr) "table group" minmax(0, 1.5fr) / minmax(0, 1.15fr) minmax(0, 1fr); --below: 60px; }
+  .one-spend { grid-template: "months group" minmax(0, 1fr) "table group" minmax(0, 1.5fr) / minmax(0, 1.15fr) minmax(0, 1fr); --below: 36px; }
   .one-spend > :nth-child(1) { grid-area: months; } .one-spend > :nth-child(2) { grid-area: table; } .one-spend > :nth-child(3) { grid-area: group; }
   .one-spend.solo { grid-template-columns: minmax(0, 1fr); grid-template-areas: "months" "table"; }
   .one-loans { grid-template: "chart sim" minmax(0, 1fr) "list years" minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr); }
@@ -157,7 +157,6 @@
 @media (min-width: 1100px) and (min-height: 680px) and (max-height: 880px) {
   .one-strat .part { padding-block: 4px; }
   .one-strat > :nth-child(1) .panel-b { padding-block: var(--s2); }
-  .one-spend { --below: 36px; }
   .one .sb-note { display: none; }
   .one-flow .fl-line { padding-block: 5px; }
   .one-flow .panel-b { gap: var(--s2); }

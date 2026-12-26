@@ -29,6 +29,11 @@ section('חיסכון החודש מול היעד');
   eq(m.left, 11500, 'נשאר להוציא מעבר ליעד 8,000');
   ok(m.onTrack, 'בדרך ליעד');
   ok(m.parts.credit.length === 1 && m.parts.expIncome.length === 1, 'כל מספר מפורק לחלקים (ממה מורכב המספר)');
+  /* הבאג של 26.12: מתנה מהחודש הקודם, שהכלל סימן "קבוע", נספרה שוב כצפי */
+  const gift = [{ date: '2026-08-18', desc: 'זיכוי מפלוני', amount: 7000, bucket: 'הכנסה', category: 'מתנות', freq: 'קבוע' }, { date: '2026-08-20', desc: 'ביטוח', amount: 400, bucket: 'הכנסה', category: 'החזר מביטוח', freq: 'קבוע' }];
+  const mg = monthSavings({ month: '2026-09', bank: [...bank, ...gift], credit, goal: 8000, creditBucket });
+  eq(`${mg.expIncome}|${mg.projected}|${mg.parts.expIncome.length}`, `${m.expIncome}|${m.projected}|1`, 'מתנה והחזר מביטוח מהחודש הקודם לא בצפי');
+  eq(monthSavings({ month: '2026-08', bank: [...bank, ...gift], credit, creditBucket }).incomeActual, 32400, 'בחודש שלהם הם נספרים');
   const m2 = monthSavings({ month: '2026-09', bank, credit, goal: 25000, creditBucket });
   ok(!m2.onTrack && m2.left < 0, 'יעד גבוה מהצפי → שלילי, לא מוסתר');
 }
