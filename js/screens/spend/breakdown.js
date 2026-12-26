@@ -24,7 +24,7 @@ import * as V from '../../engines/spendView.js';
 import * as F from '../../engines/flowView.js';
 import { coverage, isFull } from '../../engines/month.js';
 import { loadSpend, applyLocal } from './data.js';
-import { head, monthRule, seg, catColor, monthName, monthShort, bar } from './common.js';
+import { head, monthRule, seg, catColor, monthName, monthShort, dm, bar } from './common.js';
 import { rowsTable } from './rowTools.js';
 
 /* open: undefined = הקבוצה הגדולה פתוחה, null = נסגרה בלחיצה */
