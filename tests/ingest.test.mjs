@@ -27,12 +27,8 @@ else {
   /* 9 מתוך 9 — מול מקורות שהמפענח לא קרא */
   const byCard = {};
   secs.forEach(s => { const k = `${s.billing}|${s.card}`; byCard[k] = Math.round(((byCard[k] || 0) + s.stated) * 100) / 100; });
-  const BANK = {
-    '02/07/2026|5519': 12185.5, '02/07/2026|5701': 5646.6, '02/07/2026|7487': 16862.31,
-    '02/08/2026|5519': 17606.1, '02/08/2026|5701': 5194.11, '02/08/2026|7487': 563.38,
-    '02/09/2026|5519': 11502.65, '02/09/2026|5701': 8495.42, '02/09/2026|7487': 2916.69,
-  };
-  Object.entries(BANK).forEach(([k, v]) => eq(byCard[k], v, `חיוב ${k} = ₪${v}`));
+  const BANK = privateJson('expected-credit.json') || {};
+  Object.entries(BANK).forEach(([k, v]) => eq(byCard[k], v, `חיוב ${k} תואם לבנק`));
 
   section('תוכנית קליטה — ארבעת הכללים');
   const rules = seedRuleDocs();

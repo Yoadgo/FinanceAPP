@@ -1,6 +1,7 @@
 /* סדרות הגרף הראשי — מזומן בדולרים נספר בשווי התיק (2.10.2026). */
 import { readFileSync, existsSync } from 'node:fs';
 import { section, ok, eq, info } from './lib.mjs';
+import { privateJson } from './private.mjs';
 import { investSeries, usdCashDeltas, ilsCashByDay } from '../js/engines/series.js';
 import { Classifier } from '../js/engines/classifier.js';
 import { makeFxSeries } from '../js/engines/fx.js';
@@ -95,10 +96,10 @@ section('סדרות: מזומן בדולרים (נתונים אמיתיים)');
     const bal = day => d.filter(x => x.t <= Date.parse(day)).reduce((s, x) => s + x.usd, 0);
     ['2025-02-01', '2025-09-01', '2025-10-01', '2026-01-05'].forEach(day =>
       ok(Math.abs(bal(day)) < 300, `יתרת הדולרים ב-${day} קרובה לאפס — קיבלתי ${Math.round(bal(day))}`));
-    /* היום שחשף את הבאג: דר, 2.6.2026 — משיכה + המרה באותו יום */
-    const dar = ilsCashByDay(rows).filter(x => x.port === 'איביאי-דר');
-    const d0206 = dar.find(x => x.t === Date.parse('2026-06-02'));
-    eq(d0206 && d0206.ils, 10633.11, 'דר 2.6.2026: יתרת סוף היום היא זו שאחרי ההמרה');
+    /* יום עם משיכה והמרה באותו יום (היום שחשף את הבאג). הערכים ב-tests/private */
+    const X = privateJson('expected-series.json');
+    const d0206 = X && ilsCashByDay(rows).find(x => x.port === X.port && x.t === Date.parse(X.day));
+    if (X) eq(d0206 && d0206.ils, X.ils, 'יתרת סוף היום היא זו שאחרי ההמרה');
     const shuffled = [...rows].reverse();
     eq(JSON.stringify(ilsCashByDay(shuffled)), JSON.stringify(ilsCashByDay(rows)), 'סדר שורות הפוך — אותן יתרות בדיוק');
     ok(bal('2026-05-21') > 50000, 'במאי 2026 יש עשרות אלפי דולרים במזומן שהגרף לא ספר');
