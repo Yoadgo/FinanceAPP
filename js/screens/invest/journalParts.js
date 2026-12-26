@@ -23,8 +23,8 @@ export const rangeText = (r, f) => (!r ? 'לא ידוע' : r.sure || f(r.min) ==
 export const about = (r, f) => (!r ? null : r.sure ? num(f(r.max)) : ['בערך ', num(f((r.min + r.max) / 2))]);
 
 /* מחיקה בשתי לחיצות. האירוע נשאר במסד כמבוטל */
-export function removeBtn(events, accounts, onDone, label = 'מחיקה') {
-  const b = h('button', { type: 'button', class: 'btn sm ghost' }, label);
+export function removeBtn(events, accounts, onDone, label = 'מחיקה', aria = null) {
+  const b = h('button', { type: 'button', class: 'btn sm ghost', 'aria-label': aria, title: aria }, label);
   let armed = false;
   b.addEventListener('click', async () => {
     if (!armed) { armed = true; b.textContent = 'בטוח?'; setTimeout(() => { armed = false; b.textContent = label; }, 4000); return; }
@@ -89,7 +89,7 @@ export function docBlocks(t, onChange, entries) {
     sec(t.active ? 'למה נכנסתי' : 'למה קניתי',
       t.active ? [doc.signal ? h('span', { class: 'ln' }, h('span', { class: 'chip accent' }, doc.signal)) : null, doc.why ? h('p', null, doc.why) : doc.signal ? null : none('עוד לא נכתב.')]
         : (() => { const w = t.events.filter(e => e.kind === 'buy' && e.why); return w.length ? w.map(e => h('p', null, `${day(e.date)}: ${e.why}`)) : none('עוד לא נכתב.'); })()),
-    t.active || t.stops.length ? sec('סטופים', t.stops.length ? [...t.stops].reverse().map(e => h('div', { class: 'ln' }, e.stop.state === 'none' ? 'בלי סטופ' : px(e.stop.price), side(day(e.date), e.dateKind === 'seen' ? 'נראה בצילום' : src(e), fixed(e)), e.kind === 'stop' ? removeBtn([e], t.accounts, onChange) : null, e.kind === 'stop' ? note('row', e.why, why => ({ row: { event: e, kind: 'stop', date: e.date }, why }), '+ למה הסטופ הזה', `למה הסטופ מ-${day(e.date)}`) : null)) : none('עוד לא נרשם.'), riskText(t)) : null,
+    t.active || t.stops.length ? sec('סטופים', t.stops.length ? [...t.stops].reverse().map(e => h('div', { class: 'ln' }, e.stop.state === 'none' ? 'בלי סטופ' : px(e.stop.price), side(day(e.date), e.dateKind === 'seen' ? 'נראה בצילום' : src(e), fixed(e)), e.kind === 'stop' ? removeBtn([e], t.accounts, onChange, '✕', `מחיקת הסטופ מ-${day(e.date)}`) : null, e.kind === 'stop' ? note('row', e.why, why => ({ row: { event: e, kind: 'stop', date: e.date }, why }), '+ למה', `למה הסטופ מ-${day(e.date)}`) : null)) : none('עוד לא נרשם.'), riskText(t)) : null,
     t.active || doc.levels.length ? sec('תמיכות והתנגדויות', doc.levels.length ? doc.levels.map(l => h('div', { class: 'ln' }, LEVEL_TYPES[l.type], h('b', { class: 'jr-lt' }, levelText(l)), l.role ? h('small', null, `ל${LEVEL_ROLES[l.role]}`) : null, note('level', l.note, x => ({ level: l, note: x }), '+ הערה', `הערה על הרמה ${usd(l.price, { digits: 2 })}`))) : none('עוד לא נרשמו.')) : null,
     t.active || doc.images.length ? sec('הצילום שלך', doc.images.length ? h('div', { class: 'jr-shots' }, doc.images.map(i => picture(i))) : none('עוד לא צורף.')) : null,
     doc.plan ? sec('מה אעשה כשארוויח', h('p', null, doc.plan)) : null,
