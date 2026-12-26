@@ -7,12 +7,8 @@
 | | |
 |---|---|
 | שלב | **1 הושלם. 2 — נכתב למסד (30.9)**; קליטת קובץ איביאי נבנתה (30.9 ערב) — האימות מול דוח האחזקות אחרי שיועד יקלוט |
-<<<<<<< Updated upstream
 | בדיקות | `node tests/run.mjs` — 1742 ירוקות בלי tests/private (26.12) (רצות בשעון ישראל; גם `TZ=UTC`) |
-=======
-| בדיקות | `node tests/run.mjs` — 1739 ירוקות בלי tests/private (26.12) (רצות בשעון ישראל; גם `TZ=UTC`) |
->>>>>>> Stashed changes
-| גרסת CSS/JS | `?v=194` (ו-`sw.js` מאמת כל קובץ מול השרת — ר' מלכודת 19) |
+| גרסת CSS/JS | `?v=195` (ו-`sw.js` מאמת כל קובץ מול השרת — ר' מלכודת 19) |
 | Firebase | `financeapp-fff57`, me-west1. כללים פורסמו (כולל `offsetOf` בהוצאות, 30.9). `households/main` — יועד |
 | נתוני הגיליון | 12 טאבים של StocksData כ-CSV ב-`tests/private/stocksdata/` (לא בריפו) |
 
