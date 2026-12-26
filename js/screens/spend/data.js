@@ -14,11 +14,13 @@ let cache = null;
 
 export async function loadSpend({ force = false } = {}) {
   if (cache && !force) return cache;
-  const [expenses, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house] = await Promise.all([
-    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'), store.get('settings', 'bankNotes'), store.get('settings', 'house'),
+  const [expenses, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, imports] = await Promise.all([
+    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'), store.get('settings', 'bankNotes'), store.get('settings', 'house'), store.list('imports'),
   ]);
   const rows = expenses.map(d => rowOf(d, oneOff, offsets));
-  cache = { expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, cats: catMap(categories, rows) };
+  /* עד מתי נקלט העו"ש: סוף התקופה של הקובץ, גם אם לא הייתה תנועה ביום הזה */
+  const bankTo = imports.filter(i => !i.voided && i.status === 'ok' && i.kind === 'bank' && i.range).reduce((d, i) => ((i.range.to || '') > d ? i.range.to : d), '');
+  cache = { bankTo, expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, cats: catMap(categories, rows) };
   return cache;
 }
 

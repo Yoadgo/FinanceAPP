@@ -2,8 +2,8 @@
    HOME VIEW — המספרים של הבית. טהור, נבדק ב-node.
    (יועד, 24.12.2026: אישר את המסך לפי תמונה.)
 
-   החודש נשען על engines/flowView.js, אותו מספר כמו ב"עו"ש ותזרים",
-   ומוסיף לו את מה שעוד צפוי עד סוף החודש. כסף נזיל = התיק אחרי החוב
+   החודש נשען על engines/flowView.js, אותו מספר כמו ב"עו"ש ותזרים": החודש
+   האחרון שהושלם. החודש שעוד רץ חלקי, ואין לו שורה תחתונה. כסף נזיל = התיק אחרי החוב
    לברוקר + קופות שאפשר למשוך היום. פנסיה מוצגת לבד, לא בסכום.
    ================================================================ */
 import { averages, catOf, nextMonth } from './flowView.js';
@@ -13,21 +13,10 @@ const r2 = v => Math.round(v * 100) / 100;
 const sum = (list, f) => r2(list.reduce((a, x) => a + f(x), 0));
 export const OTHER = 'כל השאר';
 
-/* החודש של היום; אם עוד לא נקלטה בו אף תנועה — האחרון שיש. */
-export function homeMonth(months, today) {
-  const now = today.slice(0, 7), past = months.filter(m => m <= now);
-  return past.includes(now) || !past.length ? now : past[past.length - 1];
-}
-
-/* חיסכון צפוי לסוף החודש: מה שכבר קרה, ומה שקבוע ועוד לא הגיע. */
-export function outlook(f) {
-  const income = r2(f.income + f.expIncome), running = r2(f.running + f.expSpend), spend = r2(running + f.special);
-  return { income, running, special: f.special, spend, specialIn: f.specialIn || 0, left: r2(income - spend), leftRunning: r2(income - (f.specialIn || 0) - running), expected: !!(f.expIncome || f.expSpend) };
-}
-
-/* עמודה לחודש. לחודש שמוצג למעלה — הצפי, כדי שהעמודה והמספר יהיו זהים. */
-export function savingBars(flows, month) {
-  return flows.map(f => { const o = f.month === month ? outlook(f) : f; return { month: f.month, left: o.left, leftRunning: o.leftRunning, expected: f.month === month && !!o.expected }; });
+/* החודש שמוצג: האחרון שהושלם. עד שיש כזה, החודש האחרון שיש בו תנועות. */
+export function homeMonth(flows, full) {
+  const list = full.length ? full : flows;
+  return list.length ? list[list.length - 1].month : null;
 }
 
 /* "מה צפוי": הכנסה ממוצעת שחוזרת (בלי מתנות והחזרי ביטוח) − חודש שוטף ממוצע − מה שתוכנן. שני הממוצעים מאותם

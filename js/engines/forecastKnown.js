@@ -13,6 +13,7 @@
      house   — רכישת הדירה (engines/house.js): תחנות, עלויות, משכנתה
                ושכר דירה. נכנסים ל-steps ול-pays עם house: true.
    ================================================================ */
+import { monthOfDay } from './month.js';
 import { plannedItems } from './homeView.js';
 
 const r2 = v => Math.round(v * 100) / 100;
@@ -31,7 +32,7 @@ export function loansKnown(view, capMonths, start) {
   view.loans.forEach(l => {
     if (l.status === 'needs') { if (l.balance === null || l.balance > 0.5) missing++; return; }
     const plan = l.rows.filter(r => r.src === 'plan' && r.date.slice(0, 7) > start);
-    const inWindow = l.viaSalary ? l.pays.filter(p => capMonths.includes(p.date.slice(0, 7))) : [];
+    const inWindow = l.viaSalary ? l.pays.filter(p => capMonths.includes(monthOfDay(p.date))) : [];
     const inAvg = capMonths.length ? r2(sum(inWindow, p => p.salary) / capMonths.length) : 0;
     if (!plan.length && !inAvg) return;
     const pays = {};

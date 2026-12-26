@@ -105,7 +105,7 @@ section('עו"ש — ריבית על הלוואה, וסילוק בלי פירו�
   eq(`${eff[0].effBucket}|${eff[1].effBucket}`, 'הון|הון', 'ריבית: חלק מההחזר, לא הוצאה');
   eq(eff[2].effBucket, 'העברה', 'סילוק עם פירוט תואם → העברה');
   eq(eff[3].effBucket, 'צריכה', 'סילוק בלי פירוט → הוצאה מרוכזת');
-  const m = monthSavings({ month: '2026-07', bank: eff, credit: exp, goal: 0, creditBucket });
+  const m = monthSavings({ month: '2026-06', bank: eff, credit: exp, goal: 0, creditBucket });
   eq(m.spendActual, 700 + 1000, 'חיסכון: מרוכזת + פירוט; לא הסילוק התואם ולא ריבית על הלוואה');
   const cf = S.cashflow(eff);
   eq(cf[0].consume, 700, 'תזרים: צריכה בעו"ש לפי הדלי האפקטיבי');
@@ -142,7 +142,7 @@ else {
   const members = g.groups.reduce((a, x) => a + x.members.length, 0) + g.singles.length;
   eq(members, S.byMerchant(rows.filter(r => !r.cat)).length, 'כל סוחר ממתין — בקבוצה אחת או כבודד');
   ok(g.groups.filter(x => x.confident).length / g.groups.length > 0.7, 'רוב הקבוצות בביטחון גבוה');
-  const byDate = S.summarize(rows, { basis: 'date' });
+  const byDate = S.summarize(rows, { basis: 'month' });
   eq(byDate.spend, all.spend, 'ציר עסקה: אותו סה"כ, חודשים אחרים');
   info(`צריכה ₪${all.consume} · בהמתנה ₪${all.pending} · העברות ₪${all.transfer} · ${g.groups.length} קבוצות + ${g.singles.length} בודדים · ${S.openInstallments(rows).length} תשלומים פתוחים`);
 }
@@ -173,7 +173,7 @@ section('קיזוז החזר מחוץ לכרטיס');
   ];
   const eff = S.bankEffective(bank, docs, off);
   const credit = S.applyOffsets(docs, off);
-  const m = monthSavings({ month: '2026-10', bank: eff, credit, creditBucket });
+  const m = monthSavings({ month: '2026-09', bank: eff, credit, creditBucket });
   eq(m.incomeActual, 350, '200 שקוזזו מההעברה אינם הכנסה');
   const fl = S.cashflow(eff)[0];
   eq(fl.income, 350, 'תזרים: אותה הכנסה');

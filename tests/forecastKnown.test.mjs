@@ -69,11 +69,11 @@ section('תחזית — הלוואות והוצאות מתוכננות');
   const L = K.loansKnown(view, cap.months.map(m => m.month), start);
   eq(`${L.missing}|${L.items.length}`, '1|2', 'הלוואה בלי תנאים: לא נכנסת, ונספרת בנפרד');
   const [dir, sal] = L.items;
-  eq(`${sal.id}|${sal.inAvg}|${dir.inAvg}`, 'sal|200|0', 'מהשכר: 2 מ-4 חודשי הממוצע, 400 × 2 ÷ 4. ישר מהחשבון: לא בממוצע');
+  eq(`${sal.id}|${sal.inAvg}|${dir.inAvg}`, 'sal|300|0', 'מהשכר: 3 מ-4 חודשי הממוצע (ההחזר ב-1 לחודש שייך לחודש הקודם), 400 × 3 ÷ 4. ישר מהחשבון: לא בממוצע');
   ok(!sal.pays['2026-12'], 'החודש הנוכחי לא נספר שוב');
   const at = (known, m, base) => K.knownAt({ ...none, ...known }, m, { base, special: cap.special }).change;
-  eq(at({ loans: [sal] }, '2027-01', 'actual'), -200, 'עד הסיום: ההחזר המלא פחות מה שכבר בממוצע');
-  eq(at({ loans: [sal] }, '2027-04', 'actual'), 200, 'אחרי הסיום: מה שהיה בממוצע מתפנה');
+  eq(at({ loans: [sal] }, '2027-01', 'actual'), -100, 'עד הסיום: ההחזר המלא פחות מה שכבר בממוצע');
+  eq(at({ loans: [sal] }, '2027-04', 'actual'), 300, 'אחרי הסיום: מה שהיה בממוצע מתפנה');
   eq(at({ loans: [dir] }, '2027-01', 'actual'), -300, 'החזר מהחשבון יורד מהחיסכון');
   eq(at({ loans: [dir] }, '2027-03', 'actual'), 0, 'ואחרי הסיום חוזר לממוצע');
   eq(`${at({ loans: [sal] }, '2027-01', 'fixed')}|${at({ loans: [sal] }, '2027-04', 'fixed')}`, '0|400', 'סכום קבוע: אחרי ההחזר של היום, ובסיום כולו מתפנה');
@@ -123,13 +123,13 @@ section('תחזית — החזר שמנוכה מהשכר נספר פעם אחת'
   const settings = items => ({ items });
   const run = (items, base = 'actual') => {
     const data = { bank, expenses: [], rows: [], loans: settings(items), offsets: null, oneOff: null }, { flows } = F.flowsOf(data, '2026-12');
-    const c = V.capacity(F.fullMonths(flows, bank, '2026-12-31')), L = K.loansKnown(loansView(bank, settings(items), '2026-12-31'), c.months.map(m => m.month), start);
+    const c = V.capacity(F.fullMonths(flows, bank)), L = K.loansKnown(loansView(bank, settings(items), '2026-12-31'), c.months.map(m => m.month), start);
     const known = { ...none, loans: L.items }, p = V.projectScenario({ base, amount: 2500, into: 'deposit', funds: 'keep', events: [] }, { cap: c, start, years: 2, level: 0, known });
     return { c, L, step: i => p.rows[i].saved - p.rows[i - 1].saved };
   };
   const a = run({ x: { ...terms, anchor } });
   ok(a.L.items[0].viaSalary, 'ההחזר מזוהה כמנוכה מהשכר');
-  eq(`${a.c.n}|${a.c.actual}|${a.L.items[0].inAvg}`, '5|3100|900', 'הממוצע: 2 חודשים של 4,000 ו-3 של 2,500; ההחזר בתוכו 3 מ-5');
+  eq(`${a.c.n}|${a.c.actual}|${a.L.items[0].inAvg}`, '5|2800|1200', 'הממוצע: חודש של 4,000 ו-4 של 2,500 (המשכורת של ה-1 שייכת לחודש הקודם); ההחזר בתוכו 4 מ-5');
   near(a.step(1), 2500, 'ינואר: 10,000 פחות 6,000 פחות החזר אחד של 1,500');
   near(a.step(4), 2500, 'אפריל, ההחזר האחרון: עדיין פעם אחת');
   near(a.step(5), 4000, 'ממאי ההחזר חוזר למשכורת, במלואו ופעם אחת');
@@ -144,7 +144,7 @@ section('תחזית — החזר שמנוכה מהשכר נספר פעם אחת'
   /* הבנק זיכה את ההחזר של ספטמבר פעמיים, וביטל 2,000: חזרו נטו 1,000 מתוך 1,500 */
   bank.push({ ...bank.find(r => r.opCode === '212'), id: 'dup' }, { ...bank.find(r => r.opCode === '212'), id: 'rev', opCode: '262', amount: -2000 });
   const g = run({ x: { ...terms, anchor } });
-  eq(`${g.L.items[0].viaSalary}|${g.L.items[0].inAvg}`, 'true|800', 'זיכוי שבוטל: רק מה שחזר נטו נחשב מנוכה מהשכר, (1,000 + 1,500 × 2) ÷ 5');
+  eq(`${g.L.items[0].viaSalary}|${g.L.items[0].inAvg}`, 'true|1100', 'זיכוי שבוטל: רק מה שחזר נטו נחשב מנוכה מהשכר, (1,000 + 1,500 × 3) ÷ 5');
   bank.splice(-2);
   const e = run({ y: { ...fresh, rate: 4.06 } }).L.items.find(l => l.id === 'y');
   ok(e.pays['2027-01'] > e.pays['2027-02'] + 1, 'התשלום הראשון גבוה יותר');
