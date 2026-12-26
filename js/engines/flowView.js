@@ -58,10 +58,10 @@ export function flowsOf(data, upTo = null) {
   return { eff, flows: months.map(month => monthFlow({ month, bank: eff, rows: data.rows, oneOff: data.oneOff })) };
 }
 
-/* "חודש ממוצע" בכל המסכים: החודשים המלאים, עד 12 האחרונים. חודש שהעו"ש לא
-   מכסה את כולו (הנוכחי, או הראשון במסד) לא נכנס. until = עד מתי נקלט העו"ש. */
-export function fullMonths(flows, bank, until = '') {
-  const cover = coverage(bank, until);
+/* "חודש ממוצע" בכל המסכים: החודשים המלאים, עד 12 האחרונים. חודש שלא
+   נקלט כולו (הנוכחי, הראשון במסד, או כזה שחסר בו פירוט אשראי) לא נכנס. eff = bankEffective. until = עד מתי נקלט העו"ש. */
+export function fullMonths(flows, eff, until = '') {
+  const cover = coverage(eff, until);
   return flows.filter(f => isFull(f.month, cover)).slice(-12);
 }
 

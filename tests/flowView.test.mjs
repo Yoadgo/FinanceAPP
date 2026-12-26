@@ -41,11 +41,11 @@ section('תזרים — שוטפות מול חד-פעמיות');
 section('תזרים — ממוצעים ומקורות');
 {
   const flows = F.flowMonths(bank).map(flow);
-  const full = F.fullMonths(flows, bank);
+  const full = F.fullMonths(flows, eff);
   eq(full.map(f => f.month).join(), '2026-10', 'החודש האחרון חלקי');
   const a = F.averages(full);
   eq(`${a.n}|${a.left}`, `1|${flows[0].left}`, 'חודש חלקי לא נכנס לממוצע');
-  eq(F.averages(F.fullMonths([flows[1]], bank)), null, 'אין חודש שלם: אין ממוצע');
+  eq(F.averages(F.fullMonths([flows[1]], eff)), null, 'אין חודש שלם: אין ממוצע');
   const src = F.incomeSources(flows);
   eq(src.reduce((s, g) => s + g.sum, 0), flows.reduce((s, f) => s + f.income, 0), 'המקורות מסתכמים להכנסות');
   eq(F.incomeSources(flows, 1).length, 1, 'מקורות קטנים מתאחדים לשורה אחת');

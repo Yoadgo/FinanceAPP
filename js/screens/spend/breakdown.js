@@ -57,14 +57,14 @@ function draw(el, data) {
   const redraw = () => draw(el, data);
   const set = patch => { Object.assign(ui, patch); redraw(); };
   const wash = S.washPairs(data.rows);
-  const every = S.months(data.rows, 'month'), cover = coverage(data.bank, data.bankTo);
+  const eff = S.bankEffective(data.bank, data.expenses, data.offsets);
+  const every = S.months(data.rows, 'month'), cover = coverage(eff, data.bankTo);
   /* חודש חלקי מוצג בגרף, אבל לא נכנס לאף ממוצע והשוואה. בלי אף חודש מלא: כל מה שיש */
   const whole = every.filter(m => isFull(m, cover)), base = whole.length ? whole : every;
   const range = ui.range < base.length ? ui.range : 0;
   const full = V.lastMonths(base, range), months = every.filter(m => m >= full[0]);
   if (!months.includes(ui.month)) ui.month = full[full.length - 1];
   if (ui.view === 'recent' && full.length < 4) ui.view = 'month';
-  const eff = S.bankEffective(data.bank, data.expenses, data.offsets);
   const all = [...S.consumeRows(data.rows, { basis: 'month', washPairs: wash }), ...F.bankConsume(eff, { oneOff: data.oneOff, notes: data.bankNotes })].filter(x => months.includes(x.month));
   /* לפי טיול אין משמעות ל"רגיל": כל ההוצאות שם הן טיולים */
   /* החודשים של ההשוואה: המלאים, ועוד החודש החלקי רק כשבחרו בו */

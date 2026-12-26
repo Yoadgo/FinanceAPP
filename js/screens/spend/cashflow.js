@@ -58,7 +58,7 @@ function draw(el, data) {
   const set = patch => { Object.assign(ui, patch); draw(el, data); };
   const { eff, flows: all } = F.flowsOf(data), every = all.map(f => f.month);
   const flows = ui.range && ui.range < every.length ? all.slice(-ui.range) : all, months = flows.map(f => f.month);
-  const cover = coverage(data.bank, data.bankTo), isDone = m => isFull(m, cover), full = F.fullMonths(all, data.bank, data.bankTo);
+  const cover = coverage(eff, data.bankTo), isDone = m => isFull(m, cover), full = F.fullMonths(all, eff, data.bankTo);
   /* נפתח על החודש האחרון שהושלם */
   if (!months.includes(ui.month)) ui.month = full.length && months.includes(full[full.length - 1].month) ? full[full.length - 1].month : months[months.length - 1];
   const avg = F.averages(full), back = F.looseRefunds(eff);
@@ -74,7 +74,7 @@ function draw(el, data) {
       kpi({ label: 'תנועות שעוד לא סווגו', value: String(open), size: 'sm', cls: open ? 'attn' : '', ctx: open ? ['לא נספרות עד שמחליטים. ', h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')] : 'הכול סווג' }),
       back.n ? kpi({ label: 'החזרים שעוד לא קוזזו', value: ils0(back.sum), size: 'sm', cls: 'attn', ctx: ['ההוצאה שלהם נספרת במלואה. ', h('button', { type: 'button', class: 'linkish', onclick: () => set({ dir: 'moved', type: F.REFUND, range: 0 }) }, 'להציג')] }) : null),
     h('div', { class: 'one one-flow' },
-      chartPanel(flows, isDone, set), monthPanel(f, isDone(f.month), set, months, el), typesPanel(flows, set), rowsPanel(f, flows, data, set, () => draw(el, data))),
+      chartPanel(flows, isDone, set), monthPanel(f, isDone(f.month), (cover && cover.short[f.month]) || [], set, months, el), typesPanel(flows, set), rowsPanel(f, flows, data, set, () => draw(el, data))),
     h('div', { class: 'feet' }, movedPanel(eff, every), cardsPanel(eff)));
 }
 
@@ -97,7 +97,8 @@ function chartPanel(flows, isDone, set) {
 }
 
 /* ── החודש שנבחר: ארבע שורות, לחיצה מציגה את התנועות שלהן ── */
-function monthPanel(f, done, set, months, root) {
+/* short = כרטיסים שהחיוב שלהם ירד, והפירוט שלהם במסד חלקי */
+function monthPanel(f, done, short, set, months, root) {
   const max = Math.max(1, f.income, f.running, f.special);
   const line = (key, label, v, color, text, cls = '') => h('button', { type: 'button', class: 'fl-line', 'aria-pressed': String(ui.line === key && !ui.type), onclick: () => set({ line: ui.line === key && !ui.type ? 'all' : key, type: null }) },
     h('span', null, label), h('span', { class: 'sp-track' }, v > 0 ? h('i', { style: { width: `${Math.max(1, (v / max) * 100)}%`, background: color } }) : null), num(text, cls));
@@ -107,7 +108,8 @@ function monthPanel(f, done, set, months, root) {
       line('in', 'נכנס', f.income, 'var(--up)', signed(f.income), 'up'),
       line('running', 'הוצאות שוטפות', f.running, PART.running[1], signed(-f.running)),
       line('special', 'הוצאות חד-פעמיות', f.special, PART.special[1], signed(-f.special)),
-      h('div', { class: 'fl-line sum' }, h('b', null, 'נשאר'), h('span'), done ? num(signed(f.left), dir(f.left)) : h('span', { class: 'small muted' }, `ייוודע אחרי ${dm(daysOf(f.month).to)}`)),
+      h('div', { class: 'fl-line sum' }, h('b', null, 'נשאר'), h('span'), done ? num(signed(f.left), dir(f.left)) : h('span', { class: 'small muted' }, short.length ? 'ייוודע אחרי השלמת הפירוט' : `ייוודע אחרי ${dm(daysOf(f.month).to)}`)),
+      short.length ? h('p', { class: 'small muted' }, `חסר פירוט אשראי: ${short.map(x => `${x.card === 'כאל' ? 'כאל' : `כרטיס ${x.card}`}, ${ils0(x.missing)}`).join('. ')}. הסכום ירד בבנק, אבל עוד לא נספר בהוצאות.`) : null,
       f.saved ? h('p', { class: 'small muted' }, 'לחיסכון ולתיק עברו ', num(ils0(f.saved)), '. זו לא הוצאה.') : null,
       f.specialIn ? h('p', { class: 'small muted' }, 'מתוך מה שנכנס, ', num(ils0(f.specialIn)), ' הם מתנות והחזרי ביטוח. הם נספרים בחודש הזה, ולא ממשיכים לתחזית.') : null,
       !done && (f.expIncome || f.expSpend) ? h('p', { class: 'small muted' }, 'קבוע מהחודש הקודם, ועוד לא הגיע: ',
