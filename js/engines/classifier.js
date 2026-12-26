@@ -102,7 +102,7 @@ export const Classifier = (() => {
     }
 
     /* הפחתת הון = reverse split (איחוד מניות). Added 19.12.2026 (data 14):
-       ETHA −833.33 on 6.10.2026, price ' - ', no cash → 1,250 → 416.67 (1:3).
+       negative qty, price ' - ', no cash → e.g. 300 → 100 (1:3).
        Same SPLIT path; the engine applies the signed delta. With cash or a
        non-ticker it is not a split → UNCLASSIFIED (don't guess). */
     else if (type === 'הפחתת הון') {
@@ -125,7 +125,7 @@ export const Classifier = (() => {
       [category, subCategory] = ['CASH', 'DEPOSIT'];
     }
 
-    /* שונות מזומן בשח — 4 rows, all "מבצע חבר מביא חבר", +₪1,500 total.
+    /* שונות מזומן בשח — referral bonus rows.
        Real money that entered the account and was counted nowhere. */
     else if (type === 'שונות מזומן בשח') {
       [category, subCategory] = ['CASH', 'BROKER_CREDIT'];
@@ -172,7 +172,7 @@ export const Classifier = (() => {
          "איפוס מגן מס"  (4)  → releases the provision. Not a cost.
        Only the first is money that left for good. Before this split, the
        last two fell to UNCLASSIFIED and TAX_PAYMENT was valued at zero,
-       so ₪33,212 of paid tax was invisible. */
+       so paid tax was invisible. */
     else if (type === 'משיכה') {
       if (has(nameLower, 'מס לשלם')) {
         [category, subCategory] = ['TAXES', 'TAX_PAYMENT'];

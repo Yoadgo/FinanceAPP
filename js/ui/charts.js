@@ -15,7 +15,8 @@
 import { h } from './dom.js';
 import { scrub } from './scrub.js';
 
-const LWC_URL = 'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js';
+/* עותק קבוע אצלנו, מ-npm (lightweight-charts@5.2.1): קוד ממקור חיצוני לא רץ בתוך האפליקציה */
+const LWC_URL = new URL('../vendor/lightweight-charts-5.2.1.js', import.meta.url).href;
 let loading = null;
 
 export function loadCharts() {

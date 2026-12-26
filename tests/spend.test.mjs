@@ -128,8 +128,9 @@ else {
   const w = S.washPairs(rows);
   eq(w.length, 2, '2 זוגות מתקזזים (כמו שנמדד ב-v3)');
   const all = S.summarize(rows, {});
-  eq(Math.round((all.spend + all.transfer + all.capital + all.washed) * 100) / 100, 80972.76, 'סה"כ ₪80,972.76');
-  const BANK = { '2026-07': 34694.41, '2026-08': 23363.59, '2026-09': 22914.76 };
+  if (X.total) eq(Math.round((all.spend + all.transfer + all.capital + all.washed) * 100) / 100, X.total, 'הסך הכולל');
+  const X = privateJson('expected-spend.json') || { months: {} };
+  const BANK = X.months;
   Object.entries(BANK).forEach(([mo, v]) => {
     const sm = S.summarize(rows, { month: mo });
     eq(Math.round((sm.spend + sm.transfer + sm.capital + sm.washed) * 100) / 100, v, `חודש ${mo} = החיוב בבנק`);
