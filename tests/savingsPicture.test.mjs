@@ -95,6 +95,17 @@ section('חיסכון — תיקוני המבקר');
   const M = flowsOf({ ...data, bank: may }), V = P.pastView({ flows: M.flows, eff: M.eff, today });
   eq(`${V.from}|${V.skipped.map(m => `${m.month}:${m.cash}`).join()}`, '2026-06|2026-05:-30000', 'חודש חלקי מוצג בנפרד');
   eq(V.cash, P.pastView({ flows, eff, today }).cash, 'ולא משנה את המצטבר');
+  eq(nov.net, Math.round((nov.income - nov.spend - nov.house - nov.loanCash - nov.cash + 5000) * 100) / 100, 'סגירת החודש כוללת כסף שלא נספר, פעם אחת');
+  const big = [...bank, b('2026-11-25', 'העברה לפיקדון', -50000, 'הון', 'חיסכון')];
+  const G = flowsOf({ ...data, bank: big }), g = P.pastView({ flows: G.flows, eff: G.eff, today }).months.find(m => m.month === '2026-11');
+  const before = P.pastView({ flows, eff, today }).months.find(m => m.month === '2026-11');
+  eq(`${before.fromBefore}|${g.fromBefore}`, `|${g.cash + g.net <= 0 ? 'all' : 'part'}`, 'העברה גדולה מההכנסות באה מכסף קודם');
+  const moves = [c('2026-10-06', '2026-11', 'פייבוקס', 250, 'העברות'), c('2026-12-02', '2027-01', 'פייבוקס', 80, 'העברות')];
+  const all = [...data.rows, ...moves.map(d => rowOf(d))];
+  const withCard = P.pastView({ flows, eff, rows: all, today }).months.find(m => m.month === '2026-10');
+  const plain = P.pastView({ flows, eff, today }).months.find(m => m.month === '2026-10');
+  eq(`${withCard.card}|${withCard.spend === plain.spend}|${Math.round((withCard.net - plain.net) * 100) / 100}`, '-250|true|-250', 'העברה מהכרטיס אינה הוצאה, אבל יורדת מהנשאר');
+  eq(P.forecastMonth({ flows, eff, rows: all, today }).items.find(x => x.id === 'done-card-move').v, 80, 'גם בצפי של החודש שרץ');
   eq(nov.other.map(x => `${x.label}:${x.v}`).join(), 'הלוואה שהתקבלה:5000', 'כסף שלא נספר מוצג בהרכב החודש');
 
   /* כאל בלי מספר כרטיס: הסילוק לא מוצג כ"לא נספר" */

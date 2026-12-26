@@ -38,7 +38,7 @@ const run = async (action, fail) => { try { await action(); } catch (e) { toast(
 
 /* ── כמה חסכתם ── */
 export function pastPanel({ D, eff, flows, loans }) {
-  const V = P.pastView({ flows, eff, pots: D.pots, loans, bankTo: D.spend.bankTo, today: D.today });
+  const V = P.pastView({ flows, eff, pots: D.pots, loans, bankTo: D.spend.bankTo, rows: D.spend.rows, today: D.today });
   const box = h('div', { class: 'panel-b hm-past' });
   const head = h('div', { class: 'panel-h' }, h('h2', null, 'כמה חסכתם'));
   const panel = h('section', { class: 'panel' }, head, box);
@@ -96,12 +96,13 @@ function detail(m, log) {
     row('הוצאות', ils0(m.spend), m.odd.length ? ['מזה חריג: ', names(m.odd)] : 'ללא חריגים'),
     m.house ? row('תשלום ישיר לבית', ils0(m.house), 'לא חיסכון') : null,
     Math.abs(m.loanCash) >= 1 ? row('החזרי הלוואה מהחשבון', ils0(m.loanCash)) : null,
-    m.other.map(x => row(`${x.label}, לא נספר`, signed(x.v))),
+    m.other.map(x => row(`${x.label}, ${x.v > 0 ? 'לא הכנסה' : 'לא הוצאה'}`, signed(x.v))),
     row(h('b', null, m.cash < 0 ? 'נמשך מהחיסכון או מהתיק' : 'עבר לחיסכון במזומן'), h('b', null, ils0(Math.abs(m.cash)))),
-    h('div', { class: 'hm-end' }, h('span', null, m.left < 0 ? 'ההוצאות והחיסכון עברו את ההכנסות' : 'מההכנסות נשאר, ולא הועבר לחיסכון'), h('span', { class: `num ${m.left < 0 ? 'down' : ''}` }, ils0(Math.abs(m.left)))),
+    h('div', { class: 'hm-end' }, h('span', null, m.net < 0 ? 'הגיע מכסף שהיה קודם בחשבון (או ממינוס)' : 'נשאר בחשבון, ולא הועבר לחיסכון'), h('span', { class: 'num' }, ils0(Math.abs(m.net)))),
+    m.fromBefore ? h('p', { class: 'small muted' }, m.fromBefore === 'all' ? 'כלומר ההעברה לחיסכון לא באה מההכנסות של החודש, אלא מכסף שכבר היה.' : 'כלומר רק חלק מההעברה לחיסכון בא מההכנסות של החודש.') : null,
     /* הפער מול הצפי הראשון שנשמר: הצפי האחרון כבר כמעט שווה לתוצאה */
     saved.length && !m.partial ? h('p', { class: 'small muted' }, 'הצפי ליתרה: ', saved.slice(0, 3).flatMap((x, i) => [i ? ' · ' : '', `ב-${dm(x.asOf)} `, num(signed(x.left))]),
-      '. בפועל: ', num(signed(m.left)), '. פער מהצפי הראשון: ', num(ils0(Math.abs(m.left - saved[0].left)))) : null);
+      '. בפועל: ', num(signed(m.left + m.card)), '. פער מהצפי הראשון: ', num(ils0(Math.abs(m.left + m.card - saved[0].left)))) : null);
 }
 
 /* ── החודש הקרוב ── */
@@ -119,7 +120,7 @@ const full = () => h('a', { class: 'small hm-more', href: hrefOf('save', 'saving
 const card = (title, ...body) => h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, title), full()), h('div', { class: 'panel-b hm-past' }, ...body));
 
 export function pastSummary({ D, eff, flows, loans }) {
-  const V = P.pastView({ flows, eff, pots: D.pots, loans, bankTo: D.spend.bankTo, today: D.today });
+  const V = P.pastView({ flows, eff, pots: D.pots, loans, bankTo: D.spend.bankTo, rows: D.spend.rows, today: D.today });
   if (!V.months.length) return card('כמה חסכתם', h('p', { class: 'small muted' }, 'עוד אין חודש שהסתיים בנתונים.'));
   const list = V.months.slice(-SHOWN), top = Math.max(1, ...list.map(m => m.cash));
   return card('כמה חסכתם',
@@ -257,7 +258,7 @@ export function nextPanel(S) {
 
 /* "?" — איך מחושב, ובדיקה לאחור של אותה שיטה. */
 function help({ spend, today }, { eff, flows, loans }, F) {
-  const m = F.month, B = P.backtest({ eff, rows: spend.rows, oneOff: spend.oneOff, loans, cal: calCards(spend), past: P.pastView({ flows, eff, loans, bankTo: spend.bankTo, today }) });
+  const m = F.month, B = P.backtest({ eff, rows: spend.rows, oneOff: spend.oneOff, loans, cal: calCards(spend), past: P.pastView({ flows, eff, loans, bankTo: spend.bankTo, rows: spend.rows, today }) });
   return explain('איך מחושב',
     `${nameOf(m)} = קניות האשראי של ${nameOf(m)}, והחשבון מ-${BANK_DAY + 1} ב${nameOf(m)} עד ${BANK_DAY} ב${nameOf(nextMonth(m))} (העברה לחיסכון עד ה-${SAVE_DAY}).`,
     'בפועל: מה שנקלט מהקבצים. ידוע מראש: משכורות, תשלומים, מנויים, הוראות קבע, העברה קבועה לחיסכון והוצאות שהוספתם.',

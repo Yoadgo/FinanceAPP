@@ -63,9 +63,14 @@ function uncounted(moved) {
   return [...by].filter(([, v]) => Math.abs(v) >= 1).map(([label, v]) => ({ label, v })).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
 }
 
+/* שורות בכרטיס שאינן הוצאה (העברות, הון): לא בהוצאות, אבל יורדות מהחשבון
+   בחיוב. בלעדיהן "נשאר בחשבון" גבוה ממה שקרה (ממצא המבקר, 26.12.2026). */
+const CARD_MOVE = 'העברות מהכרטיס';
+const isCardMove = r => creditBucket(r.cat) !== BUCKET.consume;
+
 /* ── אחורה ── flows = flowView.flowsOf, eff = bankEffective, loans = loansView.loans.
    כל חודש שיש בו תנועות בחשבון, עד החודש שלפני החודש שרץ. */
-export function pastView({ flows, eff, pots = [], loans = [], bankTo = '', today }) {
+export function pastView({ flows, eff, pots = [], loans = [], bankTo = '', rows = [], today }) {
   const cur = currentMonth(today), cover = coverage(eff, bankTo);
   const paid = loanMonths(loans), study = studyMonths(pots);
   const months = flows.filter(f => f.month < cur).map(f => {
@@ -75,13 +80,19 @@ export function pastView({ flows, eff, pots = [], loans = [], bankTo = '', today
     /* הלוואה שלא כוסתה מהשכר ירדה מהחשבון. מה שנוכה מהשכר מתקזז לאפס */
     const loanCash = sum(f.movedRows.filter(r => LOAN_CATS.includes(r.category)), r => -r.amount);
     const spend = r2(f.running + f.special);
+    const card = r2(-sum(rows.filter(r => isCardMove(r) && monthOfBill(r.billing) === f.month), net));
+    const other = [...uncounted(f.movedRows), ...(Math.abs(card) >= 1 ? [{ label: CARD_MOVE, v: card }] : [])], left = r2(f.income - spend - house - loanCash - cash);
+    /* הסגירה של החודש, כל שקל פעם אחת: שלילי = כסף שהיה לפני החודש (או מינוס).
+       fromBefore: האם כל ההעברה לחיסכון באה משם, או רק חלק ממנה */
+    const close = sum([{ v: left }, ...other], x => x.v);
+    const fromBefore = cash > 0 && close < 0 ? (cash + close <= 0 ? 'all' : 'part') : '';
     return {
       month: f.month, partial: !isFull(f.month, cover),
       cash, study: study.get(f.month) || 0, principal: loan.principal, interest: loan.interest,
       total: r2(cash + (study.get(f.month) || 0) + loan.principal),
       income: f.income, once: f.specialIn, spend,
       odd: compact(f.specialRows).map(x => ({ label: x.kind === 'credit' ? x.label : clean(x.row.desc), v: x.v })),
-      house, loanCash, other: uncounted(f.movedRows), left: r2(f.income - spend - house - loanCash - cash),
+      house, loanCash, card, other, left, net: close, fromBefore,
     };
   });
   /* המצטבר רק מחודשים מלאים (יועד, 26.12.2026). חלקי מוצג בנפרד */
@@ -168,6 +179,8 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
   now.incomeRows.forEach(({ row, v }) => add({ id: `done-in-${row.id}`, group: 'done', dir: 'in', label: clean(row.desc) || row.category, sub: `נכנסה ב-${dm(row.date)}`, v }));
   if (credit.length) add({ id: 'done-credit', group: 'done', dir: 'out', label: `אשראי${creditTo ? ` עד ${dm(creditTo)}` : ''}`, sub: `${credit.length} עסקאות, ${new Set(credit.map(r => r.card)).size} כרטיסים`, v: sum(credit, net) });
   if (bankSpend.length) add({ id: 'done-bank', group: 'done', dir: 'out', label: 'הוצאות מהחשבון', sub: `${bankSpend.length} תנועות`, v: sum(bankSpend, x => x.v) });
+  const cardMoved = sum(rows.filter(r => isCardMove(r) && monthOfBill(r.billing) === month), net);
+  if (Math.abs(cardMoved) >= 0.5) add({ id: 'done-card-move', group: 'done', dir: 'out', label: CARD_MOVE, sub: 'לא הוצאה, אבל יורדות בחיוב', v: cardMoved });
   const houseDone = monthRows.filter(r => r.effBucket === BUCKET.capital && r.category === HOUSE_CAT);
   if (houseDone.length) add({ id: 'done-house', group: 'done', dir: 'out', label: 'תשלום לבית', sub: 'אינו חיסכון', v: sum(houseDone, r => -r.amount) });
   const loanDone = sum(monthRows.filter(r => LOAN_CATS.includes(r.category)), r => -r.amount);
@@ -218,6 +231,7 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
   const per = history.map(f => {
     const m = new Map(), put = (cat, v) => m.set(cat, (m.get(cat) || 0) + v);
     rows.forEach(r => { if (monthOfBill(r.billing) === f.month && newCredit(r) && days(r.date, `${f.month}-01`) > cutC) put(catOf({ credit: true, row: r }), net(r)); });
+    rows.forEach(r => { if (monthOfBill(r.billing) === f.month && isCardMove(r) && days(r.date, `${f.month}-01`) > cutC) put(CARD_MOVE, net(r)); });
     f.runningRows.forEach(x => { if (!x.credit && !lump(x.row.desc) && !bankKeys.has(sig(x.row.desc)) && days(x.row.date, `${f.month}-01`) > cutB) put(catOf(x), x.v); });
     return m;
   });
@@ -268,7 +282,7 @@ export function backtest({ eff, rows, past, oneOff = null, loans = [], cal = new
     const F = forecastMonth({ flows, eff: e, rows: rs, loans, cal, today });
     if (F.months < 3) return;
     /* תשלומים לבית לא בשני הצדדים: תחנות הדירה של אז לא ידועות כאן */
-    out.push({ month: m.month, forecast: totals(F.items, new Set(['done-house'])).left, actual: r2(m.left + m.house) });
+    out.push({ month: m.month, forecast: totals(F.items, new Set(['done-house'])).left, actual: r2(m.left + m.house + m.card) });
   });
   return { list: out, error: out.length ? r2(out.reduce((a, x) => a + Math.abs(x.forecast - x.actual), 0) / out.length) : null };
 }
