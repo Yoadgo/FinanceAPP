@@ -14,7 +14,7 @@ import { LEVEL_TYPES, LEVEL_ROLES, BY_PLAN, accountGroup } from '../../engines/j
 import { formAll } from '../../engines/journalView.js';
 import { barsOf, saveEvents, voidEvents, tvLink, picture, loadJournal } from './journalData.js';
 import { symLogo } from './journalParts.js';
-import { suggestRow, suggestBox, allButton, approve, reject } from './journalSuggest.js';
+import { suggestRow, levelNote, suggestBox, allButton, approve, reject } from './journalSuggest.js';
 
 const SIGNALS = ['פריצה', 'ממוצע 150', 'אחר', 'בלי סימן ברור'], PLANS = ['להעלות סטופ אחרי 10%', 'לממש חלק ב-10%', 'להחזיק עד הסטופ'], EXITS = ['הסטופ נתפס', 'מימוש רווח', 'הסיבה לכניסה כבר לא נכונה', 'החלטה ברגע'];
 export const ACCOUNTS = ['איביאי-יועד', 'איביאי-דר', 'IBKR-יועד'], px = v => num(usd(v, { digits: 2 })), str = v => (v === null || v === undefined ? '' : String(Number(Number(v).toFixed(4))));
@@ -95,6 +95,7 @@ export function openForm(t, D, onSaved, startMode = null) {
     Object.keys(now.days).forEach(d => { if ((f.days[d] || '') === (was.days[d] || '')) f.days[d] = now.days[d]; });
     ['in', 'out'].forEach(k => f.pics[k].push(...now.pics[k].filter(i => !was.pics[k].includes(i))));
     const added = ((t.doc.entry && t.doc.entry.levels) || []).filter(l => !had.some(x => x.type === l.type && str(x.price) === str(l.price)));
+    f.levels.forEach(l => { const a = had.find(x => x.type === l.type && str(x.price) === l.price), b = t.doc.entry && (t.doc.entry.levels || []).find(x => x.type === l.type && str(x.price) === l.price); if (b && (l.note || '') === ((a && a.note) || '')) l.note = b.note || ''; });
     if (added.length) f.levels = [...f.levels.filter(l => l.price), ...added.map(l => ({ ...l, price: str(l.price) }))];
     paint();
   };
@@ -118,7 +119,7 @@ export function openForm(t, D, onSaved, startMode = null) {
   const levelsField = () => field('תמיכות והתנגדויות', 'שעליהן בנית', here(isLevel), f.levels.map((l, i) => {
     const p = h('input', { type: 'text', class: 'p', inputmode: 'decimal', placeholder: 'מחיר', 'aria-label': 'מחיר הרמה' }); p.value = l.price;
     p.addEventListener('input', () => { p.value = p.value.replace(/[^\d.]/g, ''); l.price = p.value; touched(); follow(); });
-    return h('div', { class: 'jr-lv' }, select(l, 'type', LEVEL_TYPES, 'סוג הרמה'), p, select(l, 'role', LEVEL_ROLES, 'למה היא משמשת'), h('button', { type: 'button', class: 'btn sm ghost', 'aria-label': 'להוריד את הרמה', onclick: () => { f.levels.splice(i, 1); touched(); paint(); } }, '×'));
+    return h('div', { class: 'jr-lv' }, select(l, 'type', LEVEL_TYPES, 'סוג הרמה'), p, select(l, 'role', LEVEL_ROLES, 'למה היא משמשת'), h('button', { type: 'button', class: 'btn sm ghost', 'aria-label': 'להוריד את הרמה', onclick: () => { f.levels.splice(i, 1); touched(); paint(); } }, '×'), levelNote(l, touched));
   }), h('button', { type: 'button', class: 'btn sm ghost jr-more', onclick: () => { f.levels.push({ type: 'resistance', price: '', role: 'target' }); paint(); } }, '+ עוד רמה'));
 
   /* מה הסטופ אומר בכסף, והגרף, תוך כדי הקלדה */

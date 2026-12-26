@@ -12,6 +12,7 @@
    ================================================================ */
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, chip, note } from '../../ui/components.js';
+import { toast } from '../../ui/toast.js';
 import { explain } from '../../ui/explain.js';
 import { itemBars, s } from '../../ui/svg.js';
 import { stockChart, gainChart } from '../../ui/stockChart.js';
@@ -37,6 +38,7 @@ import { paymentsTable } from './dividends.js';
 import { loadJournal } from './journalData.js';
 import { openForm } from './journalForm.js';
 import { docBlocks } from './journalParts.js';
+import { actionsTable } from './journalActions.js';
 import { suggestPanel } from './journalSuggest.js';
 import { dividends, dividendYears, sumDividends } from '../../engines/dividends.js';
 
@@ -214,8 +216,8 @@ function sidePanel(X) {
    לחוד, ולכן יכולים להיות כאן שני תיעודים. */
 function docView({ sym, T, data, redraw }) {
   const D = data.journal, mine = D.list.filter(t => t.symbol === sym && !t.pending && t.start <= T.end && t.end >= T.start);
-  const again = async () => { try { data.journal = await loadJournal(); } catch (e) { return; } redraw(); };
-  return mine.map(t => h('div', { class: 'st-doc' }, h('div', { class: 'st-doc-h' }, h('b', null, `${t.portfolios.join(', ')}, מ-${day(t.start)}`), h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => openForm(t, D, again) }, t.missing.length ? 'להשלים' : 'עדכון')), suggestPanel(t, D, again), docBlocks(t, again)));
+  const again = async () => { try { data.journal = await loadJournal(); } catch (e) { toast(`הרענון נכשל: ${e.message || e}`); return; } redraw(); };
+  return mine.map(t => h('div', { class: 'st-doc' }, h('div', { class: 'st-doc-h' }, h('b', null, `${t.portfolios.join(', ')}, מ-${day(t.start)}`), h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => openForm(t, D, again) }, t.missing.length ? 'להשלים' : 'עדכון')), suggestPanel(t, D, again), docBlocks(t, again, D.entries), h('h3', { class: 'st-h' }, 'היסטוריה'), actionsTable(t, { entries: D.entries, onChange: again })));
 }
 
 function tradeView({ T, price }) {
