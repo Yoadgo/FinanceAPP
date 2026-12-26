@@ -1,5 +1,5 @@
 /* ================================================================
-   HOME SAVING — שני החלקים העליונים של הבית: כמה חסכנו, והחודש הקרוב.
+   SAVING PANELS — כמה חסכנו, והחודש הקרוב. מוצגים ב"חיסכון" (save/saving.js).
    (יועד, 26.12.2026: אושר לפי דוגמה חיה.)
 
    כל המספרים: engines/savingsPicture.js. כאן רק תצוגה.
@@ -50,20 +50,24 @@ export function pastPanel({ D, eff, flows, loans }) {
     const list = ui.all ? V.months : V.months.slice(-SHOWN);
     const sel = list.find(m => m.month === ui.month) || list[list.length - 1];
     const top = Math.max(1, ...list.map(m => PARTS.reduce((a, [k]) => a + Math.max(0, m[k]), 0)));
-    const chart = h('div', { class: 'hm-cols' }, list.map(m => h('button', {
-      type: 'button', class: 'hm-col', 'aria-pressed': String(m === sel), 'aria-label': `${nameOf(m.month)}: חיסכון ${ils0(m.total)}, מזה מזומן ${ils0(m.cash)}`,
-      onclick: () => { ui.month = m.month; draw(); } },
-      h('span', { class: 'hm-area' }, h('span', { class: 'hm-tot num' }, kIls(m.total)),
-        h('span', { class: 'hm-stack' }, [...PARTS].reverse().map(([k, c]) => (m[k] > 0 ? h('i', { class: c, style: { flexGrow: String(m[k]), flexBasis: '0' } }) : null)), h('i', { style: { flexGrow: String(Math.max(0, top - PARTS.reduce((a, [k]) => a + Math.max(0, m[k]), 0))), flexBasis: '0', order: '-1', background: 'none' } }))),
-      h('span', { class: 'hm-nm' }, nameOf(m.month), m.partial ? h('small', null, ' חלקי') : null),
-      h('small', { class: m.cash < 0 ? 'down' : null }, 'מזומן ', h('span', { class: 'num' }, kIls(m.cash))))));
+    const chart = h('div', { class: 'hm-cols' }, list.map(m => {
+      const up = PARTS.reduce((a, [k]) => a + Math.max(0, m[k]), 0);
+      return h('button', {
+        type: 'button', class: 'hm-col', 'aria-pressed': String(m === sel), 'aria-label': `${nameOf(m.month)}: חיסכון במזומן ${ils0(m.cash)}, ביחד ${ils0(m.total)}`,
+        onclick: () => { ui.month = m.month; draw(); } },
+        h('span', { class: `hm-cash num${m.cash < 0 ? ' down' : ''}` }, kIls(m.cash)),
+        h('small', null, 'ביחד ', h('span', { class: 'num' }, kIls(m.total))),
+        h('span', { class: 'hm-area' }, h('span', { class: 'hm-stack' }, [...PARTS].reverse().map(([k, c]) => (m[k] > 0 ? h('i', { class: c, style: { flexGrow: String(m[k]), flexBasis: '0' } }) : null)),
+          h('i', { style: { flexGrow: String(Math.max(0, top - up)), flexBasis: '0', order: '-1', background: 'none' } }))),
+        h('span', { class: 'hm-nm' }, nameOf(m.month), m.partial ? h('small', null, ' חלקי') : null));
+    }));
 
     const full = list.filter(m => !m.partial);
     head.replaceChildren(h('h2', null, 'כמה חסכתם'), V.months.length > SHOWN
       ? h('button', { type: 'button', class: 'btn sm ghost', 'aria-pressed': String(ui.all), onclick: () => { ui.all = !ui.all; draw(); } }, ui.all ? 'להציג חצי שנה' : 'להציג הכול') : null);
     mount(box,
       h('div', { class: 'hm-hero' },
-        h('div', null, h('small', null, V.from ? `מזומן שעבר לחיסכון, מאז ${nameOf(V.from)} ${V.from.slice(0, 4)}` : 'מזומן שעבר לחיסכון, עוד אין חודש מלא'), h('span', { class: `hm-v ${tone(V.cash)}` }, num(ils0(V.cash)))),
+        h('div', { class: 'hm-main' }, h('small', null, V.from ? `מזומן שעבר לחיסכון, מאז ${nameOf(V.from)} ${V.from.slice(0, 4)}` : 'מזומן שעבר לחיסכון, עוד אין חודש מלא'), h('span', { class: `hm-v ${tone(V.cash)}` }, num(ils0(V.cash)))),
         h('div', { class: 'hm-sec' }, h('small', null, 'ביחד עם ההשתלמות וקרן ההלוואות'), num(ils0(V.total))),
         h('div', { class: 'hm-sec' }, h('small', null, `מזומן ב-${full.length} החודשים המלאים`), num(ils0(full.reduce((a, m) => a + m.cash, 0))))),
       V.skipped.length ? h('p', { class: 'small muted' }, 'לא נספר במצטבר, כי החודש חלקי: ',
@@ -92,7 +96,7 @@ function detail(m, log) {
     m.house ? row('תשלום ישיר לבית', ils0(m.house), 'לא חיסכון') : null,
     Math.abs(m.loanCash) >= 1 ? row('החזרי הלוואה מהחשבון', ils0(m.loanCash)) : null,
     m.other.map(x => row(`${x.label}, לא נספר`, signed(x.v))),
-    row(m.cash < 0 ? 'נמשך מהחיסכון או מהתיק' : 'עבר לחיסכון במזומן', ils0(Math.abs(m.cash))),
+    row(h('b', null, m.cash < 0 ? 'נמשך מהחיסכון או מהתיק' : 'עבר לחיסכון במזומן'), h('b', null, ils0(Math.abs(m.cash)))),
     h('div', { class: 'hm-end' }, h('span', null, m.left < 0 ? 'ההוצאות והחיסכון עברו את ההכנסות' : 'מההכנסות נשאר, ולא הועבר לחיסכון'), h('span', { class: `num ${m.left < 0 ? 'down' : ''}` }, ils0(Math.abs(m.left)))),
     /* הפער מול הצפי הראשון שנשמר: הצפי האחרון כבר כמעט שווה לתוצאה */
     saved.length && !m.partial ? h('p', { class: 'small muted' }, 'הצפי ליתרה: ', saved.slice(0, 3).flatMap((x, i) => [i ? ' · ' : '', `ב-${dm(x.asOf)} `, num(signed(x.left))]),
