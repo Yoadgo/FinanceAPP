@@ -106,7 +106,11 @@ export function parseHarelSheet(values) {
 export const depositKey = d => [d.dep, d.sal, r2(d.me).toFixed(2), r2(d.er).toFixed(2), r2(d.sev).toFixed(2), r2(d.tot).toFixed(2)].join('|');
 
 /* השוואה לפי ספירה. existing = ההפקדות שכבר שמורות בקופה.
-   מחזיר { add, already, merged } — merged ממוין לפי מועד הפקדה. */
+   stale = שורה שמורה שהקובץ מחליף: באותו מועד, חודש משכורת ומעסיק הקובץ
+   מציג סכומים אחרים (הראל מחשבת מחדש). בלי זה אותה הפקדה נספרת פעמיים
+   (26.12: 5 כפולות בהשתלמות). מועד שלא בקובץ לא נוגעים בו.
+   מחזיר { add, already, stale, merged } — merged ממוין לפי מועד הפקדה. */
+const slotOf = d => [d.dep, d.sal, d.employer || ''].join('|');
 export function planDeposits(existing, incoming) {
   const have = new Map();
   (existing || []).forEach(d => { const k = depositKey(d); have.set(k, (have.get(k) || 0) + 1); });
@@ -119,8 +123,14 @@ export function planDeposits(existing, incoming) {
     if (n <= (have.get(k) || 0)) already++;
     else add.push(d);
   }
-  const merged = [...(existing || []), ...add].sort((a, b) => (a.dep < b.dep ? -1 : a.dep > b.dep ? 1 : a.sal < b.sal ? -1 : a.sal > b.sal ? 1 : 0));
-  return { add, already, merged };
+  const slots = new Set(incoming.map(slotOf)), used = new Map(), stale = [], kept = [];
+  for (const d of existing || []) {
+    const k = depositKey(d), n = (used.get(k) || 0) + 1;
+    used.set(k, n);
+    (slots.has(slotOf(d)) && n > (seen.get(k) || 0) ? stale : kept).push(d);
+  }
+  const merged = [...kept, ...add].sort((a, b) => (a.dep < b.dep ? -1 : a.dep > b.dep ? 1 : a.sal < b.sal ? -1 : a.sal > b.sal ? 1 : 0));
+  return { add, already, stale, merged };
 }
 
 /* ההפקדות לפי חודש משכורת: [{ month, me, er, sev, tot, rows }] ממוין. */

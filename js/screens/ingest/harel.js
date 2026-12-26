@@ -63,20 +63,24 @@ function preview({ wb, parsed, pot, isNew, status, report }) {
   const year = String(new Date().getFullYear());
   const yt = yearTotals(plan.merged, year);
   const mismatch = (pot.kind === 'study' && parsed.hasSeverance) || (pot.kind === 'pension' && !parsed.hasSeverance);
-  const facts = [`${parsed.rows.length} שורות בקובץ`, `${plan.add.length} חדשות`, `${plan.already} כבר קיימות וידולגו`];
+  const old = plan.stale.length, changes = plan.add.length + old;
+  const facts = [`${parsed.rows.length} שורות בקובץ`, `${plan.add.length} חדשות`, `${plan.already} כבר קיימות וידולגו`, ...(old ? [`${old} ישנות יוסרו`] : [])];
+  const what = [plan.add.length ? `לשמור ${plan.add.length} הפקדות` : '', old ? `להסיר ${old} שורות ישנות` : ''].filter(Boolean).join(' ו');
 
-  const btn = h('button', { class: 'btn primary', type: 'button', disabled: plan.add.length ? null : true },
-    plan.add.length ? `אישור — לשמור ${plan.add.length} הפקדות ב"${pot.name}"` : 'אין מה להוסיף');
+  const btn = h('button', { class: 'btn primary', type: 'button', disabled: changes ? null : true },
+    changes ? `אישור — ${what} ב"${pot.name}"` : 'אין מה להוסיף');
   const run = () => commit({ wb, pot, isNew, plan, btn, status, report });
   btn.addEventListener('click', run);
-  const text = `חדשות: ${plan.add.length} · קיימות: ${plan.already}`;
+  const text = `חדשות: ${plan.add.length} · קיימות: ${plan.already}${old ? ` · להסרה: ${old}` : ''}`;
   const group = `pot-${pot.id}`;
-  report(!plan.add.length ? { state: 'none', type: pot.name, text, group }
+  report(!changes ? { state: 'none', type: pot.name, text, group }
+    : old ? { state: 'check', type: pot.name, text, group }
     : mismatch || isNew ? { state: 'check', type: pot.name, text: `${text} · ${isNew ? 'קופה חדשה' : 'סוג הקופה לא מתאים'}`, group }
       : { state: 'ready', type: pot.name, text, run, group });
 
   return h('div', { class: 'card', style: { display: 'grid', gap: '12px', marginTop: '12px' } },
     h('div', { class: 'card-title' }, pot.name, chip(KIND_LABEL[pot.kind]), isNew ? chip('קופה חדשה', 'accent') : null),
+    old ? note(`${old} הפקדות ששמורות בקופה מופיעות בקובץ בסכום אחר (הראל חישבה מחדש). כדי לא לספור אותן פעמיים, הישנות יוסרו: ${plan.stale.map(d => `${ym(d.sal)} ${ils(d.tot)}`).join(' · ')}`, { kind: '' }) : null,
     mismatch ? note(pot.kind === 'study' ? 'בקובץ יש הפקדות לפיצויים — בקרן השתלמות אין פיצויים. האם זה קובץ של פנסיה?' : 'בקובץ אין אף הפקדה לפיצויים — בפנסיה בדרך כלל יש. האם זה קובץ של השתלמות?', { kind: 'bad' }) : null,
     h('div', { class: 'small', style: { display: 'flex', gap: '6px', flexWrap: 'wrap' } }, facts.map(f => chip(f))),
     table({
@@ -112,10 +116,11 @@ async function commit({ wb, pot, isNew, plan, btn, status, report }) {
     } else {
       await store.patch('pots', id, fields);
     }
-    mount(status, note(`נשמרו ${plan.add.length} הפקדות ב"${pot.name}".${isNew ? ' עכשיו כדאי להזין את היתרה מהדוח בכרטיס הקופה.' : ''}`,
+    const said = [`נשמרו ${plan.add.length} הפקדות`, plan.stale.length ? `הוסרו ${plan.stale.length} ישנות` : ''].filter(Boolean).join(', ');
+    mount(status, note(`${said} ב"${pot.name}".${isNew ? ' עכשיו כדאי להזין את היתרה מהדוח בכרטיס הקופה.' : ''}`,
       { kind: 'good', action: h('a', { class: 'btn sm', href: `${hrefOf('save', 'funds')}/${encodeURIComponent(id)}` }, 'לכרטיס הקופה') }));
-    report({ state: 'done', text: `נשמרו ${plan.add.length} הפקדות` });
-    if (!isNew) toast(`נשמרו ${plan.add.length} הפקדות`, { onUndo: async () => {
+    report({ state: 'done', text: said });
+    if (!isNew) toast(said, { onUndo: async () => {
       await store.patch('pots', id, { deposits: prev });
       toast('הקליטה בוטלה — ההפקדות חזרו למצב הקודם.');
       report({ state: 'bad', text: 'הקליטה בוטלה', undone: true });
