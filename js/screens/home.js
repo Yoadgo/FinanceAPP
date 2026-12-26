@@ -1,21 +1,17 @@
 /* ================================================================
    HOME — הבית. "מה המצב ומה מחכה לי", בעמוד אחד.
-   (יועד, 24.12.2026: אושר לפי תמונה. קודם: חיסכון מול יעד, גרף שווי
-   ורשימת עולמות.)
+   (יועד, 26.12.2026: תמונת החיסכון אושרה לפי דוגמה חיה.)
 
-   למעלה: החיסכון בחודש האחרון שהושלם (engines/month.js), בלי חד-פעמיות,
-   ולאן הלכו ההכנסות.
-   שורה ראשונה: חיסכון לפי חודש · מה צפוי בחודש הבא · על מה הוצאנו.
-   שורה שנייה: כמה יש לנו · הלוואות · מה מחכה לך.
+   למעלה: כמה חסכנו (אחורה) · החודש הקרוב. homeSaving.js.
+   למטה: על מה הוצאנו · כמה יש לנו · הלוואות · מה מחכה לך.
 
-   המספרים: engines/homeView.js, מעל אותם מנועים של המסכים עצמם, ולכן
-   כל מספר כאן זהה למסך שהוא מוביל אליו. יעד החיסכון (settings/goals)
-   לא מוצג למעלה, ונשאר זמין ב"מה צפוי".
+   המספרים: engines/savingsPicture.js ו-engines/homeView.js, מעל אותם
+   מנועים של המסכים עצמם.
    ================================================================ */
 import { h, mount, num } from '../ui/dom.js';
-import { emptyState, errorState, loading, kpi, note } from '../ui/components.js';
+import { emptyState, errorState, loading, note } from '../ui/components.js';
 import { toast } from '../ui/toast.js';
-import { periodBars } from '../ui/periodBars.js';
+import { pastPanel, nextPanel } from './homeSaving.js';
 import { timeChart } from '../ui/charts.js';
 import { readout } from '../ui/scrub.js';
 import { diff, indexAt } from '../engines/measure.js';
@@ -27,6 +23,7 @@ import { session } from '../core/auth.js';
 import * as S from '../engines/spend.js';
 import * as F from '../engines/flowView.js';
 import * as H from '../engines/homeView.js';
+import { currentMonth } from '../engines/savingsPicture.js';
 import { creditItems, bankItems } from '../engines/pendingView.js';
 import { loansView } from '../engines/loans.js';
 import { houseView } from '../engines/house.js';
@@ -36,35 +33,31 @@ import { investSeries } from '../engines/series.js';
 import { priceFrom, valuePositions, summarizeHoldings } from '../engines/holdingsSummary.js';
 import { BENCHMARK } from '../config.js';
 import { loadInvest, loadMarket, hasHistory } from './invest/data.js';
-import { loadSpend, setPlanned } from './spend/data.js';
+import { loadSpend } from './spend/data.js';
 import { MONTHS, monthRule } from './spend/common.js';
 import { loadJournal } from './invest/journalData.js';
 import { pick } from '../engines/journalView.js';
 
-const BARS = 6;
-const COLORS = { running: 'var(--accent)', special: '#f2b45c' };
+const COLORS = { running: 'var(--accent)' };
 const LOAN_SHADES = ['100%', '72%', '48%', '32%', '20%', '12%'];
 const ils0 = v => ils(v, { digits: 0 });
-const signed = v => ils(v, { digits: 0, sign: true });
-const kIls = v => (Math.abs(v) >= 1000 ? `${v < 0 ? '−' : '+'}${(Math.abs(v) / 1000).toFixed(1)}K` : `${v < 0 ? '−' : '+'}${Math.abs(Math.round(v))}`);
 const dir = v => (v >= 0 ? 'up' : 'down');
 const nameOf = m => MONTHS[Number(m.slice(5, 7)) - 1];
-const shortOf = m => (nameOf(m).length > 4 ? `${nameOf(m).slice(0, 3)}׳` : nameOf(m));
 const panel = (title, tools, ...body) => h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, title), tools || null), ...body);
 const more = (text, ...to) => h('a', { class: 'small hm-more', href: hrefOf(...to) }, text);
 const key = (color, text, cls = '') => h('span', null, h('i', { class: cls, style: { background: color } }), text);
 
 export async function render(el) {
   mount(el, head(), loading('kpis'), loading('card'));
-  let spend, inv, market, pots, goals, imports;
+  let spend, inv, market, pots, imports;
   try {
-    [spend, inv, market, pots, goals, imports] = await Promise.all([
-      loadSpend(), loadInvest(), loadMarket(), store.list('pots'), store.get('settings', 'goals'), store.list('imports'), live.ready(),
+    [spend, inv, market, pots, imports] = await Promise.all([
+      loadSpend(), loadInvest(), loadMarket(), store.list('pots'), store.list('imports'), live.ready(),
     ]);
   } catch (e) { mount(el, head(), errorState({ error: e, onRetry: () => render(el) })); return; }
   /* אחרי השאר, כי הוא נשען על אותם תנועות ומחירים. כישלון שלו לא עוצר את הבית */
   const journal = await loadJournal().catch(() => null);
-  draw(el, { spend, inv, market, pots, goals, imports, journal, today: todayIso() });
+  draw(el, { spend, inv, market, pots, imports, journal, today: todayIso() });
 }
 
 function head(rule = null) {
@@ -78,117 +71,15 @@ function draw(el, D) {
   /* אין אף תנועה: החודש של היום, ריק */
   const month = H.homeMonth(every, full) || today.slice(0, 7);
   if (!every.length) every.push(F.monthFlow({ month, bank: eff, rows: spend.rows, oneOff: spend.oneOff }));
-  const flows = every.filter(x => x.month <= month).slice(-BARS), f = flows[flows.length - 1], done = !!full.length, has = !!(spend.bank.length || spend.expenses.length);
+  const done = !!full.length, has = !!(spend.bank.length || spend.expenses.length);
+  const V = loansView(spend.bank, spend.loans, today), house = houseView({ doc: spend.house, bank: spend.bank, loans: V, today });
+  const S = { D, eff, flows: every, loans: V.loans, stations: house ? house.stations : [], redraw };
 
-  mount(el, head(has ? monthRule(month, done) : null),
-    has ? strip(f) : h('section', { class: 'panel' }, emptyState({ title: 'החיסכון יופיע אחרי קליטת העו"ש והאשראי', text: 'כמה נכנס פחות כמה יצא, בכל חודש. העברות לתיק ההשקעות והחזר קרן הלוואה אינם הוצאה.', actions: [h('a', { class: 'btn sm', href: hrefOf('ingest', 'upload') }, 'לקליטת קובץ')] })),
+  mount(el, head(has ? monthRule(currentMonth(today), false) : null),
     h('div', { class: 'one one-home' },
-      h('div', { class: 'hm-row' }, savingPanel(flows), nextPanel(D, full, month, redraw), spendPanel(done ? full : every, month)),
-      h('div', { class: 'hm-row hm-low' }, assetsPanel(D), loansPanel(D), waitingPanel(D, F.looseRefunds(eff)))));
-}
-
-/* ── למעלה ── */
-function strip(f) {
-  const o = { ...f, spend: f.running + f.special }, P = f.expected, top = Math.max(1, o.income, o.spend), part = v => `${Math.max(0, (v / top) * 100)}%`;
-  const line = (list, src, sign) => list.map(p => ({ label: p.label, src, valueText: signed(sign * p.value), cls: sign > 0 ? 'up' : 'down' }));
-  const seg = (v, color, light) => (v > 0 ? h('span', { class: light ? 'light' : null, style: { width: part(v), background: color } }, v / top > 0.12 ? num(ils0(v)) : null) : null);
-  return h('div', { class: 'strip lead hm-strip' },
-    kpi({ label: `חיסכון ב${nameOf(f.month)}`, value: signed(o.left), cls: dir(o.left), ctx: ['נכנס ', num(ils0(o.income)), ', יצא ', num(ils0(o.spend)), o.saved ? ['. לחיסכון ולתיק עברו ', num(ils0(o.saved))] : null],
-      trace: { title: `חיסכון ב${nameOf(f.month)}`, total: o.left, totalText: signed(o.left),
-        formula: 'מה שנכנס פחות ההוצאות. קניות האשראי של החודש, והחשבון עד ה-12 בחודש שאחריו. העברות לתיק והחזר קרן הלוואה אינם הוצאה.',
-        parts: [...line(P.income, 'נכנס', 1), ...line(P.credit, 'אשראי', -1), ...line(P.spendBank, 'עו"ש', -1)],
-        partsSum: o.left } }),
-    kpi({ label: 'בלי חד-פעמיות', value: signed(o.leftRunning), cls: dir(o.leftRunning), size: 'sm', ctx: ['הוצאות: ', num(ils0(o.special)), o.specialIn ? [', מתנות והחזרי ביטוח: ', num(ils0(o.specialIn))] : null] }),
-    h('div', { class: 'kpi' }, h('div', { class: 'label' }, 'לאן הלכו ההכנסות'),
-      h('div', { class: 'hm-bar', role: 'img', 'aria-label': `נכנס ${ils0(o.income)}, הוצאות שוטפות ${ils0(o.running)}, חד-פעמיות ${ils0(o.special)}` },
-        seg(o.running, COLORS.running, true), seg(o.special, COLORS.special), seg(o.left, 'var(--up-soft)'),
-        o.left < 0 && o.income > 0 ? h('b', { style: { insetInlineStart: part(o.income) } }) : null),
-      h('div', { class: 'hm-key' }, key(COLORS.running, 'שוטפות'), key(COLORS.special, 'חד-פעמיות'), o.left > 0 ? key('var(--up-soft)', 'נשאר') : null, o.left < 0 ? key('var(--fg)', 'כאן נגמרו ההכנסות', 'bar') : null,
-        f.creditKnown ? null : h('span', null, 'פירוט האשראי של החודש עוד לא נקלט'))));
-}
-
-/* ── חיסכון לפי חודש ── */
-function savingPanel(flows) {
-  return panel('חיסכון לפי חודש', more('לעו"ש ותזרים', 'spend', 'cashflow'),
-    h('div', { class: 'panel-b fit hm-saving' },
-      periodBars({ items: flows.map(b => ({ key: b.month, label: shortOf(b.month), value: b.left, others: [b.leftRunning] })), colors: ['--s-2'],
-        format: v => (v ? kIls(v).replace('+', '').replace('.0', '') : '0'), valueText: kIls, read: false, label: 'חיסכון לפי חודש' })),
-    h('div', { class: 'hm-key hm-foot' }, h('span', null, h('i', { style: { background: 'var(--up)' } }), h('i', { style: { background: 'var(--down)' } }), 'חיסכון'), key('var(--s-2)', 'בלי חד-פעמיות')));
-}
-
-/* ── מה צפוי בחודש הבא ── */
-function nextPanel(D, full, month, redraw) {
-  const N = H.nextView({ full, planned: D.spend.planned, month });
-  const goal = D.goals && Number(D.goals.monthly) > 0 ? Number(D.goals.monthly) : null;
-  const body = h('div', { class: 'panel-b hm-next' });
-  const main = () => mount(body,
-    row('הכנסה ממוצעת', N.avg && N.avg.specialIn ? 'בלי מתנות והחזרי ביטוח' : null, N.income === null ? '—' : signed(N.income)),
-    row('חודש שוטף', N.avg ? `ממוצע ${nameOf(N.avg.from)}${N.avg.n > 1 ? ` עד ${nameOf(N.avg.to)}` : ''}, כולל מנויים ותשלומים` : 'אין עדיין חודש שלם', N.running === null ? '—' : signed(-N.running)),
-    h('div', { class: 'hm-line' }, h('b', null, 'הוצאות מתוכננות'), h('button', { class: 'btn sm ghost', type: 'button', onclick: () => mount(body, plannedForm(D, N, main, redraw)) }, '+ הוספה')),
-    N.items.map(x => plannedRow(D, x, redraw)),
-    N.items.length ? null : h('p', { class: 'small muted' }, 'עוד לא תוכננה הוצאה לחודש הזה.'),
-    N.later.length ? h('details', { class: 'fold' }, h('summary', null, `בחודשים הבאים (${N.later.length})`), N.later.map(x => plannedRow(D, x, redraw, true))) : null);
-  main();
-  return panel(`מה צפוי ב${nameOf(N.month)}`, h('button', { class: 'btn sm ghost', type: 'button', onclick: () => mount(body, goalEditor(D.goals, async () => { D.goals = await store.get('settings', 'goals'); redraw(); }, main)) }, goal ? `יעד ${ils0(goal)}` : 'יעד חיסכון'),
-    body,
-    h('div', { class: 'hm-sum' }, h('b', null, 'חיסכון צפוי', goal && N.left !== null ? h('span', { class: 'small muted' }, N.left >= goal ? ' מעל היעד ב-' : ' מתחת ליעד ב-', num(ils0(Math.abs(N.left - goal)))) : null), num(N.left === null ? '—' : signed(N.left), N.left === null ? '' : dir(N.left))));
-}
-const row = (label, sub, value) => h('div', { class: 'hm-line' }, h('span', null, label, sub ? h('small', null, sub) : null), num(value));
-
-function plannedRow(D, x, redraw, withMonth) {
-  const drop = h('button', { class: 'btn sm ghost', type: 'button', 'aria-label': `הסרת ${x.label}` }, '✕');
-  drop.addEventListener('click', async () => {
-    drop.disabled = true;
-    try {
-      const before = await setPlanned(D.spend, x.id, null); redraw();
-      toast(`הוסר: ${x.label}`, { onUndo: async () => { await setPlanned(D.spend, x.id, before); redraw(); } });
-    } catch (e) { drop.disabled = false; toast(`ההסרה נכשלה: ${e.message || e}`); }
-  });
-  return h('div', { class: 'hm-line hm-plan' }, h('span', null, x.label, withMonth ? h('small', null, nameOf(x.month)) : null), h('span', null, num(signed(-x.amount)), drop));
-}
-
-function plannedForm(D, N, back, redraw) {
-  const label = h('input', { class: 'btn sm', type: 'text', placeholder: 'למשל: ביטוח רכב', 'aria-label': 'על מה' });
-  const amount = h('input', { class: 'btn sm num', type: 'number', min: '0', step: '50', placeholder: 'סכום ₪', 'aria-label': 'סכום בשקלים' });
-  const months = [N.month]; while (months.length < 12) months.push(F.nextMonth(months[months.length - 1]));
-  const month = h('select', { class: 'btn sm', 'aria-label': 'חודש' }, months.map(m => h('option', { value: m }, `${nameOf(m)} ${m.slice(0, 4)}`)));
-  const save = h('button', { class: 'btn primary sm', type: 'submit' }, 'שמירה');
-  const form = h('form', { class: 'hm-form' }, h('b', null, 'הוצאה מתוכננת'), label, h('div', { class: 'hm-two' }, amount, month),
-    h('div', { class: 'hm-two' }, save, h('button', { class: 'btn sm ghost', type: 'button', onclick: back }, 'ביטול')));
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const v = Number(amount.value), text = label.value.trim();
-    if (!text || !(v > 0)) { (text ? amount : label).focus(); return; }
-    save.disabled = true;
-    try { await setPlanned(D.spend, `p${Date.now().toString(36)}`, { month: month.value, label: text, amount: v }); redraw(); }
-    catch (err) { save.disabled = false; toast(`השמירה נכשלה: ${err.message || err}`); }
-  });
-  setTimeout(() => label.focus(), 0);
-  return form;
-}
-
-function goalEditor(goals, onSaved, back) {
-  const cur = goals && goals.parts ? goals.parts : [{ label: 'החזר הלוואות', amount: '' }, { label: 'חיסכון והשקעה', amount: '' }];
-  const inputs = cur.map((p, i) => ({
-    label: h('input', { id: `goal-l-${i}`, class: 'btn sm', value: p.label, style: { flex: '1', textAlign: 'start' } }),
-    amount: h('input', { id: `goal-a-${i}`, class: 'btn sm num', type: 'number', min: '0', step: '100', value: p.amount, style: { width: '110px' } }),
-  }));
-  const total = h('span', { class: 'num' });
-  const upd = () => { total.textContent = ils(inputs.reduce((s, x) => s + (Number(x.amount.value) || 0), 0), { digits: 0 }); };
-  inputs.forEach(x => x.amount.addEventListener('input', upd)); upd();
-  const save = h('button', { class: 'btn primary sm', type: 'button' }, 'שמירה');
-  save.addEventListener('click', async () => {
-    const parts = inputs.map(x => ({ label: x.label.value.trim(), amount: Number(x.amount.value) || 0 })).filter(p => p.label || p.amount);
-    const monthly = parts.reduce((s, p) => s + p.amount, 0);
-    save.disabled = true;
-    try { await store.put('settings', 'goals', { monthly, parts }, { isNew: !goals }); toast(`היעד נשמר: ${ils(monthly)} בחודש`); onSaved(); }
-    catch (e) { save.disabled = false; toast(`השמירה נכשלה: ${e.message || e}`); }
-  });
-  return h('div', { style: { display: 'grid', gap: '8px' } },
-    h('div', { class: 'eyebrow' }, 'יעד חיסכון חודשי, סכום קבוע בשקלים'),
-    inputs.map(x => h('div', { class: 'hm-two' }, x.label, x.amount)),
-    h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, h('span', null, 'סה"כ: ', total), h('span', null, save, ' ', h('button', { class: 'btn sm ghost', type: 'button', onclick: back }, 'ביטול'))),
-    h('p', { class: 'small muted' }, 'החזר קרן שיורד מהחשבון נספר כחיסכון, כי הוא מקטין חוב. החזר שמנוכה מהשכר לא נספר: המשכורת נכנסת אחריו.'));
+      has ? h('div', { class: 'hm-row hm-top' }, pastPanel(S), nextPanel(S))
+        : h('section', { class: 'panel' }, emptyState({ title: 'החיסכון יופיע אחרי קליטת העו"ש והאשראי', text: 'כמה עבר לחיסכון בכל חודש, וכמה צפוי לעבור בחודש הקרוב.', actions: [h('a', { class: 'btn sm', href: hrefOf('ingest', 'upload') }, 'לקליטת קובץ')] })),
+      h('div', { class: 'hm-row hm-low' }, spendPanel(done ? full : every, month), assetsPanel(D), loansPanel(D), waitingPanel(D, F.looseRefunds(eff)))));
 }
 
 /* ── על מה הוצאנו ── */

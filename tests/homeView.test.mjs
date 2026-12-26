@@ -12,16 +12,13 @@ const flows = [
 ];
 const full = flows.slice(0, 2);
 
-section('בית — החודש והחודש הבא');
+section('בית — החודש');
 {
   eq(H.homeMonth(flows, full), '2026-11', 'החודש האחרון שהושלם, לא החלקי');
   eq(H.homeMonth(flows, []), '2026-12', 'אין אף חודש מלא: האחרון שיש');
   eq(H.homeMonth([], []), null, 'בלי נתונים אין חודש');
-  const planned = { items: { a: { month: '2027-01', label: 'ביטוח', amount: 80 }, z: { month: '2027-03', label: 'טיול', amount: 500 }, gone: null } };
-  const n = H.nextView({ full, planned, month: '2026-12' });
-  eq(`${n.month}|${n.income}|${n.running}|${n.planned}|${n.left}`, '2027-01|1000|375|80|545', 'הכנסה ממוצעת פחות חודש ממוצע פחות מה שתוכנן');
-  eq(`${n.items.length}|${n.later.length}`, '1|1', 'מה שתוכנן לחודש אחר לא נספר, ומה שהוסר נעלם');
-  eq(H.nextView({ full: [], planned: null, month: '2026-12' }).left, null, 'בלי נתונים: לא 0');
+  const planned = { items: { z: { month: '2027-03', label: 'טיול', amount: 500 }, a: { month: '2027-01', label: 'ביטוח', amount: 80 }, gone: null } };
+  eq(H.plannedItems(planned).map(x => x.id).join(), 'a,z', 'לפי חודש, ומה שהוסר נעלם');
 }
 
 section('בית — קטגוריות');
