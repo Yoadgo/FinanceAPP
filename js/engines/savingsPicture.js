@@ -75,13 +75,18 @@ export function pastView({ flows, eff, pots = [], loans = [], bankTo = '', today
     /* הלוואה שלא כוסתה מהשכר ירדה מהחשבון. מה שנוכה מהשכר מתקזז לאפס */
     const loanCash = sum(f.movedRows.filter(r => LOAN_CATS.includes(r.category)), r => -r.amount);
     const spend = r2(f.running + f.special);
+    const other = uncounted(f.movedRows), left = r2(f.income - spend - house - loanCash - cash);
+    /* הסגירה של החודש, כל שקל פעם אחת: שלילי = כסף שהיה לפני החודש (או מינוס).
+       fromBefore: האם כל ההעברה לחיסכון באה משם, או רק חלק ממנה */
+    const net = sum([{ v: left }, ...other], x => x.v);
+    const fromBefore = cash > 0 && net < 0 ? (cash + net <= 0 ? 'all' : 'part') : '';
     return {
       month: f.month, partial: !isFull(f.month, cover),
       cash, study: study.get(f.month) || 0, principal: loan.principal, interest: loan.interest,
       total: r2(cash + (study.get(f.month) || 0) + loan.principal),
       income: f.income, once: f.specialIn, spend,
       odd: compact(f.specialRows).map(x => ({ label: x.kind === 'credit' ? x.label : clean(x.row.desc), v: x.v })),
-      house, loanCash, other: uncounted(f.movedRows), left: r2(f.income - spend - house - loanCash - cash),
+      house, loanCash, other, left, net, fromBefore,
     };
   });
   /* המצטבר רק מחודשים מלאים (יועד, 26.12.2026). חלקי מוצג בנפרד */

@@ -96,9 +96,10 @@ function detail(m, log) {
     row('הוצאות', ils0(m.spend), m.odd.length ? ['מזה חריג: ', names(m.odd)] : 'ללא חריגים'),
     m.house ? row('תשלום ישיר לבית', ils0(m.house), 'לא חיסכון') : null,
     Math.abs(m.loanCash) >= 1 ? row('החזרי הלוואה מהחשבון', ils0(m.loanCash)) : null,
-    m.other.map(x => row(`${x.label}, לא נספר`, signed(x.v))),
+    m.other.map(x => row(`${x.label}, לא הכנסה`, signed(x.v))),
     row(h('b', null, m.cash < 0 ? 'נמשך מהחיסכון או מהתיק' : 'עבר לחיסכון במזומן'), h('b', null, ils0(Math.abs(m.cash)))),
-    h('div', { class: 'hm-end' }, h('span', null, m.left < 0 ? 'ההוצאות והחיסכון עברו את ההכנסות' : 'מההכנסות נשאר, ולא הועבר לחיסכון'), h('span', { class: `num ${m.left < 0 ? 'down' : ''}` }, ils0(Math.abs(m.left)))),
+    h('div', { class: 'hm-end' }, h('span', null, m.net < 0 ? 'הגיע מכסף שהיה קודם בחשבון (או ממינוס)' : 'נשאר בחשבון, ולא הועבר לחיסכון'), h('span', { class: 'num' }, ils0(Math.abs(m.net)))),
+    m.fromBefore ? h('p', { class: 'small muted' }, m.fromBefore === 'all' ? 'כלומר ההעברה לחיסכון לא באה מההכנסות של החודש, אלא מכסף שכבר היה.' : 'כלומר רק חלק מההעברה לחיסכון בא מההכנסות של החודש.') : null,
     /* הפער מול הצפי הראשון שנשמר: הצפי האחרון כבר כמעט שווה לתוצאה */
     saved.length && !m.partial ? h('p', { class: 'small muted' }, 'הצפי ליתרה: ', saved.slice(0, 3).flatMap((x, i) => [i ? ' · ' : '', `ב-${dm(x.asOf)} `, num(signed(x.left))]),
       '. בפועל: ', num(signed(m.left)), '. פער מהצפי הראשון: ', num(ils0(Math.abs(m.left - saved[0].left)))) : null);
