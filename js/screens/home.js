@@ -2,8 +2,8 @@
    HOME — הבית. "מה המצב ומה מחכה לי", בעמוד אחד.
    (יועד, 26.12.2026: תמונת החיסכון אושרה לפי דוגמה חיה.)
 
-   למעלה: כמה חסכנו (אחורה) · החודש הקרוב. homeSaving.js.
-   למטה: על מה הוצאנו · כמה יש לנו · הלוואות · מה מחכה לך.
+   למעלה: כמה חסכנו · החודש הקרוב (תמציות; הפירוט ב"חיסכון") · תיק ההשקעות.
+   למטה: כמה יש לנו · על מה הוצאנו · הלוואות · מה מחכה לך.
 
    המספרים: engines/savingsPicture.js ו-engines/homeView.js, מעל אותם
    מנועים של המסכים עצמם.
@@ -11,12 +11,12 @@
 import { h, mount, num } from '../ui/dom.js';
 import { emptyState, errorState, loading, note } from '../ui/components.js';
 import { toast } from '../ui/toast.js';
-import { pastPanel, nextPanel } from './homeSaving.js';
+import { pastSummary, nextSummary } from './homeSaving.js';
 import { timeChart } from '../ui/charts.js';
 import { readout } from '../ui/scrub.js';
 import { diff, indexAt } from '../engines/measure.js';
 import { hrefOf } from '../core/routes.js';
-import { ils, usd, todayIso } from '../core/format.js';
+import { ils, usd, pct, todayIso } from '../core/format.js';
 import * as store from '../core/store.js';
 import * as live from '../core/live.js';
 import { session } from '../core/auth.js';
@@ -79,11 +79,12 @@ function draw(el, D) {
   const V = loansView(spend.bank, spend.loans, today), house = houseView({ doc: spend.house, bank: spend.bank, loans: V, today });
   const S = { D, eff, flows: every, loans: V.loans, stations: house ? house.stations : [], redraw };
 
+  const P = portfolioOf(D);
   mount(el, head(has ? monthRule(currentMonth(today), false) : null),
     h('div', { class: 'one one-home' },
-      has ? h('div', { class: 'hm-row hm-top' }, pastPanel(S), nextPanel(S))
+      has ? h('div', { class: 'hm-row hm-top' }, pastSummary(S), nextSummary(S), portfolioPanel(P))
         : h('section', { class: 'panel' }, emptyState({ title: 'החיסכון יופיע אחרי קליטת העו"ש והאשראי', text: 'כמה עבר לחיסכון בכל חודש, וכמה צפוי לעבור בחודש הקרוב.', actions: [h('a', { class: 'btn sm', href: hrefOf('ingest', 'upload') }, 'לקליטת קובץ')] })),
-      h('div', { class: 'hm-row hm-low' }, spendPanel(done ? full : every, month), assetsPanel(D), loansPanel(D), waitingPanel(D, F.looseRefunds(eff)))));
+      h('div', { class: 'hm-row hm-low' }, assetsPanel(D, P), spendPanel(done ? full : every, month), loansPanel(D), waitingPanel(D, F.looseRefunds(eff)))));
 }
 
 /* ── על מה הוצאנו ── */
@@ -97,39 +98,57 @@ function spendPanel(flows, month) {
     h('div', { class: 'hm-key hm-foot' }, key(COLORS.running, nameOf(month)), V.months ? key('var(--s-2)', V.months === 1 ? 'החודש הקודם' : `ממוצע ${V.months} חודשים קודמים`) : null));
 }
 
-/* ── כמה יש לנו ── */
-function assetsPanel({ inv, market, pots, today }) {
+/* ── תיק ההשקעות, פעם אחת לשני החלקים שמשתמשים בו ── */
+function portfolioOf({ inv, market }) {
   const snap = live.snapshot(), quotes = (snap.data && snap.data.prices) || {};
-  let net = null, line = [], debt = 0, problem = null;
+  let net = null, line = [], debt = 0, held = null, problem = null;
   if (inv.docs.length) {
     try {
-      const held = summarizeHoldings(valuePositions(inv.positions, s => priceFrom(quotes[s], market.history[s]))).value;
+      held = summarizeHoldings(valuePositions(inv.positions, s => priceFrom(quotes[s], market.history[s])));
       const T = investSeries(inv.rows, market.history, market.fx, BENCHMARK), n = T.days.length - 1;
       /* הנקודה האחרונה לפי המחיר הנוכחי, כמו במסך האחזקות */
-      const shift = held - T.holdings[n].value;
+      const shift = held.value - T.holdings[n].value;
       net = T.value[n].value + shift; debt = T.debt[n].value;
       line = H.yearLine(T.value.map((p, i) => (i === n ? { time: p.time, value: net } : p)));
     } catch (e) { problem = e.message || String(e); }
   }
   const fx = snap.data && snap.data.fx && snap.data.fx.USDILS, last = market.fx.last;
   const rate = fx && fx.rate > 0 ? fx.rate : last ? market.fx.rateOn(last) : null;
+  return { net, line, debt, held, problem, rate };
+}
+
+function portfolioPanel(P) {
+  const { net, line, held, problem } = P, box = h('div', { class: 'chart' }), key = h('div');
+  const read = w => { const i = w ? indexAt(line, w.time) : line.length - 1, span = w && w.from, v = span ? diff(line, indexAt(line, w.from), i) : line[i] ? line[i].value : null; readout(key, [{ label: 'שווי', color: '--s-1', text: usd(v, { digits: 0, sign: !!span }), cls: span ? dir(v) : '' }], w, '12 חודשים'); };
+  if (line.length > 1) {
+    read(null);
+    timeChart(box, { series: [{ name: 'תיק ההשקעות', color: '--s-1', kind: 'area', data: line }], format: v => `$${(v / 1000).toFixed(0)}K`, wheel: false, onScrub: read }).catch(e => mount(box, errorState({ title: 'הגרף לא נטען', error: e })));
+  }
+  const change = (label, v, p) => (v === null ? null : h('div', { class: 'hm-sec' }, h('small', null, label), h('span', { class: dir(v) }, num(usd(v, { digits: 0, sign: true })), p === null ? null : h('small', { class: 'num' }, pct(p, { sign: true })))));
+  return panel('תיק ההשקעות', more('לפירוט', 'invest', 'holdings'),
+    h('div', { class: 'panel-b hm-past' },
+      net === null ? h('p', { class: 'small muted' }, problem ? `שווי התיק לא חושב: ${problem}` : 'עוד לא נקלטו תנועות השקעה.')
+        : [h('div', { class: 'hm-hero' },
+          h('div', { class: 'hm-main' }, h('small', null, 'שווי התיק'), h('span', { class: 'hm-v' }, num(usd(net, { digits: 0 })))),
+          change('שינוי היום', held.dayUsd, held.dayPct),
+          change('רווח על מה שמוחזק', held.pnl, held.pnlPct)),
+        line.length > 1 ? h('div', { class: 'hm-year hm-grow' }, key, h('div', { class: 'hm-plot' }, box)) : null]));
+}
+
+/* ── כמה יש לנו ── */
+function assetsPanel({ pots, today }, P) {
+  const { net, debt, problem, rate } = P;
   const A = H.assets({ netUsd: net, rate, pots, today });
   const parts = [{ name: 'תיק ההשקעות', value: A.portfolio, to: ['invest', 'holdings'], sub: debt >= 1 ? `אחרי חוב לברוקר, ${usd(debt, { digits: 0 })}` : null }, ...A.funds.map(p => ({ name: p.name, value: p.value, to: ['save', 'funds'] }))];
   const shade = i => (i ? `color-mix(in srgb, var(--accent) ${Math.max(20, 50 - (i - 1) * 15)}%, var(--card))` : 'var(--accent)');
-  const box = h('div', { class: 'chart' }), key = h('div');
-  const read = w => { const i = w ? indexAt(line, w.time) : line.length - 1, span = w && w.from, v = span ? diff(line, indexAt(line, w.from), i) : line[i] ? line[i].value : null; readout(key, [{ label: 'תיק ההשקעות', color: '--s-1', text: usd(v, { digits: 0, sign: !!span }), cls: span ? dir(v) : '' }], w, '12 חודשים'); };
-  if (line.length > 1) read(null);
-  if (line.length > 1) timeChart(box, { series: [{ name: 'תיק ההשקעות', color: '--s-1', kind: 'area', data: line }], format: v => `$${(v / 1000).toFixed(0)}K`, wheel: false, onScrub: read }).catch(e => mount(box, errorState({ title: 'הגרף לא נטען', error: e })));
   return panel('כמה יש לנו', h('span', { class: 'chart-note' }, 'כסף נזיל'),
-    h('div', { class: 'hm-assets' },
-      h('div', { class: 'hm-list' },
-        h('div', { class: 'hm-big' }, num(A.liquid === null ? '—' : ils0(A.liquid))),
-        A.liquid ? h('div', { class: 'hm-split' }, parts.map((p, i) => h('i', { style: { flexGrow: String(Math.max(0, p.value)), background: shade(i) } }))) : null,
-        parts.map((p, i) => h('a', { class: 'hm-line', href: hrefOf(...p.to) }, h('span', null, h('i', { class: 'dot', style: { background: shade(i) } }), p.name, p.sub ? h('small', null, p.sub) : null), num(p.value === null ? '—' : ils0(p.value)))),
-        A.pension !== null ? h('a', { class: 'hm-line muted', href: hrefOf('save', 'funds') }, h('span', null, 'פנסיה, לא נזיל, בנפרד'), num(ils0(A.pension))) : null,
-        A.later !== null ? h('a', { class: 'hm-line muted', href: hrefOf('save', 'funds') }, h('span', null, 'נזיל בעתיד, בנפרד'), num(ils0(A.later))) : null,
-        problem ? note(`שווי התיק לא חושב: ${problem}`, { kind: 'bad' }) : null),
-      line.length > 1 ? h('div', { class: 'hm-year' }, key, h('div', { class: 'fit' }, box)) : null));
+    h('div', { class: 'panel-b hm-list' },
+      h('div', { class: 'hm-big' }, num(A.liquid === null ? '—' : ils0(A.liquid))),
+      A.liquid ? h('div', { class: 'hm-split' }, parts.map((p, i) => h('i', { style: { flexGrow: String(Math.max(0, p.value)), background: shade(i) } }))) : null,
+      parts.map((p, i) => h('a', { class: 'hm-line', href: hrefOf(...p.to) }, h('span', null, h('i', { class: 'dot', style: { background: shade(i) } }), p.name, p.sub ? h('small', null, p.sub) : null), num(p.value === null ? '—' : ils0(p.value)))),
+      A.pension !== null ? h('a', { class: 'hm-line muted', href: hrefOf('save', 'funds') }, h('span', null, 'פנסיה, לא נזיל, בנפרד'), num(ils0(A.pension))) : null,
+      A.later !== null ? h('a', { class: 'hm-line muted', href: hrefOf('save', 'funds') }, h('span', null, 'נזיל בעתיד, בנפרד'), num(ils0(A.later))) : null,
+      problem ? note(`שווי התיק לא חושב: ${problem}`, { kind: 'bad' }) : null));
 }
 
 /* ── הלוואות ── */
