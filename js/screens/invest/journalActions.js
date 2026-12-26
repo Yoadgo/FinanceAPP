@@ -18,7 +18,7 @@ const px = v => num(usd(v, { digits: 2 }));
 export function actionsTable(t, { entries, onChange, last = 0 }) {
   const all = actionRows(t), rows = last ? all.slice(-last).reverse() : all;   // האחרונות: החדשה למעלה
   return h('div', { class: 'ja-box' }, h('table', { class: 'dense ja' },
-    h('thead', null, h('tr', null, ['תאריך', 'פעולה', 'כמות', 'מחיר', 'סטופ', 'למה'].map(x => h('th', { scope: 'col' }, x)))),
+    h('thead', null, h('tr', null, ['תאריך', 'פעולה', 'פרטים', 'למה'].map(x => h('th', { scope: 'col' }, x)))),
     h('tbody', null, rows.map(r => row(t, r, entries, onChange)))));
 }
 
@@ -27,13 +27,15 @@ function row(t, r, entries, onChange) {
   const sub = [r.held ? `נשארו ${fq(r.held)}` : r.kind === 'sell' && !r.claimed && r.qty ? 'הטרייד נסגר' : '', r.claimed ? 'נרשם ביד' : '', r.kind === 'stop' && e.dateKind === 'seen' ? '' : e && !r.held && !r.price && e.source !== 'manual' ? SOURCES[e.source] : '', r.seen && r.seen.length ? `גם ב-${r.seen.map(shortDay).join(', ')}` : '', e && e.original ? 'תוקן' : ''].filter(Boolean).join(', ');
   const show = h('button', { type: 'button', class: 'btn sm ghost', 'aria-expanded': 'false', onclick: () => { shots.hidden = !shots.hidden; show.setAttribute('aria-expanded', String(!shots.hidden)); if (!shots.childElementCount) shots.append(...images.map(i => picture(i))); } }, images.length === 1 ? 'תמונה' : `${images.length} תמונות`);
   const said = [...r.doc.flatMap(x => [x.signal, x.planProfit && `כשארוויח: ${x.planProfit}`]), ...r.doc.map(x => x.exitReason), ...r.doc.map(x => (x.byPlan ? `לפי התוכנית: ${BY_PLAN[x.byPlan]}` : '')), ...r.doc.map(x => x.lesson), ...r.more].filter(Boolean);
+  /* הרמות כבר כתובות ב"המצב הנוכחי", ולכן בשורה רק המספר שלהן, והפירוט בלחיצה */
+  const levels = r.doc.flatMap(x => x.levels || []), list = levels.length ? h('div', { class: 'ja-levels', hidden: true }, levels.map(l => h('div', { class: 'ja-l' }, levelLine(l)))) : null;
+  const more = list ? h('button', { type: 'button', class: 'btn sm ghost', 'aria-expanded': 'false', onclick: () => { list.hidden = !list.hidden; more.setAttribute('aria-expanded', String(!list.hidden)); } }, levels.length === 1 ? 'רמה אחת' : `${levels.length} רמות`) : null;
   return h('tr', null,
     h('td', { class: 'ja-d' }, num(shortDay(r.date))),
     h('td', { class: 'ja-a' }, h('b', null, TYPES[r.type]), sub ? h('small', null, sub) : null),
-    h('td', { class: 'ja-q' }, r.qty ? num(fq(r.qty)) : null),
-    h('td', { class: 'ja-p' }, r.price ? px(r.price) : null),
-    h('td', { class: 'ja-s' }, r.kind !== 'stop' ? null : r.stop ? px(r.stop) : r.type === 'keep' ? '—' : 'אין', r.kind === 'stop' && r.was && r.type !== 'keep' ? h('small', null, 'במקום ', px(r.was)) : null),
-    h('td', { class: 'ja-w' }, said.map(x => h('div', null, x)), r.doc.flatMap(x => x.levels || []).map(l => h('div', { class: 'ja-l' }, levelLine(l))),
-      r.editable ? inlineNote({ t, mode: 'row', value: r.why, fields: why => ({ row: r, why }), entries, onChange, add: r.kind === 'stop' ? '+ למה הסטופ הזה' : r.kind === 'note' ? '+ הערה' : '+ למה', label: `הערה על ${TYPES[r.type]} מ-${day(r.date)}` }) : h('small', null, 'נרשם עם פרטי הכניסה'),
-      images.length ? show : null, images.length ? shots : null));
+    h('td', { class: 'ja-p' }, r.kind === 'stop' ? [r.stop ? px(r.stop) : r.type === 'keep' ? '—' : 'אין', r.was && r.type !== 'keep' ? h('small', null, 'במקום ', px(r.was)) : null]
+      : [r.qty ? num(fq(r.qty)) : null, r.qty && r.price ? ' × ' : null, r.price ? px(r.price) : null]),
+    h('td', { class: 'ja-w' }, h('div', { class: 'ja-wb' }, said.map(x => h('div', null, x)),
+      r.editable ? inlineNote({ t, mode: 'row', value: r.why, fields: why => ({ row: r, why }), entries, onChange, add: r.kind === 'note' ? '+ הערה' : '+ למה', label: `הערה על ${TYPES[r.type]} מ-${day(r.date)}` }) : h('small', null, 'נרשם עם פרטי הכניסה'),
+      images.length ? show : null, more, images.length ? shots : null, list)));
 }

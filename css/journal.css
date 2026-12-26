@@ -50,9 +50,12 @@
 .jr-in small { display: block; font-size: 12px; color: var(--muted); }
 .jr-in-b { display: flex; gap: 6px; flex: none; }
 
-.jr-minis { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; gap: 4px 12px; }
+.jr-page .panel-h { flex-wrap: wrap; row-gap: 6px; }
+.jr-minis { display: flex; flex: 1; justify-content: center; }
+.jr-minis > div { padding: 0 14px; line-height: 1.35; white-space: nowrap; }
+.jr-minis > div + div { border-inline-start: 1px solid var(--grid); }
 .jr-minis small { display: block; font-size: 11.5px; color: var(--muted); }
-.jr-minis .num { font-size: 16px; font-weight: 500; }
+.jr-minis .num { font-size: 15px; font-weight: 600; }
 .tc { display: grid; gap: 4px; min-width: 0; }
 .tc-box { height: 330px; }
 .tc-box.lite { height: 190px; }
@@ -76,7 +79,7 @@
 .jr-sec h3 { font-size: 12px; color: var(--muted); }
 .jr-sec p { font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .jr-sec .none { color: var(--muted); }
-.jr-sec .ln { display: flex; gap: 4px 8px; align-items: center; font-size: 13.5px; flex-wrap: wrap; }
+.jr-sec .ln { display: flex; gap: 4px 6px; align-items: center; font-size: 13.5px; flex-wrap: wrap; }
 .jr-sec .ln small { color: var(--muted); font-size: 12px; }
 .jr-sec .ln > .num:first-child { font-weight: 600; }
 .jr-sec .ln > .btn { margin-inline-start: auto; order: 3; }
@@ -84,9 +87,13 @@
 .jr-sec .ln > .jr-note { order: 4; }
 .jr-sec .ln > .jr-note:not(:has(> span, textarea)) { order: 2; margin-inline-start: auto; }
 .jr-sec .ln:has(> .jr-note:not(:has(> span, textarea))) > .btn { margin-inline-start: 0; }
+.jr-sec .ln { min-height: 26px; }
 /* פעולה קטנה בתוך שורה (מחיקה, הערה, עריכה, תמונה): כפתור עם מסגרת, לא מילה כחולה (יועד, 26.12) */
-.jr-sec .ln .btn, .jr-note .btn, .ja .ja-w > .btn { padding: 1px 9px; font-size: 11.5px; line-height: 1.5; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--fg-2); }
-.jr-sec .ln .btn:hover, .jr-note .btn:hover, .ja .ja-w > .btn:hover { background: var(--sunken); color: var(--fg); border-color: var(--line-strong); }
+.jr-sec .ln .btn, .jr-note .btn, .ja .ja-wb > .btn { padding: 1px 9px; font-size: 11.5px; line-height: 1.5; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--fg-2); }
+.jr-sec .ln .btn:hover, .jr-note .btn:hover, .ja .ja-wb > .btn:hover { background: var(--sunken); color: var(--fg); border-color: var(--line-strong); }
+.jr-sec .ln .btn.ic, .jr-note .btn.ic { width: 26px; height: 26px; padding: 0; font-size: 13px; border-radius: var(--r-mid); flex: none; }
+.jr-note:has(> span):not(:has(textarea)) { flex-wrap: nowrap; align-items: center; }
+.jr-note > span:first-child:not(.jr-in-b) { flex: 1; min-width: 0; }
 .jr-shots { display: flex; flex-wrap: wrap; gap: 8px; }
 .jr-shots[hidden] { display: none; }
 .jr-pic { font-size: 12.5px; color: var(--muted); }
@@ -108,24 +115,31 @@
 .jr-tabs { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px 0; }
 /* כל הפעולות */
 table.dense.ja { font-size: 13px; }
-table.dense.ja td { height: auto; padding: 7px 8px; vertical-align: top; white-space: normal; }
+table.dense.ja td { height: auto; padding: 3px 8px; vertical-align: middle; white-space: normal; }
 table.dense.ja td + td, table.dense.ja th + th { border-inline-start: 0; }
 table.dense.ja th { padding: 0 8px; }
-.ja small { display: block; font-size: 11.5px; color: var(--muted); }
-.ja .ja-l small { display: inline; }
+.ja small { font-size: 11.5px; color: var(--muted); margin-inline-start: 6px; }
+table.dense.ja td.ja-d, table.dense.ja td.ja-p { white-space: nowrap; width: 1%; }
+.ja .ja-a { width: 1%; }
 .ja .ja-a b { font-weight: 600; white-space: nowrap; }
-.ja .ja-w { width: 46%; overflow-wrap: anywhere; }
-.ja .ja-w > * + * { margin-top: 3px; }
+.ja .ja-a small { white-space: nowrap; }
+.ja .ja-w { overflow-wrap: anywhere; }
+.ja-wb { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; }
+.ja-wb > .jr-shots, .ja-wb > .ja-levels, .ja-wb > .jr-note:has(textarea) { flex-basis: 100%; }
+.ja-levels[hidden] { display: none; }
+.ja .ja-w .jr-note .btn:not(.ic) { padding: 0 9px; }
+.ja-wb > .jr-note:has(> span) { flex: 1 1 200px; flex-basis: 200px; }
 .ja-box { container-type: inline-size; }
 .panel-b:has(> .ja-box:first-child) { padding-top: 0; }
 /* חלק צר (נייד, כרטיס הנייר): שורה הופכת לכרטיס */
 @container (max-width: 480px) {
   .ja thead { display: none; }
   .ja, .ja tbody { display: block; }
-  .ja tbody tr { display: grid; grid-template-columns: 48px minmax(0, 1.4fr) auto auto; padding: 6px 0; border-bottom: 1px solid var(--grid); }
+  .ja tbody tr { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; padding: 6px 0; border-bottom: 1px solid var(--grid); }
   table.dense.ja td { border: 0; padding: 2px 6px; }
   .ja td:empty { display: none; }
   .ja .ja-w { grid-column: 2 / -1; width: auto; }
+  table.dense.ja td.ja-d, table.dense.ja td.ja-p, .ja .ja-a { width: auto; }
 }
 
 .st-doc { display: grid; gap: 10px; }
@@ -178,7 +192,7 @@ table.dense.ja th { padding: 0 8px; }
   .one-jr .jr table.dense td:last-child, .one-jr .jr table.dense th:last-child { padding-inline-end: 12px; }
   .one-jr .jr-doc small { display: none; }
   .one-jr > .panel:first-child .panel-h { flex-wrap: wrap; gap: 6px; }
-  .jr-cols { grid-template-columns: minmax(0, 2.4fr) minmax(280px, 1fr); gap: var(--s4); }
+  .jr-cols { grid-template-columns: minmax(0, 2.4fr) minmax(300px, 1fr); gap: var(--s4); }
   .jr-main { order: -1; }
   .jr-now .jr-docs { grid-template-columns: minmax(0, 1fr); }
 }
@@ -202,7 +216,8 @@ table.dense.ja th { padding: 0 8px; }
   .jr table.dense td, .jr table.dense th { padding: 0 7px; }
   .jr-doc { padding: 4px 8px; }
   .jr-doc small { white-space: normal; }
-  .jr-minis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .jr-minis { order: 3; flex-basis: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; }
+  .jr-minis > div { padding: 0 6px; white-space: normal; }
   .jr-docs, .jr-two { grid-template-columns: minmax(0, 1fr); }
   .jr-in { flex-wrap: wrap; }
   .jr-inbox { max-height: none; }

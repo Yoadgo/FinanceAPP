@@ -24,7 +24,7 @@ export const about = (r, f) => (!r ? null : r.sure ? num(f(r.max)) : ['בערך 
 
 /* מחיקה בשתי לחיצות. האירוע נשאר במסד כמבוטל */
 export function removeBtn(events, accounts, onDone, label = 'מחיקה', aria = null) {
-  const b = h('button', { type: 'button', class: 'btn sm ghost', 'aria-label': aria, title: aria }, label);
+  const b = h('button', { type: 'button', class: `btn sm ghost${label === '✕' ? ' ic' : ''}`, 'aria-label': aria, title: aria }, label);
   let armed = false;
   b.addEventListener('click', async () => {
     if (!armed) { armed = true; b.textContent = 'בטוח?'; setTimeout(() => { armed = false; b.textContent = label; }, 4000); return; }
@@ -38,7 +38,7 @@ export function removeBtn(events, accounts, onDone, label = 'מחיקה', aria =
    הנוסח הקודם נשאר במסד, כי כל תיקון הוא אירוע חדש. */
 export function inlineNote({ t, mode, value, fields, entries, onChange, add, label }) {
   const box = h('div', { class: 'jr-note' });
-  const read = () => box.replaceChildren(...(value ? [h('span', null, value), h('button', { type: 'button', class: 'btn sm ghost', 'aria-label': `עריכה: ${label}`, onclick: write }, 'עריכה')] : [h('button', { type: 'button', class: 'btn sm ghost', 'aria-label': label, onclick: write }, add)]));
+  const read = () => box.replaceChildren(...(value ? [h('span', null, value), h('button', { type: 'button', class: 'btn sm ghost ic', 'aria-label': `עריכה: ${label}`, title: 'עריכה', onclick: write }, '✎')] : [h('button', { type: 'button', class: `btn sm ghost${add === '✎' ? ' ic' : ''}`, 'aria-label': label, title: add === '✎' ? 'להוסיף הערה' : null, onclick: write }, add)]));
   function write() {
     /* שמירה מציירת את המסך מחדש, ולכן פותחים הערה אחת בכל פעם */
     const other = document.querySelector('.jr-note textarea');
@@ -89,8 +89,8 @@ export function docBlocks(t, onChange, entries) {
     sec(t.active ? 'למה נכנסתי' : 'למה קניתי',
       t.active ? [doc.signal ? h('span', { class: 'ln' }, h('span', { class: 'chip accent' }, doc.signal)) : null, doc.why ? h('p', null, doc.why) : doc.signal ? null : none('עוד לא נכתב.')]
         : (() => { const w = t.events.filter(e => e.kind === 'buy' && e.why); return w.length ? w.map(e => h('p', null, `${day(e.date)}: ${e.why}`)) : none('עוד לא נכתב.'); })()),
-    t.active || t.stops.length ? sec(t.open ? 'הסטופ עכשיו' : 'הסטופ האחרון', t.stops.length ? t.stops.slice(-1).map(e => h('div', { class: 'ln' }, e.stop.state === 'none' ? 'בלי סטופ' : px(e.stop.price), side(`מ-${day(e.date)}`, e.dateKind === 'seen' ? null : src(e), fixed(e), t.stops.length === 2 ? 'ועוד אחד בהיסטוריה' : t.stops.length > 2 ? `ועוד ${t.stops.length - 1} בהיסטוריה` : null), e.kind === 'stop' ? removeBtn([e], t.accounts, onChange, '✕', `מחיקת הסטופ מ-${day(e.date)}`) : null, e.kind === 'stop' ? note('row', e.why, why => ({ row: { event: e, kind: 'stop', date: e.date }, why }), '+ למה', `למה הסטופ מ-${day(e.date)}`) : null)) : none('עוד לא נרשם.'), riskText(t)) : null,
-    t.active || doc.levels.length ? sec('תמיכות והתנגדויות', doc.levels.length ? doc.levels.map(l => h('div', { class: 'ln' }, LEVEL_TYPES[l.type], h('b', { class: 'jr-lt' }, levelText(l)), l.role ? h('small', null, `ל${LEVEL_ROLES[l.role]}`) : null, note('level', l.note, x => ({ level: l, note: x }), '+ הערה', `הערה על הרמה ${usd(l.price, { digits: 2 })}`))) : none('עוד לא נרשמו.')) : null,
+    t.active || t.stops.length ? sec(t.open ? 'הסטופ עכשיו' : 'הסטופ האחרון', t.stops.length ? t.stops.slice(-1).map(e => h('div', { class: 'ln' }, e.stop.state === 'none' ? 'בלי סטופ' : px(e.stop.price), side(`מ-${day(e.date)}`, e.dateKind === 'seen' ? null : src(e), fixed(e), t.stops.length === 2 ? 'ועוד אחד בהיסטוריה' : t.stops.length > 2 ? `ועוד ${t.stops.length - 1} בהיסטוריה` : null), e.kind === 'stop' ? removeBtn([e], t.accounts, onChange, '✕', `מחיקת הסטופ מ-${day(e.date)}`) : null, e.kind === 'stop' ? note('row', e.why, why => ({ row: { event: e, kind: 'stop', date: e.date }, why }), '✎', `למה הסטופ מ-${day(e.date)}`) : null)) : none('עוד לא נרשם.'), riskText(t)) : null,
+    t.active || doc.levels.length ? sec('תמיכות והתנגדויות', doc.levels.length ? doc.levels.map(l => h('div', { class: 'ln' }, LEVEL_TYPES[l.type], h('b', { class: 'jr-lt' }, levelText(l)), l.role ? h('small', null, `ל${LEVEL_ROLES[l.role]}`) : null, note('level', l.note, x => ({ level: l, note: x }), '✎', `הערה על הרמה ${usd(l.price, { digits: 2 })}`))) : none('עוד לא נרשמו.')) : null,
     t.active || doc.images.length ? sec('הצילום שלך', doc.images.length ? h('div', { class: 'jr-shots' }, doc.images.map(i => picture(i))) : none('עוד לא צורף.')) : null,
     doc.plan ? sec('מה אעשה כשארוויח', h('p', null, doc.plan)) : null,
     doc.exit ? sec('היציאה', h('div', { class: 'ln' }, doc.exit.exitReason ? h('span', { class: 'chip accent' }, doc.exit.exitReason) : null, doc.exit.byPlan ? h('span', null, `לפי התוכנית: ${BY_PLAN[doc.exit.byPlan]}`) : null), doc.exit.lesson ? h('p', null, doc.exit.lesson) : null, doc.exit.why ? h('p', null, doc.exit.why) : null) : null,
