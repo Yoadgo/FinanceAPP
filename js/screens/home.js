@@ -2,8 +2,8 @@
    HOME — הבית. "מה המצב ומה מחכה לי", בעמוד אחד.
    (יועד, 26.12.2026: תמונת החיסכון אושרה לפי דוגמה חיה.)
 
-   למעלה: כמה חסכנו (אחורה) · החודש הקרוב. homeSaving.js.
-   למטה: על מה הוצאנו · כמה יש לנו · הלוואות · מה מחכה לך.
+   למעלה: כמה חסכנו · החודש הקרוב (תמציות; הפירוט ב"חיסכון") · כמה יש לנו.
+   למטה: על מה הוצאנו · הלוואות · מה מחכה לך.
 
    המספרים: engines/savingsPicture.js ו-engines/homeView.js, מעל אותם
    מנועים של המסכים עצמם.
@@ -11,7 +11,7 @@
 import { h, mount, num } from '../ui/dom.js';
 import { emptyState, errorState, loading, note } from '../ui/components.js';
 import { toast } from '../ui/toast.js';
-import { pastPanel, nextPanel } from './homeSaving.js';
+import { pastSummary, nextSummary } from './homeSaving.js';
 import { timeChart } from '../ui/charts.js';
 import { readout } from '../ui/scrub.js';
 import { diff, indexAt } from '../engines/measure.js';
@@ -81,9 +81,9 @@ function draw(el, D) {
 
   mount(el, head(has ? monthRule(currentMonth(today), false) : null),
     h('div', { class: 'one one-home' },
-      has ? h('div', { class: 'hm-row hm-top' }, pastPanel(S), nextPanel(S))
+      has ? h('div', { class: 'hm-row hm-top' }, pastSummary(S), nextSummary(S), assetsPanel(D))
         : h('section', { class: 'panel' }, emptyState({ title: 'החיסכון יופיע אחרי קליטת העו"ש והאשראי', text: 'כמה עבר לחיסכון בכל חודש, וכמה צפוי לעבור בחודש הקרוב.', actions: [h('a', { class: 'btn sm', href: hrefOf('ingest', 'upload') }, 'לקליטת קובץ')] })),
-      h('div', { class: 'hm-row hm-low' }, spendPanel(done ? full : every, month), assetsPanel(D), loansPanel(D), waitingPanel(D, F.looseRefunds(eff)))));
+      h('div', { class: 'hm-row hm-low' }, spendPanel(done ? full : every, month), has ? null : assetsPanel(D), loansPanel(D), waitingPanel(D, F.looseRefunds(eff)))));
 }
 
 /* ── על מה הוצאנו ── */

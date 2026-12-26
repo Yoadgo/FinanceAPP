@@ -16,6 +16,7 @@ import * as P from '../engines/savingsPicture.js';
 import { nextMonth, BANK_DAY, SAVE_DAY } from '../engines/month.js';
 import { plannedItems } from '../engines/homeView.js';
 import { setPlanned, setMonthPlan, logForecast } from './spend/data.js';
+import { hrefOf } from '../core/routes.js';
 import { MONTHS } from './spend/common.js';
 
 const SHOWN = 6;
@@ -104,12 +105,47 @@ function detail(m, log) {
 }
 
 /* ── החודש הקרוב ── */
-export function nextPanel({ D, eff, flows, loans, stations, redraw }) {
+function forecastOf({ D, eff, flows, loans, stations }) {
   const { spend, today } = D;
   const F = P.forecastMonth({ flows, eff, rows: spend.rows, pots: D.pots, loans, stations, planned: spend.planned, extra: spend.monthPlan, bankTo: spend.bankTo, cal: calCards(spend), today });
-  const month = F.month, base = P.totals(F.items);
+  const base = P.totals(F.items);
   /* רק כשיש כבר אשראי של החודש: צפי מקובץ אחד בלבד הוא חצי צפי */
-  if (F.months && F.creditTo) logForecast(spend, `${month}_${F.asOf}`, { month, asOf: F.asOf, left: base.left, lo: base.lo, hi: base.hi, saved: base.saved }).catch(() => {});
+  if (F.months && F.creditTo) logForecast(spend, `${F.month}_${F.asOf}`, { month: F.month, asOf: F.asOf, left: base.left, lo: base.lo, hi: base.hi, saved: base.saved }).catch(() => {});
+  return { F, base };
+}
+
+/* ── בבית: שתי תמציות. הפירוט ב"חיסכון" ── */
+const full = () => h('a', { class: 'small hm-more', href: hrefOf('save', 'saving') }, 'לפירוט');
+const card = (title, ...body) => h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, title), full()), h('div', { class: 'panel-b hm-past' }, ...body));
+
+export function pastSummary({ D, eff, flows, loans }) {
+  const V = P.pastView({ flows, eff, pots: D.pots, loans, bankTo: D.spend.bankTo, today: D.today });
+  if (!V.months.length) return card('כמה חסכתם', h('p', { class: 'small muted' }, 'עוד אין חודש שהסתיים בנתונים.'));
+  const list = V.months.slice(-SHOWN), top = Math.max(1, ...list.map(m => m.cash));
+  return card('כמה חסכתם',
+    h('div', { class: 'hm-hero' },
+      h('div', { class: 'hm-main' }, h('small', null, V.from ? `מזומן לחיסכון מאז ${nameOf(V.from)}` : 'מזומן לחיסכון'), h('span', { class: `hm-v ${tone(V.cash)}` }, num(ils0(V.cash)))),
+      h('div', { class: 'hm-sec' }, h('small', null, 'ביחד עם השתלמות והלוואות'), num(ils0(V.total)))),
+    h('div', { class: 'hm-mini' }, list.map(m => h('span', null,
+      h('b', { class: `num${m.cash < 0 ? ' down' : ''}` }, kIls(m.cash)),
+      h('span', null, m.cash > 0 ? h('i', { class: 'hm-s1', style: { height: `${(m.cash / top) * 100}%` } }) : null),
+      h('small', null, nameOf(m.month))))));
+}
+
+export function nextSummary(S) {
+  const { F, base: c } = forecastOf(S);
+  const line = (label, v) => h('div', { class: 'hm-line' }, h('span', null, label), h('b', { class: 'num' }, v));
+  return card(`החודש הקרוב: ${nameOf(F.month)}`,
+    h('div', { class: 'hm-hero' },
+      h('div', { class: 'hm-main' }, h('small', null, 'צפוי להישאר בחשבון'), h('span', { class: `hm-v ${tone(c.left)}` }, num(signed(c.left))),
+        F.months ? h('small', null, 'בין ', num(signed(c.lo)), ' ל-', num(signed(c.hi))) : null)),
+    h('div', null, line('נכנס', ils0(c.income)), line('יוצא', ils0(c.done + c.known + c.est)), line('צפוי לחיסכון', ils0(c.saved))),
+    h('p', { class: 'small muted' }, F.asOf ? `מעודכן ל-${dm(F.asOf)} · ` : '', `העדכון הבא ב-${dm(P.nextUpdate(S.D.today))}`));
+}
+
+export function nextPanel(S) {
+  const { D, eff, flows, loans, redraw } = S, { spend, today } = D;
+  const { F, base } = forecastOf(S), month = F.month;
 
   const box = h('div', { class: 'panel-b hm-next' });
   const canIn = h('input', { id: 'hm-buy', class: 'btn sm num', type: 'number', min: '0', step: '100', placeholder: 'כמה? ₪', value: ui.buy, 'aria-label': 'סכום ההוצאה' });
