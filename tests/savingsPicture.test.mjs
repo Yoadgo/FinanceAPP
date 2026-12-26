@@ -87,6 +87,25 @@ section('חיסכון — החודש שרץ');
   eq(P.nextUpdate('2026-12-03'), '2026-12-13', 'באותו חודש');
 }
 
+section('חיסכון — תיקוני המבקר');
+{
+  const loanBank = [...bank, b('2026-11-25', 'זיכוי הלוואה', 5000, 'הון', 'הלוואה שהתקבלה')];
+  const L = flowsOf({ ...data, bank: loanBank }), nov = P.pastView({ flows: L.flows, eff: L.eff, today }).months.find(m => m.month === '2026-11');
+  eq(nov.other.map(x => `${x.label}:${x.v}`).join(), 'הלוואה שהתקבלה:5000', 'כסף שלא נספר מוצג בהרכב החודש');
+
+  const rowsOf = list => list.map(([date, pay]) => ({ date, pay, principal: pay, interest: 0, src: date > today ? 'plan' : 'bank' }));
+  const via = [{ id: 'v', viaSalary: true, rows: rowsOf([...MONTHS.map(m => [`${next(m)}-01`, 2918]), ['2027-01-01', 4263]]) }];
+  const F = P.forecastMonth({ flows, eff, rows: data.rows, loans: via, today });
+  eq(F.items.find(x => x.id === 'salary-loans').v, 1345, 'ניכוי גדול יותר מהמשכורת יורד מהצפי');
+
+  /* חודשים בלי פירוט כאל ירדו כסכום אחד. כשפירוט החודש קיים, הוא לא נספר שוב */
+  const lumps = [...bank, ...MONTHS.map((m, i) => b(`${m}-25`, 'הרשאה כאל', -(100 + i * 60), 'צריכה', 'כללי'))];
+  const C = flowsOf({ ...data, bank: lumps }), cal = data.rows.filter(r => r.merchant === 'סופר').map(r => ({ ...r, id: `k${r.id}`, card: '9927' }));
+  const rows = [...data.rows, ...cal];
+  const sumOf = set => P.totals(P.forecastMonth({ flows: C.flows, eff: C.eff, rows, cal: set, today }).items);
+  ok(sumOf(new Set()).est + sumOf(new Set()).known > sumOf(new Set(['9927'])).est + sumOf(new Set(['9927'])).known, 'כאל לא נספר פעמיים');
+}
+
 section('חיסכון — בדיקה לאחור ובלי נתונים');
 {
   const B = P.backtest({ eff, rows: data.rows, past, loans });
