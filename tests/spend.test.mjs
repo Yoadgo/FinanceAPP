@@ -65,6 +65,8 @@ section('הוצאות — מנוע (סינתטי)');
   }
   /* כל הצעה לפי מילה מובילה לקטגוריה שקיימת — אחרת אישור היה מחזיר כפילות */
   S.KEYWORDS.forEach(([re, c, x]) => ok(S.CATS_FALLBACK[c] && (!x || S.CATS_FALLBACK[c].includes(x)), `הצעה "${re.slice(0, 18)}" → ${c}·${x || '—'} קיימת`));
+  seedRuleDocs().forEach(r => ok(S.CATS_FALLBACK[r.category] && (!r.subcategory || S.CATS_FALLBACK[r.category].includes(r.subcategory)), `כלל זרע "${r.pattern}" → ${r.category}·${r.subcategory || '—'} קיים`));
+  eq(['פנגו מוביט', 'חניון נתבג', 'WOLT ISRAEL', 'פירות חצי חינם מרקט', 'הום סנטרס סניף', 'משתלת ורד'].map(x => S.suggest(x).sub).join(), 'תחבורה ציבורית,חניה,משלוחים,ירקות ופירות,לבית,גינון', 'הצעות לפי החלוקה של 26.12');
   /* תת-קטגוריה: הרשימה = הסכום, גם כשזיכוי יורש את התת של ההוצאה */
   const sm2 = S.summarize(rows, { washPairs: w });
   sm2.bySub.forEach(x => eq(sum(S.rowsIn(rows, { washPairs: w, cat: x.cat, sub: x.sub })), x.sum, `rowsIn(sub) = bySub · ${x.cat}·${x.sub || '—'}`));
