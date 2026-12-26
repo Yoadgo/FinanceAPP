@@ -24,7 +24,7 @@ export function actionsTable(t, { entries, onChange, last = 0 }) {
 
 function row(t, r, entries, onChange) {
   const e = r.event, images = [...new Set(r.doc.flatMap(x => x.images || []))], shots = h('div', { class: 'jr-shots', hidden: true });
-  const sub = [r.held ? `נשארו ${fq(r.held)}` : r.kind === 'sell' && !r.claimed && r.qty ? 'הטרייד נסגר' : '', r.claimed ? 'נרשם ביד' : '', r.kind === 'stop' && e.dateKind === 'seen' ? 'נראה בצילום' : e && !r.held && !r.price && e.source !== 'manual' ? SOURCES[e.source] : '', r.seen && r.seen.length ? `גם ב-${r.seen.map(shortDay).join(', ')}` : '', e && e.original ? 'תוקן' : ''].filter(Boolean).join(', ');
+  const sub = [r.held ? `נשארו ${fq(r.held)}` : r.kind === 'sell' && !r.claimed && r.qty ? 'הטרייד נסגר' : '', r.claimed ? 'נרשם ביד' : '', r.kind === 'stop' && e.dateKind === 'seen' ? '' : e && !r.held && !r.price && e.source !== 'manual' ? SOURCES[e.source] : '', r.seen && r.seen.length ? `גם ב-${r.seen.map(shortDay).join(', ')}` : '', e && e.original ? 'תוקן' : ''].filter(Boolean).join(', ');
   const show = h('button', { type: 'button', class: 'btn sm ghost', 'aria-expanded': 'false', onclick: () => { shots.hidden = !shots.hidden; show.setAttribute('aria-expanded', String(!shots.hidden)); if (!shots.childElementCount) shots.append(...images.map(i => picture(i))); } }, images.length === 1 ? 'תמונה' : `${images.length} תמונות`);
   const said = [...r.doc.flatMap(x => [x.signal, x.planProfit && `כשארוויח: ${x.planProfit}`]), ...r.doc.map(x => x.exitReason), ...r.doc.map(x => (x.byPlan ? `לפי התוכנית: ${BY_PLAN[x.byPlan]}` : '')), ...r.doc.map(x => x.lesson), ...r.more].filter(Boolean);
   return h('tr', null,
