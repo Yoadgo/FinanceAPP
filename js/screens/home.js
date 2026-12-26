@@ -72,7 +72,7 @@ function head(rule = null) {
 
 function draw(el, D) {
   const { spend, today } = D, redraw = () => draw(el, D);
-  const { eff, flows: every } = F.flowsOf(spend), full = F.fullMonths(every, spend.bank, spend.bankTo);
+  const { eff, flows: every } = F.flowsOf(spend), full = F.fullMonths(every, eff, spend.bankTo);
   /* אין אף תנועה: החודש של היום, ריק */
   const month = H.homeMonth(every, full) || today.slice(0, 7);
   if (!every.length) every.push(F.monthFlow({ month, bank: eff, rows: spend.rows, oneOff: spend.oneOff }));

@@ -8,8 +8,8 @@
      העברה לחיסכון או לתיק — עד ה-15.
 
    נובמבר = קניות האשראי של נובמבר + החשבון מ-13.11 עד 12.12.
-   חודש חלקי = חודש שהעו"ש עוד לא מכסה את כולו: מוצג ומסומן, ולא נכנס
-   לאף ממוצע ולאף השוואה. טהור, נבדק ב-node.
+   חודש חלקי = חודש שהעו"ש עוד לא מכסה את כולו, או שחסר חלק מהפירוט של
+   חיוב כרטיס שכבר ירד: מוצג ומסומן, ולא נכנס לאף ממוצע ולאף השוואה. טהור, נבדק ב-node.
    ================================================================ */
 export const BANK_DAY = 12, SAVE_DAY = 15;
 const SAVING = ['חיסכון', 'השקעות'];
@@ -30,11 +30,15 @@ export const monthOfBill = billing => (billing ? prevMonth(billing) : '');
 /* הימים בחשבון ששייכים לחודש */
 export const daysOf = month => ({ from: `${month}-${BANK_DAY + 1}`, to: `${nextMonth(month)}-${BANK_DAY}` });
 
-/* מה העו"ש מכסה. until = סוף התקופה של הקובץ האחרון, אם הוא מאוחר מהתנועה האחרונה. */
-export function coverage(bank, until = '') {
-  const days = bank.map(r => String(r.date)).sort();
+/* מה נקלט. eff = spend.bankEffective, לא תנועות גולמיות: רק שם כתוב כמה חסר
+   בפירוט הכרטיס. until = סוף התקופה של הקובץ האחרון, אם הוא מאוחר מהתנועה
+   האחרונה. short = חודש → הכרטיסים שהפירוט שלהם חלקי. */
+export function coverage(eff, until = '') {
+  const days = eff.map(r => String(r.date)).sort();
   if (!days.length) return null;
   const last = days[days.length - 1];
-  return { from: days[0], until: (until || '') > last ? until : last };
+  const short = {};
+  eff.filter(r => r.missing >= 1).forEach(r => { const m = monthOfBill(r.missingBill); (short[m] = short[m] || []).push({ card: r.settlesCard || 'כאל', missing: r.missing }); });
+  return { from: days[0], until: (until || '') > last ? until : last, short };
 }
-export const isFull = (month, cover) => { const d = daysOf(month); return !!cover && cover.from <= d.from && cover.until >= d.to; };
+export const isFull = (month, cover) => { const d = daysOf(month); return !!cover && cover.from <= d.from && cover.until >= d.to && !cover.short[month]; };
