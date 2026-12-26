@@ -72,11 +72,6 @@ export function levelText(l) {
 }
 export const levelLine = l => [LEVEL_TYPES[l.type], ' ', h('b', { class: 'jr-lt' }, levelText(l)), l.role ? h('small', null, ` ל${LEVEL_ROLES[l.role]}`) : null, l.note ? `: ${l.note}` : null];
 
-export function actionsList(t) {
-  return t.actions.length ? h('ol', { class: 'jr-acts' }, t.actions.map((q, k) => h('li', null, t.actions.length > 1 ? h('b', null, k + 1) : null, h('span', null, q.side === 'buy' ? (k ? 'הגדלה' : 'קנייה') : q.held ? 'מכירה חלקית' : 'מכירה'), num(fq(q.qty)), h('span', null, 'ב-', px(q.price)),
-    h('small', null, day(q.date), q.held ? [', נשארו ', num(fq(q.held))] : ', נסגר')))) : null;
-}
-
 const RISK = { late: 'הסטופ הראשון נרשם אחרי הכניסה, ולכן הסיכון בכניסה לא ידוע.', none: 'נכנסת בלי סטופ, ולכן אין סיכון מוגדר.', above: 'הסטופ הראשון לא מתחת למחיר הקנייה.' };
 function riskText({ risk, r, open, qty }) {
   if (!risk) return null;

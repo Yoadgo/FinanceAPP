@@ -106,7 +106,7 @@ export function swipeMonth(panel, { older, newer, root }) {
    leave = מה שקורה בבקשה לסגור (יכול לסרב, למשל כשיש טקסט שלא נשמר).
    מחזיר hide(): מוציא את המגירה ומנקה. */
 export function showSheet(root, backdrop, drawer, leave) {
-  const head = drawer.querySelector('header'), off = () => (phone() ? 'translateY(100%)' : 'translateX(calc(100% + 24px))');
+  const head = drawer.querySelector('header'), off = () => (phone() ? 'translateY(100%)' : drawer.classList.contains('from-end') ? 'translateX(calc(-100% - 24px))' : 'translateX(calc(100% + 24px))');   // from-end = נפתח מהצד השני (שמאל, בעברית)
   drawer.prepend(h('div', { class: 'sheet-grab', 'aria-hidden': 'true' }));
   root.replaceChildren(backdrop, drawer);
   let y = 0, closing = false;
