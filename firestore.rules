@@ -5,7 +5,7 @@ rules_version = '2';
 // בדפדפן. הקובץ בריפו הוא התיעוד; הכללים נכנסים לתוקף רק כשמדביקים
 // אותם בקונסולה: Firestore Database → Rules → Publish.
 //
-// חמישה כללים:
+// חמישה כללים (וחריג אחד: תיבת הקליטה, למטה):
 // 1. רק מי שהמזהה שלו ברשימת members של households/main קורא וכותב.
 // 2. רשימת החברים נערכת בקונסולה בלבד — לא מהאפליקציה.
 // 3. אין מחיקה. "מחיקה" היא voided: true.
@@ -67,6 +67,16 @@ service cloud.firestore {
       allow create: if isMember() && stampedByMe();
       allow update: if isMember() && stampedByMe()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['voided', 'voidedBy', 'voidedAt', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // תיבת הקליטה: הרובוט של IBKR מניח שם את דוח ה-Flex, וחבר מאשר אותו באפליקציה.
+    // robots = רשימת מזהים במסמך משק הבית, נערכת בקונסולה בלבד. רובוט אינו חבר:
+    // הוא לא קורא כלום, וכותב רק את המסמך הזה. (קריאה לחברים: הכלל הכללי שלמטה)
+    match /households/main/inbox/{id} {
+      allow create, update: if signedIn() && request.auth.uid in household().get('robots', []) && stampedByMe()
+        && id == 'ibkr'
+        && request.resource.data.keys().hasOnly(['kind', 'from', 'to', 'hash', 'size', 'gz', 'fetchedAt', 'keyExpires', 'updatedBy', 'updatedAt']);
       allow delete: if false;
     }
 

@@ -28,6 +28,7 @@ import { loadImports, importDay, importKind, importPeriod, canUndo, undoButton, 
 import { hrefOf } from '../../core/routes.js';
 import { isIbiSheet } from '../../engines/ibiImport.js';
 import { isIbkrText } from '../../engines/ibkrImport.js';
+import { loadAutoReport, reportWorkbook, verdictOf, autoItems } from './autoReport.js';
 import { isHarelSheet } from '../../engines/harel.js';
 import { pick } from '../../engines/journalView.js';
 import { loadJournal } from '../invest/journalData.js';
@@ -62,6 +63,18 @@ export async function render(el) {
     h('a', { href: hrefOf('ingest', 'migrate') }, 'העברה מהגיליון ומשיכת היסטוריה')));
 
   /* ── קבצים ── */
+  /* הדוח שהרובוט הניח בתיבה נכנס לרשימה כמו קובץ שנגרר. */
+  let auto = null;
+  async function addAuto() {
+    auto = await loadAutoReport().catch(() => null);
+    if (!auto) return;
+    const e = { name: 'הדוח האוטומטי', state: 'load', type: 'IBKR', text: '', open: false, keep: {}, slot: h('div', { class: 'ig-detail' }) };
+    entries.push(e); draw();
+    try { e.wb = await reportWorkbook(auto); }
+    catch (err) { mount(e.slot, errorState({ title: 'הדוח מהתיבה לא נפתח', error: err })); set(e, { state: 'bad', text: 'הדוח מהתיבה לא נפתח' }); return; }
+    await analyze(e);
+  }
+
   async function addFile(file, open) {
     const e = { name: file.name, state: 'load', type: '', text: '', open, keep: {}, slot: h('div', { class: 'ig-detail' }) };
     entries.push(e); draw();
@@ -166,12 +179,14 @@ export async function render(el) {
       const [spend, inv, pots, imports] = await Promise.all([loadSpend(), loadInvest(), store.list('pots'), loadImports(), live.ready()]);
       if (my !== seq || !el.isConnected) return;
       const snap = live.snapshot(), latest = snap.data;
-      const src = freshness({ transactions: inv.docs, imports, expenses: spend.expenses, bank: spend.bank, pots, latest, today: todayIso() });
+      const verdict = auto ? await verdictOf(auto).catch(() => null) : null;
+      const src = freshness({ transactions: inv.docs, imports, expenses: spend.expenses, bank: spend.bank, pots, latest, auto: verdict, today: todayIso() });
       const journal = traded ? await loadJournal().catch(() => null) : null;
       if (my !== seq || !el.isConnected) return;
-      mount(side, journalPanel(journal, refresh), sourcesPanel(src), issuesPanel(inv, snap), recentPanel(imports, () => { entries.filter(x => x.state === 'done').forEach(x => entries.splice(entries.indexOf(x), 1)); draw(); entries.forEach(x => { if (['ready', 'check', 'none'].includes(x.state)) work = work.then(() => analyze(x)); }); refresh(); }));
+      mount(side, journalPanel(journal, refresh), sourcesPanel(src, auto), issuesPanel(inv, snap, auto), recentPanel(imports, () => { entries.filter(x => x.state === 'done').forEach(x => entries.splice(entries.indexOf(x), 1)); draw(); entries.forEach(x => { if (['ready', 'check', 'none'].includes(x.state)) work = work.then(() => analyze(x)); }); refresh(); }));
     } catch (e) { if (my === seq) mount(side, errorState({ title: 'מצב הנתונים לא נקרא', error: e, onRetry: refresh })); }
   }
+  work = work.then(addAuto).then(refresh);
   await refresh();
 }
 
@@ -184,10 +199,13 @@ function journalPanel(D, onSaved) {
       h('button', { class: 'btn sm', type: 'button', onclick: () => openForm(t, D, onSaved) }, 'להשלים'))))) : null;
 }
 
-function sourcesPanel(src) {
+function sourcesPanel(src, auto) {
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'עד מתי הנתונים מעודכנים'), h('span', { class: 'chart-note' }, 'לפי מה שנקלט')),
-    h('div', { class: 'panel-b flush auto' }, src.length ? src.map(r => h('div', { class: 'ig-src' },
+    h('div', { class: 'panel-b flush auto' }, auto ? h('div', { class: 'ig-src' },
+      h('b', null, 'משיכה אוטומטית מ-IBKR'), auto.state.fetched ? num(day(auto.state.fetched)) : h('span', null, ''),
+      h('span', { class: 'muted small' }, ageText(auto.state.age)), chip(auto.state.quiet ? 'לא מגיע' : 'פעילה', auto.state.quiet ? 'attn' : '')) : null,
+    src.length ? src.map(r => h('div', { class: 'ig-src' },
       h('b', null, r.label),
       r.month ? h('span', null, r.open ? 'חיוב פתוח ' : 'חיוב ', num(`${r.month.slice(5)}/${r.month.slice(2, 4)}`), r.open ? [', עד ', num(day(r.until))] : null, r.missing && r.missing.length && r.stale ? [', חסר: ', num(r.missing.join(', '))] : null) : num(day(r.until)),
       h('span', { class: 'muted small' }, r.kind === 'prices' ? 'אוטומטי' : ageText(r.age)),
@@ -196,10 +214,11 @@ function sourcesPanel(src) {
 }
 
 /* מופיע רק כשיש מה לבדוק. */
-function issuesPanel(inv, snap) {
+function issuesPanel(inv, snap, auto) {
   const gap = withoutPrice(inv.docs, snap.data && snap.data.prices, inv.positions.map(p => p.symbol));
   const items = [];
   const add = (main, sub, btn) => items.push(h('div', null, h('span', null, main, h('span', { class: 'small muted', style: { display: 'block' } }, sub)), h('a', { class: 'btn sm', href: hrefOf('ingest', 'prices') }, btn)));
+  autoItems(auto).forEach(a => items.push(h('div', null, h('span', null, h('b', null, a.main), h('span', { class: 'small muted', style: { display: 'block' } }, a.sub)))));
   if (gap.held.length) add(h('b', null, gap.held.join(', ')), 'מוחזק בלי מחיר, ונספר לפי העלות. צריך להתווסף לגיליון המחירים, וההיסטוריה שלו תושלם לבד.', 'למחירים');
   if (gap.sold.length) add(h('b', null, gap.sold.join(', ')), 'נמכר, ואין לו מחיר. חסר רק בגרפים של העבר.', 'למחירים');
   if (snap.refreshError) add(h('b', null, 'המחירים לא התעדכנו'), snap.refreshError, 'לפרטים');
