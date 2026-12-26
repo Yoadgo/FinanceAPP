@@ -17,7 +17,8 @@
    ================================================================ */
 import { sha256Hex } from '../engines/hash.js';
 
-const SHEETJS_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+/* עותק קבוע אצלנו, מ-cdn.sheetjs.com (0.20.3): הקוד שקורא קבצי בנק לא נטען ממקור חיצוני */
+const SHEETJS_URL = new URL('../vendor/xlsx-0.20.3.full.min.js', import.meta.url).href;
 
 let loading = null;
 export function loadSheetJS() {
