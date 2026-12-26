@@ -9,6 +9,7 @@
 import { h } from './dom.js';
 import { s, ticks, tri, plot } from './svg.js';
 import { usd, qty as fq, day } from '../core/format.js';
+import { isLine, lineOver } from '../engines/levels.js';
 
 const show = { ma50: true, ma150: true, vol: true };                // נזכר כל עוד האפליקציה פתוחה
 const short = d => `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}`;
@@ -28,7 +29,10 @@ function draw(t, bars, W, H, { lite, stops, levels, read }) {
   /* מחיר רחוק מהטווח (סטופ ישן, רמה רחוקה, ממוצע) לא מועך את הגרף */
   const p0 = Math.min(...B.map(low), ...acts.map(a => a.price)), p1 = Math.max(...B.map(top), ...acts.map(a => a.price)), far = (p1 - p0) * 0.5 || p1 * 0.05, ok = p => p > p0 - far && p < p1 + far;
   const lines = [show.ma50 ? ['ma50', 'var(--ma-50)', 1.5, '50'] : null, show.ma150 && !lite ? ['ma150', 'var(--accent)', 2.2, '150'] : null].filter(Boolean);
-  const all = [p0, p1, ...B.flatMap(b => lines.map(l => b[l[0]])).filter(p => p && ok(p)), ...stops.map(q => q.price).filter(ok), ...levels.map(l => l.price).filter(ok)];
+  const all = [p0, p1, ...B.flatMap(b => lines.map(l => b[l[0]])).filter(p => p && ok(p)), ...stops.map(q => q.price).filter(ok), ];
+  /* קו משופע נמתח על ימי המסחר של כל ההיסטוריה; כאן רק החלק שבחלון. אזור = מלבן */
+  const dates = bars.map(b => b.date), sloped = levels.filter(isLine).map(l => { const on = lineOver(l.line, dates); return B.map(b => on(b.date)); }), flat = levels.filter(l => !isLine(l));
+  all.push(...[...sloped.flat(), ...flat.flatMap(l => [l.price, l.to])].filter(p => p > 0 && ok(p)));
   const vol = show.vol && full, pad = Math.max(...all) - Math.min(...all) || p1 * 0.05, hi = Math.max(...all) + pad * 0.06, lo = Math.min(...all) - pad * (vol ? 0.2 : 0.08), y = p => ((hi - p) / (hi - lo)) * ph;
   const word = (X, Y, txt, a) => s('text', { x: X, y: Y, ...a }, txt), f = v => v.toFixed(1), tags = [], svg = s('svg', { width: W, height: H, role: 'img', 'aria-label': `המחיר של ${t.symbol} בטרייד, עם הקניות, המכירות והסטופים` });
   const a = at(t.start), z = t.open ? n - 1 : at(t.end);
@@ -49,7 +53,22 @@ function draw(t, bars, W, H, { lite, stops, levels, read }) {
     svg.append(s('path', { d, fill: 'none', stroke: c, 'stroke-width': w, 'stroke-linejoin': 'round' }));
     const v = B[n - 1][k]; if (v > lo && v < hi) tags.push([y(v), name, c, false]);
   });
-  levels.filter(l => l.price > lo && l.price < hi).forEach(l => { svg.append(s('line', { x1: 0, x2: W - R, y1: y(l.price), y2: y(l.price), stroke: 'var(--cmp-3)', 'stroke-width': 2 })); tags.push([y(l.price), tag(l.price), 'var(--cmp-3)', true]); });
+  /* מה שחורג מהגרף נחתך בקצה */
+  const frame = s('svg', { x: 0, y: 0, width: W - R, height: ph, overflow: 'hidden' });
+  svg.append(frame);
+  /* קו שמתחיל בתאריך מסוים מצויר ממנו והלאה */
+  const from = l => (l.from > first ? x(at(l.from)) : 0);
+  flat.filter(l => l.to > 0).forEach(l => {
+    const y0 = y(Math.max(l.price, l.to)), y1 = y(Math.min(l.price, l.to));
+    frame.append(s('rect', { x: f(from(l)), y: f(y0), width: f(W - R - from(l)), height: f(Math.max(1, y1 - y0)), fill: 'var(--cmp-3)', 'fill-opacity': 0.18, stroke: 'var(--cmp-3)', 'stroke-opacity': 0.5 }));
+    [l.price, l.to].filter(p => p > lo && p < hi).forEach(p => tags.push([y(p), tag(p), 'var(--cmp-3)', true]));
+  });
+  sloped.forEach(P => {
+    const d = P.map((p, i) => (p === null ? '' : `${i && P[i - 1] !== null ? 'L' : 'M'}${f(x(i))} ${f(y(p))}`)).join(''), end = P[n - 1];
+    if (d) frame.append(s('path', { d, fill: 'none', stroke: 'var(--cmp-3)', 'stroke-width': 2, class: 'tc-line' }));
+    if (end > lo && end < hi) tags.push([y(end), tag(end), 'var(--cmp-3)', true]);
+  });
+  flat.filter(l => !(l.to > 0) && l.price > lo && l.price < hi).forEach(l => { svg.append(s('line', { x1: from(l), x2: W - R, y1: y(l.price), y2: y(l.price), stroke: 'var(--cmp-3)', 'stroke-width': 2 })); tags.push([y(l.price), tag(l.price), 'var(--cmp-3)', true]); });
   stops.forEach((q, k) => {
     const X = x(at(q.date)), next = stops[k + 1], Y = y(q.price), end = next ? x(at(next.date)) : Math.max(x(z), X);
     if (Y < 0 || Y > ph) return;
@@ -92,7 +111,7 @@ function draw(t, bars, W, H, { lite, stops, levels, read }) {
 }
 
 export function tradeChart(t, bars, { lite = false, stops = null, levels = null } = {}) {
-  const data = { lite, stops: (stops || t.stops.map(e => ({ date: e.date, price: e.stop.price }))).filter(q => q.price > 0), levels: (levels || t.doc.levels).filter(l => l.price > 0) };
+  const data = { lite, stops: (stops || t.stops.map(e => ({ date: e.date, price: e.stop.price }))).filter(q => q.price > 0), levels: (levels || t.doc.levels).map(l => ({ ...l, to: Number(l.to) || 0 })).filter(l => l.price > 0) };
   const read = lite ? null : h('div', { class: 'tc-read', dir: 'rtl' }), view = plot((W, H) => draw(t, bars, W, H, { ...data, read }), lite ? 'tc-box lite' : 'tc-box');
   if (lite) return view.el;
   const full = cutOf(bars, t, 48).filter(candle).length > 0;

@@ -7,6 +7,7 @@ import { toast } from '../../ui/toast.js';
 import { usd, qty as fq, day, todayIso } from '../../core/format.js';
 import { logoUrl } from '../../core/companies.js';
 import { LEVEL_TYPES, LEVEL_ROLES, BY_PLAN, SOURCES } from '../../engines/journalTrades.js';
+import { shapeName } from '../../engines/levels.js';
 import { MISSING, formEvents } from '../../engines/journalView.js';
 import { picture, removeEvents, saveEvents, voidEvents } from './journalData.js';
 
@@ -61,7 +62,9 @@ export function inlineNote({ t, mode, value, fields, entries, onChange, add, lab
   read();
   return box;
 }
-export const levelLine = l => [LEVEL_TYPES[l.type], ' ', px(l.price), l.role ? h('small', null, ` ל${LEVEL_ROLES[l.role]}`) : null, l.note ? `: ${l.note}` : null];
+/* מחיר, אזור או קו, במילים */
+export const levelText = l => { const s = shapeName(l), p = v => usd(v, { digits: 2 }); return s === 'אזור' ? `אזור ${p(Math.min(l.price, l.to))} עד ${p(Math.max(l.price, l.to))}` : s ? `${s}, ${p(l.price)}` : p(l.price); };
+export const levelLine = l => [LEVEL_TYPES[l.type], ' ', h('b', { class: 'jr-lt' }, levelText(l)), l.role ? h('small', null, ` ל${LEVEL_ROLES[l.role]}`) : null, l.note ? `: ${l.note}` : null];
 
 export function actionsList(t) {
   return t.actions.length ? h('ol', { class: 'jr-acts' }, t.actions.map((q, k) => h('li', null, t.actions.length > 1 ? h('b', null, k + 1) : null, h('span', null, q.side === 'buy' ? (k ? 'הגדלה' : 'קנייה') : q.held ? 'מכירה חלקית' : 'מכירה'), num(fq(q.qty)), h('span', null, 'ב-', px(q.price)),
@@ -86,7 +89,7 @@ export function docBlocks(t, onChange, entries) {
       t.active ? [doc.signal ? h('span', { class: 'ln' }, h('span', { class: 'chip accent' }, doc.signal)) : null, doc.why ? h('p', null, doc.why) : doc.signal ? null : none('עוד לא נכתב.')]
         : (() => { const w = t.events.filter(e => e.kind === 'buy' && e.why); return w.length ? w.map(e => h('p', null, `${day(e.date)}: ${e.why}`)) : none('עוד לא נכתב.'); })()),
     t.active || t.stops.length ? sec('סטופים', t.stops.length ? [...t.stops].reverse().map(e => h('div', { class: 'ln' }, e.stop.state === 'none' ? 'בלי סטופ' : px(e.stop.price), side(day(e.date), e.dateKind === 'seen' ? 'נראה בצילום' : src(e), fixed(e)), e.kind === 'stop' ? removeBtn([e], t.accounts, onChange) : null, e.kind === 'stop' ? note('row', e.why, why => ({ row: { event: e, kind: 'stop', date: e.date }, why }), '+ למה הסטופ הזה', `למה הסטופ מ-${day(e.date)}`) : null)) : none('עוד לא נרשם.'), riskText(t)) : null,
-    t.active || doc.levels.length ? sec('תמיכות והתנגדויות', doc.levels.length ? doc.levels.map(l => h('div', { class: 'ln' }, px(l.price), LEVEL_TYPES[l.type], l.role ? h('small', null, `ל${LEVEL_ROLES[l.role]}`) : null, note('level', l.note, x => ({ level: l, note: x }), '+ הערה', `הערה על הרמה ${usd(l.price, { digits: 2 })}`))) : none('עוד לא נרשמו.')) : null,
+    t.active || doc.levels.length ? sec('תמיכות והתנגדויות', doc.levels.length ? doc.levels.map(l => h('div', { class: 'ln' }, LEVEL_TYPES[l.type], h('b', { class: 'jr-lt' }, levelText(l)), l.role ? h('small', null, `ל${LEVEL_ROLES[l.role]}`) : null, note('level', l.note, x => ({ level: l, note: x }), '+ הערה', `הערה על הרמה ${usd(l.price, { digits: 2 })}`))) : none('עוד לא נרשמו.')) : null,
     t.active || doc.images.length ? sec('הצילום שלך', doc.images.length ? h('div', { class: 'jr-shots' }, doc.images.map(i => picture(i))) : none('עוד לא צורף.')) : null,
     doc.plan ? sec('מה אעשה כשארוויח', h('p', null, doc.plan)) : null,
     doc.exit ? sec('היציאה', h('div', { class: 'ln' }, doc.exit.exitReason ? h('span', { class: 'chip accent' }, doc.exit.exitReason) : null, doc.exit.byPlan ? h('span', null, `לפי התוכנית: ${BY_PLAN[doc.exit.byPlan]}`) : null), doc.exit.lesson ? h('p', null, doc.exit.lesson) : null, doc.exit.why ? h('p', null, doc.exit.why) : null) : null,
