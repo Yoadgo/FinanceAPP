@@ -51,7 +51,7 @@ export async function render(el, ctx) {
 }
 
 function head(ctx) {
-  return h('div', { class: 'world-head' }, h('h1', null, 'אחזקות'), h('span', { class: 'question' }, ctx.world.question));
+  return h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'אחזקות'), h('span', { class: 'question' }, ctx.world.question));
 }
 
 /* הפוזיציות עם המחיר הנוכחי. נקרא בכל ציור, וגם בכל עדכון מחיר חי. */
@@ -79,7 +79,7 @@ function draw(el, inv, market, live) {
   let ring = pie(list);
 
   mount(el,
-    h('div', { class: 'world-head' }, h('h1', null, 'אחזקות'), filters),
+    h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'אחזקות'), filters),
     strip, warn,
     h('div', { class: 'one one-hold' },
       holdingsChart({ series, error, hasPrices: hasHistory(market) }),

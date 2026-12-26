@@ -56,16 +56,16 @@ const tab = { trades: 'trade', whole: 'sum' }, range = { trades: 'trade', whole:
 export async function render(el, ctx) {
   const fromHash = decodeURIComponent(String(location.hash).split('/')[3] || '').toUpperCase();
   if (/^[A-Z][A-Z0-9.]{0,9}$/.test(fromHash) && fromHash !== selected) open(fromHash);
-  mount(el, h('div', { class: 'world-head' }, h('h1', null, 'כרטיס נייר')), loading('kpis'), loading('card'), loading('table'));
+  mount(el, h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'כרטיס נייר')), loading('kpis'), loading('card'), loading('table'));
   let inv, market, live, entries, plan;
   try {
     [inv, market, live, entries, plan] = await Promise.all([loadInvest(), loadMarket(), liveApi.ready().catch(() => null), store.list('journal'), store.get('settings', 'strategy').catch(() => null)]);
-  } catch (e) { mount(el, h('div', { class: 'world-head' }, h('h1', null, 'כרטיס נייר')), errorState({ error: e, onRetry: () => render(el, ctx) })); return; }
+  } catch (e) { mount(el, h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'כרטיס נייר')), errorState({ error: e, onRetry: () => render(el, ctx) })); return; }
   const journal = await loadJournal().catch(() => null);
   entries = entries.map(e => ({ ...e, createdKey: e.createdAt && e.createdAt.toMillis ? String(e.createdAt.toMillis()).padStart(15, '0') : '' }));
   const index = symbolsIndex(entries, inv.positions, inv.rows);
   if (!index.length) {
-    mount(el, h('div', { class: 'world-head' }, h('h1', null, 'כרטיס נייר')), emptyState({ title: 'אין עדיין ניירות', text: 'הכרטיס נבנה סביב הניירות שקנית. אחרי שיהיו תנועות, כל נייר יופיע כאן.', actions: [h('a', { class: 'btn primary', href: hrefOf('ingest', 'upload') }, 'לקליטת קובץ')] }));
+    mount(el, h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'כרטיס נייר')), emptyState({ title: 'אין עדיין ניירות', text: 'הכרטיס נבנה סביב הניירות שקנית. אחרי שיהיו תנועות, כל נייר יופיע כאן.', actions: [h('a', { class: 'btn primary', href: hrefOf('ingest', 'upload') }, 'לקליטת קובץ')] }));
     return;
   }
   if (!selected || !index.find(x => x.symbol === selected)) open(index[0].symbol);

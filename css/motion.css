@@ -9,9 +9,9 @@
 .panel .table-wrap, .panel .state { box-shadow: none; }
 .panel, .strip { transition: box-shadow .18s; }
 .gate .card { box-shadow: var(--shadow-float); }
-.btn, .seg button, .hm-line, .worldnav a, .subrail a, .tabbar a, .sb-col, .fl-line, .sp-r, .mon-nav button { transition: transform .18s, background-color .18s, color .18s, border-color .18s; }
+.btn, .seg button, .hm-line, .worldnav a, .subtabs a, .switch a, .tabbar a, .sb-col, .fl-line, .sp-r, .mon-nav button { transition: transform .18s, background-color .18s, color .18s, border-color .18s; }
 .btn:active:not(:disabled), .tabbar a:active, .mon-nav button:active:not(:disabled) { transform: scale(.95); }
-a.hm-line:active, .subrail a:active, button.fl-line:active, button.sp-r:active { transform: scale(.985); }
+a.hm-line:active, .subtabs a:active, .switch a:active, button.fl-line:active, button.sp-r:active { transform: scale(.985); }
 .seg { position: relative; border-radius: 8px; }
 .seg-thumb { position: absolute; z-index: 0; top: 0; bottom: 0; background: var(--card); box-shadow: var(--shadow-card); border-radius: 6px; pointer-events: none; }
 .seg.sliding button { position: relative; z-index: 1; }

@@ -191,7 +191,7 @@ function movedPanel(eff, months) {
   return fold('moved', 'כסף שזז, לא הכנסה ולא הוצאה: העברות, תיקים והלוואות', h('div', null, table({
     columns: [{ key: 'month', label: 'חודש', render: x => monthName(x.month) }, cell('transfer', 'העברות וסילוק כרטיסים'), cell('capital', 'תיקי השקעות וקרן הלוואות'), cell('pending', 'עוד לא סווג')],
     rows: flow.slice().reverse(), rowKey: x => x.month }),
-  h('p', { class: 'small muted' }, 'היתרות והתנאים: ', h('a', { href: hrefOf('spend', 'loans') }, 'למסך ההלוואות'))));
+  h('p', { class: 'small muted' }, 'היתרות והתנאים: ', h('a', { href: hrefOf('save', 'loans') }, 'למסך ההלוואות'))));
 }
 
 function cardsPanel(eff) {

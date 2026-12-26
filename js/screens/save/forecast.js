@@ -62,7 +62,7 @@ export async function render(el) {
 }
 
 function head(tools) {
-  return h('div', { class: 'world-head' }, h('h1', null, 'תחזית'), tools || h('span', { class: 'question' }, 'הכסף הנזיל, בשקלים של היום'));
+  return h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'תחזית'), tools || h('span', { class: 'question' }, 'הכסף הנזיל, בשקלים של היום'));
 }
 
 async function withPortfolio(D) {

@@ -49,7 +49,7 @@ export async function render(el, ctx) {
 }
 
 function head(tools) {
-  return h('div', { class: 'world-head' }, h('h1', null, 'ביצועים מול מדד'), tools || h('span', { class: 'question' }, `האם הבחירות שלי שוות יותר מ-${BENCHMARK}`));
+  return h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'ביצועים מול מדד'), tools || h('span', { class: 'question' }, `האם הבחירות שלי שוות יותר מ-${BENCHMARK}`));
 }
 
 function draw(el, inv, market) {

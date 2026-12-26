@@ -20,7 +20,7 @@ const st = { portfolio: 'all', year: null };
 const u0 = v => usd(v, { digits: 0 }), u2 = v => usd(v, { digits: 2 });
 const COLOR = { net: 'var(--accent)', tax: '#94a3b8' }, NAME = { net: 'נכנס, אחרי מס', tax: 'מס שנוכה' };
 
-const head = tools => h('div', { class: 'world-head' }, h('h1', null, 'דיבידנדים'), tools || h('span', { class: 'question' }, 'כמה דיבידנד קיבלתי, ועל מה'));
+const head = tools => h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'דיבידנדים'), tools || h('span', { class: 'question' }, 'כמה דיבידנד קיבלתי, ועל מה'));
 
 export async function render(el, ctx) {
   mount(el, head(), loading('kpis'), loading('card'));

@@ -40,7 +40,7 @@ export async function render(el, ctx) {
 }
 
 function head(tools) {
-  return h('div', { class: 'world-head' }, h('h1', null, 'קופות'), tools || null);
+  return h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'קופות'), tools || null);
 }
 
 function draw(el, ctx, pots) {

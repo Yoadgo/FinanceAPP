@@ -41,7 +41,7 @@ async function boot() {
 }
 
 /* ── השלד ── */
-let viewEl = null, navEls = [];
+let viewEl = null, subEl = null, appEl = null, navEls = [];
 
 function startShell(user, onSignOut) {
   const worldLinks = WORLDS.map(w => h('a', { href: hrefOf(w.id), dataset: { world: w.id } }, h('span', { class: `wdot ${w.dot}` }), w.label));
@@ -54,17 +54,20 @@ function startShell(user, onSignOut) {
 
   const ticker = h('div', { class: 'ticker', 'aria-label': 'מדדים ומחירים' }, h('span', { class: 'tick note' }, 'טוען מחירים…'));
   viewEl = h('main', { class: 'view', id: 'view', tabindex: '-1' });
-  mount(root, h('div', { class: 'app' },
+  subEl = h('div', { class: 'subbar' });
+  mount(root, appEl = h('div', { class: 'app' },
     h('header', { class: 'topbar' },
       h('div', { class: 'row1' },
         h('a', { class: 'brand', href: '#/home' }, h('span', { class: 'brand-mark', 'aria-hidden': 'true' }), 'FinanceAPP'),
         h('nav', { class: 'worldnav', 'aria-label': 'עולמות' }, worldLinks),
+        ticker,
         userChip),
-      ticker),
+      subEl),
     viewEl,
     h('nav', { class: 'tabbar', 'aria-label': 'עולמות' }, tabLinks)));
   fillTicker(ticker);
   watch(viewEl);
+  new MutationObserver(() => { if (pendingEl) countPending(); }).observe(viewEl, { childList: true, subtree: true });
   lastHash = null;
 
   window.removeEventListener('hashchange', route);
@@ -89,19 +92,9 @@ async function show() {
 
   const ctx = { world, sub, go: (w, s) => { location.hash = hrefOf(w, s); } };
 
-  let target;
-  const shown = (world.subs || []).filter(s => !s.hidden);
-  if (shown.length > 1) {
-    const rail = h('nav', { class: 'subrail', 'aria-label': world.label },
-      h('div', { class: 'eyebrow' }, world.label),
-      shown.map(s => h('a', { href: hrefOf(world.id, s.id), 'aria-current': s.id === sub.id ? 'page' : null },
-        h('span', null, s.label), s.load ? null : h('span', { class: 'soon' }, `שלב ${s.stage}`))));
-    target = h('div', { class: 'world-body' });
-    mount(viewEl, h('div', { class: 'world' }, rail, target));
-  } else {
-    target = h('div', { class: 'world-body' });
-    mount(viewEl, target);
-  }
+  drawSubbar(world, sub);
+  const target = h('div', { class: 'world-body' });
+  mount(viewEl, target);
   mount(target, loading('card'));
 
   const screen = world.subs ? sub : world;
@@ -117,6 +110,44 @@ async function show() {
     if (seq === routeSeq) mount(target, errorState({ title: 'המסך לא נטען', error: e, onRetry: route }));
     return null;
   }
+}
+
+/* שורה שנייה: הלשוניות של העולם, ובקצה מתג בין המסכים שבאותה לשונית.
+   עולם בלי לשוניות (בית, קליטה) מוצג בלי השורה. */
+let pendingEl = null;
+function drawSubbar(world, sub) {
+  const tabs = world.tabs || [];
+  appEl.classList.toggle('no-sub', !tabs.length);
+  pendingEl = null;
+  if (!tabs.length) { mount(subEl); return; }
+  const link = (id, attrs, ...kids) => h('a', { href: hrefOf(world.id, id), ...attrs }, ...kids);
+  const tabLink = t => {
+    const badge = t.id === 'pending' ? (pendingEl = h('span', { class: 'badge', hidden: true })) : null;
+    return link(world.subs.find(s => s.tab === t.id).id, { class: t.tool ? 'tool' : null, 'aria-current': t.id === sub.tab ? 'page' : null }, t.label, badge);
+  };
+  const views = world.subs.filter(s => s.tab === sub.tab);
+  mount(subEl,
+    h('nav', { class: 'subtabs', 'aria-label': world.label }, tabs.map(tabLink)),
+    views.length > 1 ? h('nav', { class: 'switch' }, views.map(s => link(s.id, { 'aria-current': s.id === sub.id ? 'page' : null }, s.label))) : null);
+  if (pendingEl) countPending();
+}
+
+/* כמה החלטות מחכות ב"לסיווג". אותה טעינה ואותו חישוב של המסך עצמו; מתעדכן
+   אחרי כל ציור, כי אישור במסך משנה את המספר. */
+let countTimer = 0;
+function countPending() {
+  clearTimeout(countTimer);
+  countTimer = setTimeout(async () => {
+    if (!pendingEl) return;
+    try {
+      const [{ loadSpend }, V, { offsetUsed }] = await Promise.all([import('./screens/spend/data.js'), import('./engines/pendingView.js'), import('./engines/spend.js')]);
+      const data = await loadSpend();
+      if (!pendingEl) return;
+      const n = V.bankItems(data.bank, offsetUsed(data.expenses, data.offsets)).length + V.creditItems(data.rows).length;
+      pendingEl.textContent = n ? String(n) : '';
+      pendingEl.hidden = !n;
+    } catch (e) { /* בלי מונה; המסך עצמו מציג את השגיאה */ }
+  }, 150);
 }
 
 /* שורת המדדים: המדד, הנאסד"ק, הדולר, ואז שאר הניירות. מנויה לשירות

@@ -35,7 +35,7 @@ export async function render(el, ctx) {
 }
 
 function head(tools) {
-  return h('div', { class: 'world-head' }, h('h1', null, 'תנועות'), tools || h('span', { class: 'question' }, 'מה קנינו, מכרנו, הפקדנו ושילמנו'));
+  return h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'תנועות'), tools || h('span', { class: 'question' }, 'מה קנינו, מכרנו, הפקדנו ושילמנו'));
 }
 
 const seg = (label, items, cur, onPick) => h('div', { class: 'seg', role: 'group', 'aria-label': label },
