@@ -15,7 +15,7 @@ import { loadSpend } from './data.js';
 import { head } from './common.js';
 import { ils0, monthOf, ratePct, loanName, span, balanceChart, yearsPanel, simPanel, loanForm, saveLoan } from './loanParts.js';
 
-export const loanHref = id => `${hrefOf('spend', 'loans')}/${encodeURIComponent(id)}`;
+export const loanHref = id => `${hrefOf('save', 'loans')}/${encodeURIComponent(id)}`;
 const QUESTION = 'כמה נשאר, מתי זה נגמר, וכמה זה עולה';
 
 export async function render(el, ctx) {

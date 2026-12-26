@@ -51,7 +51,7 @@ export async function render(el) {
   if (!st.form && el.querySelector('.hs-strip')) draw(D);
 }
 
-function head(tools) { return h('div', { class: 'world-head' }, h('h1', null, 'הדירה'), tools || null); }
+function head(tools) { return h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'הדירה'), tools || null); }
 
 /* כתיבה, ציור מחדש, וביטול */
 const saver = D => async (fields, text) => {
@@ -196,5 +196,5 @@ function closePanel({ P, V: v, save }) {
   return panel('', title, small(monthName(P.month)),
     h('div', { class: 'panel-b flush' }, h('table', { class: 'dense hs-t' }, h('thead', null, h('tr', null, h('th', null, 'הלוואה'), h('th', { class: 'num' }, 'לסגירה'), h('th', { class: 'num' }, 'מתפנה בחודש'))), h('tbody', null, P.open.map(row)))),
     h('p', { class: 'hs-foot small' }, P.closing ? ['משלמים ', num(ils0(P.closing)), ', וההכנסה הנדרשת יורדת ב-', num(ils0(P.freed / H.MAX_SHARE)), ', ל-', num(ils0(P.need)), ' בחודש.'] : ['בלי לסגור, ההכנסה הנדרשת היא ', num(ils0(P.need)), ' בחודש.'],
-      missing ? [' ', h('a', { href: hrefOf('spend', 'loans') }, missing === 1 ? 'להלוואה אחת חסרים תנאים.' : `ל-${missing} הלוואות חסרים תנאים.`)] : null));
+      missing ? [' ', h('a', { href: hrefOf('save', 'loans') }, missing === 1 ? 'להלוואה אחת חסרים תנאים.' : `ל-${missing} הלוואות חסרים תנאים.`)] : null));
 }

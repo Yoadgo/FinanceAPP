@@ -41,8 +41,9 @@ export function monthRule(ym, full = true) {
     `חודש חלקי: חודש שעוד לא נקלט כולו. ${name} מושלם אחרי קליטת העו"ש עד ${day(d.to)} והפירוט המלא של חיובי האשראי שירדו ב${after}. עד אז הוא לא נכנס לממוצעים.`));
 }
 
-export function head(title, question, tools) {
-  return h('div', { class: 'world-head' }, h('div', { class: 'sp-titles' }, h('h1', null, title), question instanceof Node ? question : question ? h('span', { class: 'question' }, question) : null), tools || null);
+/* ownName = הכותרת היא שם של דבר (הלוואה) ולא שם המסך, ולכן לא מוסתרת */
+export function head(title, question, tools, ownName = false) {
+  return h('div', { class: 'world-head' }, h('div', { class: 'sp-titles' }, h('h1', { class: ownName ? null : 'dup' }, title), question instanceof Node ? question : question ? h('span', { class: 'question' }, question) : null), tools || null);
 }
 
 export function seg(options, value, onPick, label) {

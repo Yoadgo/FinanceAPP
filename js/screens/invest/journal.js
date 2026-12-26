@@ -29,7 +29,7 @@ const RECENT = 5;                                                              /
 let filter = 'open', selected = null, full = false, again = null;   // again — ציור חוזר של מה שמוצג עכשיו
 
 export async function render(el) {
-  const head = h('div', { class: 'world-head' }, h('h1', null, 'יומן מסחר')), asked = String(location.hash).split('/')[3];
+  const head = h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'יומן מסחר')), asked = String(location.hash).split('/')[3];
   if (FILTERS.some(f => f[0] === asked)) filter = asked;
   mount(el, head, loading('kpis'), loading('table'));
   let D;
@@ -45,7 +45,7 @@ function draw(el, D) {
   const shown = pick(D.list, filter), t = D.list.find(x => x.key === selected && shown.includes(x)) || shown[0] || null;
   selected = t ? t.key : null;
   const X = { D, el, t, shown, edit, reload, redraw: () => draw(el, D), show: x => { selected = x.key; full = false; if (!shown.includes(x)) filter = x.open ? 'open' : 'closed'; if (!pick(D.list, filter).includes(x)) filter = 'missing'; draw(el, D); if (innerWidth < 1100) el.querySelector('.jr-side').scrollIntoView({ behavior: 'smooth' }); } };
-  mount(el, h('div', { class: 'world-head' }, h('h1', null, 'יומן מסחר'), h('div', { class: 'jr-tools' }, inboxTools(X), h('button', { type: 'button', class: 'btn primary', onclick: () => edit(null) }, '+ טרייד חדש'))),
+  mount(el, h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'יומן מסחר'), h('div', { class: 'jr-tools' }, inboxTools(X), h('button', { type: 'button', class: 'btn primary', onclick: () => edit(null) }, '+ טרייד חדש'))),
     totals(D), inbox(X), h('div', { class: 'one one-jr' }, tablePanel(X), t ? tradePage(X) : null));
   const next = el.querySelector('.one-jr .panel-b'); if (next) next.scrollTop = y;
 }

@@ -161,12 +161,12 @@ function loansPanel({ spend, today }) {
   const home = next ? h('a', { class: 'hm-line hm-house', href: hrefOf('save', 'house') }, h('span', null, 'הדירה, התשלום הבא', h('small', null, `${next.label}, ${next.month ? `${nameOf(next.month)} ${next.month.slice(0, 4)}${next.guess ? ' (הנחה)' : ''}` : 'עוד בלי תאריך'}`)), num(ils0(next.left))) : null;
   const missing = open.filter(l => l.status === 'needs').length;
   const subs = [V.interestNow ? `מזה ${ils0(V.interestNow)} ריבית` : null, V.viaSalary >= V.payment - 1 && V.payment ? 'מנוכה מהשכר' : null, missing ? `בלי ${missing === 1 ? 'הלוואה אחת שחסרים לה' : `${missing} הלוואות שחסרים להן`} פרטים` : null].filter(Boolean);
-  return panel('הלוואות והתחייבויות', more('לפירוט', 'spend', 'loans'),
+  return panel('הלוואות והתחייבויות', more('לפירוט', 'save', 'loans'),
     open.length ? [
       h('div', { class: 'panel-b hm-list' },
         h('div', { class: 'hm-big' }, num(ils0(V.balance)), h('small', null, 'נשאר להחזיר')),
         h('div', { class: 'hm-split' }, open.map((l, i) => (l.balance ? h('i', { style: { flexGrow: String(l.balance), background: shade(i) } }) : null))),
-        open.map((l, i) => h('a', { class: 'hm-line', href: `${hrefOf('spend', 'loans')}/${encodeURIComponent(l.id)}` }, h('span', null, h('i', { class: 'dot', style: { background: shade(i) } }), label(l)), num(l.balance === null ? '—' : ils0(l.balance))))),
+        open.map((l, i) => h('a', { class: 'hm-line', href: `${hrefOf('save', 'loans')}/${encodeURIComponent(l.id)}` }, h('span', null, h('i', { class: 'dot', style: { background: shade(i) } }), label(l)), num(l.balance === null ? '—' : ils0(l.balance))))),
       home,
       h('div', { class: 'hm-sum' }, h('b', null, 'החזר חודשי', subs.length ? h('small', null, subs.join(', ')) : null), num(ils0(V.payment)))]
       : h('div', { class: 'panel-b' }, h('p', { class: 'small muted' }, 'אין הלוואות פתוחות בעו"ש שנקלט.'), home));
@@ -187,8 +187,8 @@ function waitingPanel({ spend, inv, market, pots, imports, journal, auto, verdic
   const undone = journal ? pick(journal.list, 'missing') : [];
   if (undone.length) add(n(undone.length, 'טרייד אחד', 'טריידים'), `חסר תיעוד ביומן: ${[...new Set(undone.map(t => t.symbol))].join(', ')}`, 'להשלים', 'invest', 'journal/missing');
   const L = loansView(spend.bank, spend.loans, today);
-  if (L.needs.length) add(n(L.needs.length, 'הלוואה אחת', 'הלוואות'), 'חסרים ריבית ותקופה', 'להשלים', 'spend', 'loans');
-  if (L.proposed.length) add(n(L.proposed.length, 'הלוואה אחת', 'הלוואות'), 'התנאים חושבו ומחכים לאישור', 'לאשר', 'spend', 'loans');
+  if (L.needs.length) add(n(L.needs.length, 'הלוואה אחת', 'הלוואות'), 'חסרים ריבית ותקופה', 'להשלים', 'save', 'loans');
+  if (L.proposed.length) add(n(L.proposed.length, 'הלוואה אחת', 'הלוואות'), 'התנאים חושבו ומחכים לאישור', 'לאשר', 'save', 'loans');
   if (!pots.length) add('הקופות', 'עוד לא הוזנו', 'להוסיף', 'save', 'funds');
   const snap = live.snapshot(), old = freshness({ transactions: inv.docs, imports, expenses: spend.expenses, bank: spend.bank, pots, latest: snap.data, auto: verdict, today }).filter(r => r.stale);
   if (old.length) add(old.map(r => r.label).join(', '), 'כדאי לעדכן', 'לקליטה', 'ingest', 'upload');

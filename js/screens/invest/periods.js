@@ -49,7 +49,7 @@ export async function render(el, ctx) {
 }
 
 function head(tools) {
-  return h('div', { class: 'world-head' }, h('h1', null, 'רווח לפי תקופה'), tools || h('span', { class: 'question' }, 'כמה הרווחתי ביום, בשבוע ובחודש'));
+  return h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'רווח לפי תקופה'), tools || h('span', { class: 'question' }, 'כמה הרווחתי ביום, בשבוע ובחודש'));
 }
 
 const seg = (label, items, cur, onPick) => h('div', { class: 'seg', role: 'group', 'aria-label': label },

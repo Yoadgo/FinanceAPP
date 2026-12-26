@@ -16,7 +16,7 @@ import { loadSpend } from '../spend/data.js';
 import { monthRule } from '../spend/common.js';
 import { pastPanel, nextPanel } from '../homeSaving.js';
 
-const head = rule => h('div', { class: 'world-head' }, h('div', { class: 'sp-titles' }, h('h1', null, 'חיסכון'), rule || null));
+const head = rule => h('div', { class: 'world-head' }, h('div', { class: 'sp-titles' }, h('h1', { class: 'dup' }, 'חיסכון'), rule || null));
 
 export async function render(el) {
   mount(el, head(), loading('kpis'), loading('card'));

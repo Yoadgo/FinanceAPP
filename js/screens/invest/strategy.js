@@ -51,7 +51,7 @@ export async function render(el, ctx) {
 }
 
 function head(tools) {
-  return h('div', { class: 'world-head' }, h('h1', null, 'אסטרטגיה'), tools || h('span', { class: 'question' }, 'האם כל חלק בתיק עושה את העבודה שלו'));
+  return h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'אסטרטגיה'), tools || h('span', { class: 'question' }, 'האם כל חלק בתיק עושה את העבודה שלו'));
 }
 
 const seg = (label, items, cur, onPick) => h('div', { class: 'seg', role: 'group', 'aria-label': label },

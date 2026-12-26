@@ -15,19 +15,19 @@ const SRC = { bank: ['שולם', 'up'], calc: ['לפי הלוח', ''], missing: 
 
 export function draw(el, data, id) {
   const V = loansView(data.bank, data.loans), l = V.loans.find(x => x.id === id);
-  const back = h('a', { class: 'btn sm', href: hrefOf('spend', 'loans') }, 'כל ההלוואות');
+  const back = h('a', { class: 'btn sm', href: hrefOf('save', 'loans') }, 'כל ההלוואות');
   if (!l) { mount(el, head('הלוואה', '', back), emptyState({ title: 'ההלוואה לא נמצאה', text: 'אולי הוסרה, או שהקישור ישן.' })); return; }
   const redraw = () => draw(el, data, id);
   const formBox = h('div', { class: 'ln-form' });
   const openForm = () => { mount(formBox, loanForm(data, l, redraw, () => formBox.replaceChildren())); formBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
   const tools = h('div', { class: 'sp-tools' }, back, h('button', { type: 'button', class: 'btn sm', onclick: openForm }, 'פרטי ההלוואה'),
-    l.anchor ? null : h('button', { type: 'button', class: 'btn sm ghost', onclick: () => saveLoan(data, l, { hidden: true }, 'ההלוואה הוסרה', () => { location.hash = hrefOf('spend', 'loans'); }) }, 'הסרה'));
-  const title = head(loanName(l), l.ref ? `אסמכתא ${l.ref}` : 'הוזנה ידנית', tools);
+    l.anchor ? null : h('button', { type: 'button', class: 'btn sm ghost', onclick: () => saveLoan(data, l, { hidden: true }, 'ההלוואה הוסרה', () => { location.hash = hrefOf('save', 'loans'); }) }, 'הסרה'));
+  const title = head(loanName(l), l.ref ? `אסמכתא ${l.ref}` : 'הוזנה ידנית', tools, true);
 
   if (!l.terms) {
     mount(el, title,
       h('div', { class: 'strip' }, kpi({ label: 'נשאר להחזיר (קרן)', value: ils0(l.balance), asOf: V.asOf }), kpi({ label: 'התקבלה', value: day(l.start), size: 'sm' }), kpi({ label: 'תשלומים בעו"ש', value: String(l.pays.length), size: 'sm' })),
-      loanForm(data, l, redraw, () => { location.hash = hrefOf('spend', 'loans'); }));
+      loanForm(data, l, redraw, () => { location.hash = hrefOf('save', 'loans'); }));
     return;
   }
 
