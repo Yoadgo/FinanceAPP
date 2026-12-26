@@ -287,15 +287,18 @@ function whyLoose(e, account, trades) {
    טרייד אחד). סיבה = טקסט או סימן כניסה באירוע קנייה; הערה, או סיבה למכירה
    ולסטופ, אינן סיבת כניסה. */
 const givesWhy = e => e.kind === 'buy' && !!(e.why || e.signal);
-export function missingFields(events) {
-  const has = { why: events.some(givesWhy), level: events.some(e => (e.levels || []).length), stop: events.some(e => e.stop), image: events.some(e => (e.images || []).length) };
+/* adds — ימי הגדלה: "למה הגדלתי" אינו הסיבה לכניסה */
+export function missingFields(events, adds = []) {
+  const has = { why: events.some(e => givesWhy(e) && !adds.includes(e.date)), level: events.some(e => (e.levels || []).length), stop: events.some(e => e.stop), image: events.some(e => (e.images || []).length) };
   return Object.keys(has).filter(k => !has[k]);
 }
+/* ימי הקנייה שאחרי הכניסה */
+export const addDays = t => t.actions.filter(a => a.side === 'buy' && a.date > t.start).map(a => a.date);
 function missingOf(t, events, active, from, holds) {
   if (!active) return [...new Set(t.actions.filter(a => a.side === 'buy' && a.date >= from).map(a => a.date))]
     .filter(d => !events.some(e => e.accounts.some(a => holds(a, d) && belongs(e, a) === d) && givesWhy(e))).map(date => ({ field: 'why', date }));
   if (t.start < from) return [];
-  return missingFields(events).map(field => ({ field, date: t.start }));
+  return missingFields(events, addDays(t)).map(field => ({ field, date: t.start }));
 }
 
 /* ── עסקה שנראתה ואינה בקובץ ──

@@ -1,7 +1,7 @@
 /* יומן המסחר — מה שהמסך מציג ומה שהטופס שומר. כל המספרים מומצאים (הריפו ציבורי). */
 import { section, ok, eq } from './lib.mjs';
 import { journalTrades } from '../js/engines/journalTrades.js';
-import { journalView, pick, journalTotals, formEvents, formAll, removal, linkEvents, moveEvent, readProposals, proposalId, attachProposals, acceptEvents, pictureKey, withPicture } from '../js/engines/journalView.js';
+import { journalView, pick, journalTotals, formEvents, formAll, removal, linkEvents, moveEvent, readProposals, proposalId, attachProposals, acceptEvents, pictureKey, withPicture, actionRows } from '../js/engines/journalView.js';
 import { Classifier } from '../js/engines/classifier.js';
 import { readdirSync } from 'node:fs';
 
@@ -215,4 +215,50 @@ section('מסך היומן: הצעות מהצילומים בתוך הטרייד'
   eq(acceptEvents(without, t, Q.entries).events[0].images.length, 0, 'אפשר לאשר את הרמה בלי הצילום');
   put(Q, acceptEvents(t.suggest, t, Q.entries));
   eq(`${Q.view().list[0].doc.images}|${Q.view().list[0].missing}`, 'img_abc123|stop', 'הצילום בטרייד, והטרייד כבר לא חסר תמונה');
+}
+
+section('מסך היומן: כל הפעולות, והערה על כל פעולה ועל כל רמה');
+{
+  const B = book([buy('2026-12-14', 10, 100), buy('2026-12-16', 5, 104), sell('2026-12-22', 4, 110)]), T = () => B.view().list[0], of = type => actionRows(T()).find(r => r.type === type);
+  const stop = (date, price, o = {}) => B.save(T(), 'stop', F({ stop: String(price), stopDate: date, ...o }));
+  stop('2026-12-14', 95); stop('2026-12-15', 95); stop('2026-12-17', 99); stop('2026-12-18', 97, { stopWhy: 'רווח לנשימה' }); B.save(T(), 'note', F({ note: 'לבדוק', date: '2026-12-21' }));
+  eq(actionRows(T()).map(r => `${r.date.slice(8)}${r.type}`).join(' '), '14buy 14set 16add 17up 18down 21note 22part', 'הכול לפי סדר, וסטופ שנראה שוב באותו מחיר אינו עדכון');
+  eq(`${of('set').seen}|${of('up').was}|${of('up').stop}|${of('part').held}`, '2026-12-15|95|99|11', 'מאיזה סטופ לאיזה, מתי נראה שוב, וכמה נשאר');
+
+  B.save(T(), 'row', { row: of('up'), why: 'תמיכה חדשה' }); B.save(T(), 'row', { row: of('add'), why: 'התחזקות' }); B.save(T(), 'row', { row: of('part'), why: 'מימוש' });
+  eq(`${of('up').why}|${of('up').stop}|${of('up').event.original.why}|${of('add').why}|${of('part').why}`, 'תמיכה חדשה|99||התחזקות|מימוש', 'הסבר על סטופ שמור, על הגדלה ועל מכירה; המקור נשאר');
+  eq(`${T().doc.why}|${T().missing.includes('why')}`, '|true', 'למה הגדלתי אינו הסיבה לכניסה');
+  B.save(T(), 'row', { row: of('buy'), why: 'פריצה' }); eq(`${T().doc.why}|${T().missing.includes('why')}|${of('buy').why}`, 'פריצה|false|פריצה', 'למה קניתי = סיבת הכניסה');
+  eq(B.save(T(), 'row', { row: of('up'), why: 'תמיכה חדשה' }).problems.length, 1, 'בלי שינוי לא נכתב כלום');
+  eq(formEvents(T(), 'row', { row: of('add'), why: '' }, B.entries).voids.length, 1, 'הערה שנמחקה כולה מבטלת את הרישום');
+
+  B.save(T(), 'in', F({ why: 'פריצה', levels: [{ type: 'resistance', role: 'entry', price: '101', note: 'קו' }, { type: 'support', role: '', price: '94' }] }));
+  B.save(T(), 'level', { level: T().doc.levels[0], note: 'שיאים יורדים' });
+  eq(T().doc.levels.map(l => `${l.price}${l.note || ''}`).join(), '101שיאים יורדים,94', 'הערה על רמה שמורה, והרמה השנייה לא נגעה');
+
+  /* פיצול 2:1 אחרי: ההערה לא משנה את המחיר שנשמר */
+  const sp = { splits: [{ symbol: 'ZS', date: '2026-12-18', ratio: 2 }] }, S = book([buy('2026-12-14', 10, 100)], sp);
+  S.save(S.view().list[0], 'in', F({ why: 'א', levels: [{ type: 'support', price: '45' }], stop: '44', stopDate: '2026-12-14' }));
+  S.save(S.view().list[0], 'level', { level: S.view().list[0].doc.levels[0], note: 'ב' }); S.save(S.view().list[0], 'row', { row: actionRows(S.view().list[0]).find(r => r.type === 'set'), why: 'ג' });
+  eq(`${S.entries.at(-2).levels[0].price}|${S.entries.at(-1).stop.price}|${S.view().list[0].stop.stop.price}`, '90|88|44', 'הערה אחרי פיצול שומרת את המחיר המקורי');
+  eq(actionRows({ ...S.view().list[0], actions: [], pending: true }).length > 0, true, 'גם תכנון בלי עסקאות מוצג');
+
+  /* ממצאי הסקירה: מה שנכתב על יום הגדלה, עסקה ביד באותו יום, ורמה על סטופ חוזר */
+  const rows3 = [buy('2026-12-14', 10, 100), buy('2026-12-16', 5, 104)], G = book(rows3), g = () => G.view().list[0];
+  G.save(g(), 'in', F({ why: 'פריצה' }));
+  const p = readProposals({ v: 1, proposals: [{ id: 'add', event: { v: 2, kind: 'buy', symbol: 'ZS', accounts: [Y], date: '2026-12-16', source: 'photo', why: 'הגדלתי', signal: 'אחר' } }] })[0];
+  const R = acceptEvents([{ ...p, shown: p.event, draft: { stop: null, levels: [] } }], g(), G.entries); R.events.forEach((e, i) => G.entries.push({ ...e, id: R.ids[i], createdAt: 50 }));
+  eq(`${g().doc.why}|${actionRows(g()).find(r => r.type === 'add').why}|${g().doc.notes.length}`, 'פריצה|הגדלתי|1', 'הצעה על יום הגדלה לא נכנסת לסיבת הכניסה');
+  G.entries.push({ v: 2, kind: 'buy', symbol: 'ZS', accounts: ['IBKR-יועד'], date: '2026-12-14', dateKind: 'exact', levels: [], images: [], why: '', source: 'manual', claim: { side: 'buy', qty: 7, price: 101 }, id: 'c1', createdAt: 60 });
+  eq(actionRows(g()).filter(r => r.type === 'buy').map(r => `${r.qty}${r.claimed ? 'ביד' : ''}`).sort().join(), '10,7ביד', 'עסקה שנרשמה ביד ואינה בקובץ היא שורה משלה');
+  [['2026-12-17', []], ['2026-12-18', [{ price: 90, type: 'support', note: 'תחתית' }]]].forEach(([date, levels], i) => G.entries.push({ v: 2, kind: 'stop', symbol: 'ZS', accounts: [Y], date, dateKind: 'seen', levels, images: [], why: '', source: 'photo', stop: { state: 'set', price: 95 }, id: `s${i}`, createdAt: 70 + i }));
+  eq(actionRows(g()).filter(r => r.kind === 'stop').map(r => r.type).join(), 'set,keep', 'סטופ חוזר שנרשמה איתו רמה נשאר שורה');
+
+  /* הסבר שמגיע אחרי שהסטופ כבר אושר: נוסף לאותו סטופ */
+  const W = book([buy('2026-12-14', 10, 100)]); W.save(W.view().list[0], 'stop', F({ stop: '95', stopDate: '2026-12-15' }));
+  const more = readProposals({ v: 1, proposals: [{ id: 'told', event: { v: 2, kind: 'stop', symbol: 'ZS', accounts: [Y], date: '2026-12-15', source: 'photo', stop: { state: 'set', price: 95 }, why: 'פספסתי בטרום מסחר' } }] }), WL = W.view().list;
+  attachProposals(WL, more, journalTrades({ rows: Classifier.enrichAll([buy('2026-12-14', 10, 100)]), prices: px, entries: [...W.entries, { ...more[0].event, id: 'ja-told', createdAt: 90 }] }).trades);
+  eq(`${WL[0].suggest.length}|${WL[0].suggest[0].draft.why}`, '1|פספסתי בטרום מסחר', 'ההסבר מוצע, ואפשר לערוך אותו');
+  const WR = acceptEvents(WL[0].suggest, WL[0], W.entries); WR.events.forEach((e, i) => W.entries.push({ ...e, id: WR.ids[i], createdAt: 99 }));
+  eq(`${W.view().list[0].stops.length}|${W.view().list[0].stops[0].why}`, '1|פספסתי בטרום מסחר', 'ואחרי אישור יש סטופ אחד, עם ההסבר');
 }
