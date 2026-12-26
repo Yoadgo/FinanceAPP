@@ -8,7 +8,7 @@
 |---|---|
 | שלב | **1 הושלם. 2 — נכתב למסד (30.9)**; קליטת קובץ איביאי נבנתה (30.9 ערב) — האימות מול דוח האחזקות אחרי שיועד יקלוט |
 | בדיקות | `node tests/run.mjs` — 1742 ירוקות בלי tests/private (26.12) (רצות בשעון ישראל; גם `TZ=UTC`) |
-| גרסת CSS/JS | `?v=195` (ו-`sw.js` מאמת כל קובץ מול השרת — ר' מלכודת 19) |
+| גרסת CSS/JS | `?v=196` (ו-`sw.js` מאמת כל קובץ מול השרת — ר' מלכודת 19) |
 | Firebase | `financeapp-fff57`, me-west1. כללים פורסמו (כולל `offsetOf` בהוצאות, 30.9). `households/main` — יועד |
 | נתוני הגיליון | 12 טאבים של StocksData כ-CSV ב-`tests/private/stocksdata/` (לא בריפו) |
 
@@ -248,7 +248,7 @@
 ## הסטאק — קשיח
 - HTML / CSS / JavaScript טהורים. מודולי ES מהדפדפן. בלי npm, בלי בנייה, בלי טרמינל אצל יועד.
 - Firebase: Auth (גוגל) + Firestore. ה-SDK מ-gstatic, גרסה אחת ב-`js/core/firebase.js`.
-- SheetJS (קריאת xls/xlsx) — הספרייה החיצונית היחידה מלבד Firebase. נטענת רק במסך הקליטה.
+- SheetJS (קריאת xls/xlsx) — הספרייה החיצונית היחידה מלבד Firebase. עותק ב-`js/vendor/`, נטענת רק במסך הקליטה.
 - גיליון מחירים מפורסם כ-CSV (GOOGLEFINANCE) — בלי Apps Script בכלל. `js/core/market.js` + `js/engines/pricesSheet.js`.
 - Lightweight Charts 5.2.1 (עותק ב-`js/vendor/`) לגרפי זמן. SVG שלנו לספארקליין ולחלוקה.
 - GitHub Pages לאירוח.
