@@ -101,9 +101,11 @@ export async function setPlanned(data, id, entry) {
    'in' | 'save', label, amount } · null מסיר. הוצאה נשמרת ב-planned. */
 export async function setMonthPlan(data, id, entry) { return setItem(data, 'monthPlan', 'monthPlan', id, entry); }
 
-/* ── הצפי שניתן ── נשמר פעם אחת לכל תאריך נתונים, כדי להשוות לתוצאה. */
+/* ── הצפי שניתן ── רשומה לכל תאריך נתונים, כדי להשוות לתוצאה. קובץ נוסף
+   עם אותו תאריך מעדכן אותה. */
 export async function logForecast(data, id, entry) {
-  if (data.savingsLog && data.savingsLog.items && data.savingsLog.items[id]) return null;
+  const was = data.savingsLog && data.savingsLog.items && data.savingsLog.items[id];
+  if (was && ['left', 'lo', 'hi', 'saved'].every(k => was[k] === entry[k])) return null;
   return setItem(data, 'savingsLog', 'savingsLog', id, entry);
 }
 

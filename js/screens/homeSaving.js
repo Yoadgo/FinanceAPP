@@ -99,7 +99,8 @@ export function nextPanel({ D, eff, flows, loans, stations, redraw }) {
   const { spend, today } = D;
   const F = P.forecastMonth({ flows, eff, rows: spend.rows, pots: D.pots, loans, stations, planned: spend.planned, extra: spend.monthPlan, bankTo: spend.bankTo, today });
   const month = F.month, base = P.totals(F.items);
-  if (F.months && F.asOf >= `${month}-01`) logForecast(spend, `${month}_${F.asOf}`, { month, asOf: F.asOf, left: base.left, lo: base.lo, hi: base.hi, saved: base.saved }).catch(() => {});
+  /* רק כשיש כבר אשראי של החודש: צפי מקובץ אחד בלבד הוא חצי צפי */
+  if (F.months && F.creditTo) logForecast(spend, `${month}_${F.asOf}`, { month, asOf: F.asOf, left: base.left, lo: base.lo, hi: base.hi, saved: base.saved }).catch(() => {});
 
   const box = h('div', { class: 'panel-b hm-next' });
   const canIn = h('input', { id: 'hm-buy', class: 'btn sm num', type: 'number', min: '0', step: '100', placeholder: 'כמה? ₪', value: ui.buy, 'aria-label': 'סכום ההוצאה' });
@@ -217,6 +218,6 @@ function help({ spend, today }, { eff, flows, loans }, F) {
     'בפועל: מה שנקלט מהקבצים. ידוע מראש: משכורות, תשלומים, מנויים, הוראות קבע, העברה קבועה לחיסכון והוצאות שהוספתם.',
     `אומדן: ההוצאות המשתנות. מה שהוצא בכל אחד מ-${F.months || 6} החודשים המלאים האחרונים אחרי אותה נקודה בחודש; הממוצע הוא הצפי, והחודש הנמוך והגבוה הם הטווח.`,
     'מרווח להעברה נוספת: הקצה הנמוך של טווח היתרה.',
-    B.error === null ? '' : `בדיקה לאחור: חישוב מחדש של הצפי ב-23 ב-${B.list.length} חודשים שנסגרו (החל מ${nameOf(B.list[0].month)}) טעה בממוצע ב-${ils0(B.error)} ביתרה.`);
+    B.error === null ? '' : `בדיקה לאחור: חישוב מחדש של הצפי ב-23 ב-${B.list.length} חודשים שנסגרו (החל מ${nameOf(B.list[0].month)}) טעה בממוצע ב-${ils0(B.error)} ביתרה (בלי תשלומים לבית).`);
 }
 

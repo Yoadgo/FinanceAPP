@@ -80,6 +80,9 @@ section('חיסכון — החודש שרץ');
   /* תשלום שהחיוב שלו עוד לא נקלט */
   const without = data.rows.filter(r => r.merchant !== 'תנור').concat(rowOf(c('2026-10-02', '2026-12', 'תנור', 200, 'צרכנות', { noteKind: 'installment', installment: 1, installments: 6, amount: 1200 })));
   eq(P.forecastMonth({ flows, eff, rows: without, today }).items.find(x => x.id === 'installments').v, 200, 'תשלום פתוח שטרם הופיע');
+  /* ביטוח שנתי שחוזר: הרכישה הישנה הסתיימה, החדשה ממשיכה */
+  const yearly = (date, billing, installment) => rowOf(c(date, billing, 'ביטוח', 90, 'צרכנות', { noteKind: 'installment', installment, installments: 12, amount: 1080 }));
+  eq(P.forecastMonth({ flows, eff, rows: [...data.rows, yearly('2025-11-01', '2026-11', 12), yearly('2026-11-01', '2026-12', 1)], today }).items.find(x => x.id === 'installments').v, 90, 'רכישה זהה שחוזרת לא נבלעת בקודמת');
   eq(P.nextUpdate('2026-12-26'), '2027-01-03', 'העדכון הבא');
   eq(P.nextUpdate('2026-12-03'), '2026-12-13', 'באותו חודש');
 }

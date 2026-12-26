@@ -118,7 +118,8 @@ function installmentsDue(rows, month) {
   const billing = nextMonth(month), latest = new Map();
   rows.forEach(r => {
     if (r.noteKind !== 'installment' || !r.installments || !r.installment || !r.billing || r.billing > billing || creditBucket(r.cat) !== BUCKET.consume) return;
-    const k = `${r.card}|${r.norm}|${r.amount}|${r.installments}`, was = latest.get(k);
+    /* תאריך הקנייה במפתח: ביטוח שנתי שחוזר הוא שתי רכישות, לא אחת */
+    const k = `${r.card}|${r.norm}|${r.amount}|${r.installments}|${r.date}`, was = latest.get(k);
     if (!was || r.installment > was.installment) latest.set(k, r);
   });
   return [...latest.values()].filter(r => r.billing < billing && monthsApart(r.billing, billing) <= r.installments - r.installment);
@@ -206,7 +207,7 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
   const study = sum(pots.filter(p => p.kind === 'study' && !p.voided), p => effectiveMonthly(p).value);
   const principal = (loanMonths(loans, null).get(month) || { principal: 0 }).principal;
 
-  return { month, asOf, items, study, principal, months: history.length };
+  return { month, asOf, creditTo, items, study, principal, months: history.length };
 }
 
 /* off = Set של מזהי פריטים שהוחרגו. הטווח = האומדן בחודש היקר והזול
@@ -232,7 +233,7 @@ export function nextUpdate(today) {
 }
 
 /* ── בדיקה לאחור ── הצפי כפי שהיה יוצא ב-23 של כל חודש סגור, מאותו
-   מנוע ורק מהשורות שתאריכן עד אז, מול מה שקרה. לא צפי שנשמר בזמן אמת. */
+   מנוע ורק מהשורות שתאריכן עד אז, מול מה שקרה, בלי תשלומים לבית. לא צפי שנשמר בזמן אמת. */
 export function backtest({ eff, rows, past, oneOff = null, loans = [], day = 23, max = HISTORY }) {
   const out = [];
   past.months.filter(m => !m.partial).slice(-max).forEach(m => {
@@ -240,7 +241,8 @@ export function backtest({ eff, rows, past, oneOff = null, loans = [], day = 23,
     const flows = flowMonths(e).map(month => monthFlow({ month, bank: e, rows: rs, oneOff }));
     const F = forecastMonth({ flows, eff: e, rows: rs, loans, today });
     if (F.months < 3) return;
-    out.push({ month: m.month, forecast: totals(F.items).left, actual: m.left });
+    /* תשלומים לבית לא בשני הצדדים: תחנות הדירה של אז לא ידועות כאן */
+    out.push({ month: m.month, forecast: totals(F.items, new Set(['done-house'])).left, actual: r2(m.left + m.house) });
   });
   return { list: out, error: out.length ? r2(out.reduce((a, x) => a + Math.abs(x.forecast - x.actual), 0) / out.length) : null };
 }
