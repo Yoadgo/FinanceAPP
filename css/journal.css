@@ -1,6 +1,6 @@
 /* ================================================================
    JOURNAL — יומן מסחר: הטבלה, הטרייד שנבחר, הגרף והטופס.
-   המסך: .one-jr = הטבלה ולידה הטרייד.
+   המסך: .one-jr = הטבלה ולידה עמוד הטרייד (.jr-page). הכללים: מגירה שנפתחת משמאל (.jr-rules).
    ================================================================ */
 :root { --ma-50: var(--cmp-2); --sug: var(--cmp-3); --sug-soft: color-mix(in srgb, var(--cmp-3) 9%, var(--card)); }
 .one-jr { grid-template-columns: minmax(0, 1fr); }
@@ -154,13 +154,35 @@ table.dense.ja th { padding: 0 8px; }
 .jr-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .jr-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 
+/* עמוד הטרייד: הגרף וההיסטוריה האחרונה, ולידם המצב הנוכחי */
+.jr-t { font-size: 13px; font-weight: 600; color: var(--fg-2); }
+.jr-cols, .jr-hist, .jr-main { display: grid; gap: var(--s3); min-width: 0; align-content: start; }
+.jr-cols > * { min-width: 0; }
+.jr-now { display: grid; gap: var(--s2); align-content: start; }
+.jr-hist { gap: 4px; border-top: 1px solid var(--grid); padding-top: var(--s3); }
+.jr-hist-h { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
+.jr-page .panel-h .tools { display: flex; gap: 6px; align-items: center; }
 @media (min-width: 1100px) {
-  .one-jr { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); }
+  .one-jr { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+  .jr-cols { grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: var(--s4); }
+  .jr-main { order: -1; }
+  .jr-now .jr-docs { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 1100px) and (min-height: 680px) {
-  .one-jr .tc-box { height: max(215px, calc(100dvh - 700px)); }
+  .jr-page .tc-box { height: max(215px, calc(100dvh - 720px)); }
 }
-@media (min-width: 1100px) and (max-width: 1560px) { .jr .now { display: none; } }
+/* הכללים: מגירה משמאל. ✓ עמד · ✗ לא עמד · ? לא ידוע · – עוד לא רלוונטי */
+.drawer.jr-rules { width: min(440px, 100vw); }
+@media (min-width: 761px) { .drawer.from-end { inset-inline-start: auto; inset-inline-end: 12px; } }
+.jr-rule-list { display: grid; border: 1px solid var(--line); border-radius: var(--r-mid); overflow: hidden; }
+.jr-rule { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 2px 10px; padding: 9px 12px; border-top: 1px solid var(--grid); }
+.jr-rule:first-child { border-top: 0; }
+.jr-rule b { font-size: 13px; font-weight: 600; }
+.jr-rule small { grid-column: 2; color: var(--muted); font-size: 12px; }
+.jr-rule i { grid-row: span 2; font-style: normal; font-family: var(--mono); font-weight: 700; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--sunken); color: var(--muted); }
+.jr-rule.ok i { background: color-mix(in srgb, var(--up) 14%, var(--card)); color: var(--up); }
+.jr-rule.no i { background: color-mix(in srgb, var(--attn) 18%, var(--card)); color: var(--attn); }
+@media (min-width: 1100px) and (max-width: 1900px) { .jr .now { display: none; } }
 @media (max-width: 760px) {
   .jr .hide-m, .jr-form footer small { display: none; }
   .jr table.dense td { height: 64px; }

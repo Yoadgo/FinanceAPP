@@ -14,10 +14,12 @@ import { inlineNote, levelLine, shortDay } from './journalParts.js';
 const TYPES = { buy: 'קנייה', add: 'הגדלה', part: 'מכירה חלקית', sell: 'מכירה', set: 'סטופ נקבע', up: 'הסטופ הועלה', down: 'הסטופ הורד', off: 'הסטופ בוטל', none: 'בלי סטופ', keep: 'הסטופ נשאר', note: 'הערה', in: 'פרטי כניסה', out: 'פרטי יציאה' };
 const px = v => num(usd(v, { digits: 2 }));
 
-export function actionsTable(t, { entries, onChange }) {
+/* last — רק השורות האחרונות, מהחדשה לישנה (0 = הכול, לפי הסדר) */
+export function actionsTable(t, { entries, onChange, last = 0 }) {
+  const all = actionRows(t), rows = last ? all.slice(-last).reverse() : all;   // האחרונות: החדשה למעלה
   return h('div', { class: 'ja-box' }, h('table', { class: 'dense ja' },
     h('thead', null, h('tr', null, ['תאריך', 'פעולה', 'כמות', 'מחיר', 'סטופ', 'למה'].map(x => h('th', { scope: 'col' }, x)))),
-    h('tbody', null, actionRows(t).map(r => row(t, r, entries, onChange)))));
+    h('tbody', null, rows.map(r => row(t, r, entries, onChange)))));
 }
 
 function row(t, r, entries, onChange) {
