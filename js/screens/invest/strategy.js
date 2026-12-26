@@ -82,7 +82,7 @@ function draw(el, inv, market) {
 
   const G = A.groups.find(g => g.id === st.open);
   mount(el, head(h('div', { class: 'range-in' }, tools, portfolios)), strip(A),
-    A.benchMissing ? note(`ב-${A.benchMissing} ימים חסרה סגירה של ${bench()}, ולכן הפער בטווח הזה לא שלם.`, { kind: 'attn' }) : null,
+    A.benchMissing ? note(`${A.benchMissing === 1 ? 'קנייה אחת היא' : `${A.benchMissing} קניות הן`} מלפני תחילת המחירים של ${bench()}, ולכן הפער בטווח הזה לא שלם.`, { kind: 'attn' }) : null,
     h('div', { class: 'one one-strat' }, partsPanel(A, id => set('open', id)),
       G.symbols.length ? [monthsPanel(G, A.total.months), gapPanel(G, () => draw(el, inv, market))]
       : note(`אין ניירות ב"${G.label}" בטווח הזה.`, { kind: 'info' })));
