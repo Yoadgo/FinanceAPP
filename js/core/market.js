@@ -10,10 +10,11 @@
    כך המשתמש השני לא מושך שוב, ויש מחיר (עם התאריך שלו) גם כשהגיליון
    לא זמין. כל מחיר נושא את התאריך שלו (חוק UX 3).
    ================================================================ */
-import { PRICES_URL, PRICES_RANGE, HISTORY_URL, CLOSES_URL, SYMBOL_HISTORY_URL, SPLITS_URLS } from '../config.js';
+import { PRICES_URL, PRICES_RANGE, HISTORY_URL, CLOSES_URL, SYMBOL_HISTORY_URL, SPLITS_URLS, CANDLES_URL } from '../config.js';
 import * as store from './store.js';
 import { parseCsv } from '../ingest/csv.js';
 import { parsePricesSheet } from '../engines/pricesSheet.js';
+import { parseCandles } from '../engines/candles.js';
 import { docsFromHistory } from '../engines/series.js';
 import { mergeFxDocs, fxFromLatest, fxHoleStart, parseFrankfurter } from '../engines/fx.js';
 import { todayIso } from './format.js';
@@ -175,6 +176,28 @@ export async function fillPriceGaps(docs, today = todayIso()) {
   }
   if (histError && !added && !fixed) throw histError;
   return { written: added + fixed, added, fixed };
+}
+
+/* הנרות: כ-500KB, נמשכים פעם אחת לטעינה ורק כשהיומן נפתח. לא נשמרים במסד.
+   לפעמים הפרסום מחזיר "בטעינה" לחלק מהניירות, ולכן אוספים משלושה ניסיונות. */
+let candlesJob = null;
+export function candles() {
+  return candlesJob || (candlesJob = (async () => {
+    let out = {}, most = 0;
+    for (let i = 0; CANDLES_URL && i < 3; i++) {
+      if (i) await new Promise(r => setTimeout(r, RETRY_MS));
+      try {
+        const res = await fetch(`${CANDLES_URL}&cb=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const rows = parseCsv(await res.text());
+        out = { ...out, ...parseCandles(rows) };
+        most = Math.max(most, (rows[0] || []).slice(2).filter(s => s && s !== 'USDILS').length);
+        if (most && Object.keys(out).length >= most) break;
+      } catch (e) { /* הגרף נשאר קו סגירות, ואומר את זה */ }
+    }
+    if (!Object.keys(out).length) candlesJob = null;                   // הפתיחה הבאה של היומן תנסה שוב
+    return out;
+  })());
 }
 
 /* רשימת הפיצולים בשוק (engines/splits.js). שני המקורות נכשלו → שגיאה, ולא

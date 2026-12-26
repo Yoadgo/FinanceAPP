@@ -1,7 +1,7 @@
 /* יומן המסחר — מה שהמסך מציג ומה שהטופס שומר. כל המספרים מומצאים (הריפו ציבורי). */
 import { section, ok, eq } from './lib.mjs';
 import { journalTrades } from '../js/engines/journalTrades.js';
-import { journalView, pick, journalTotals, formEvents, formAll, removal, linkEvents, moveEvent, readProposals, proposalId } from '../js/engines/journalView.js';
+import { journalView, pick, journalTotals, formEvents, formAll, removal, linkEvents, moveEvent, readProposals, proposalId, attachProposals, acceptEvents, pictureKey, withPicture } from '../js/engines/journalView.js';
 import { Classifier } from '../js/engines/classifier.js';
 import { readdirSync } from 'node:fs';
 
@@ -155,4 +155,64 @@ section('מסך היומן: ממצאי הסקירה (25.12)');
   t = P.view().list[0]; eq(`${t.doc.exit.images}|${t.doc.notes.length}`, 'img_a|1', 'תמונה בלי טקסט');
   const Q = readProposals({ v: 1, proposals: [{ id: 'n', event: { v: 2, kind: 'stop', symbol: 'ZS', date: '2026-12-14', source: 'photo', stop: { state: 'set', price: 95 } } }] })[0];
   eq(`${Q.problems.length}|${Q.event.accounts.length}`, '0|0', 'סטופ בלי תיק: התיק נבחר בלחיצה');
+}
+
+section('מסך היומן: הצעות מהצילומים בתוך הטרייד');
+{
+  const E = o => ({ v: 2, symbol: 'ZS', accounts: [Y], dateKind: 'seen', source: 'photo', levels: [], ...o }), stop = (id, date, price) => ({ id, event: E({ kind: 'stop', date, stop: { state: 'set', price } }) });
+  const lv = (price, type = 'resistance', role = 'entry') => ({ price, type, role });
+  /* כמו loadJournal: ההצעות נכנסות למנוע כאילו נרשמו */
+  const offer = (B, rows, proposals, o = {}) => {
+    const P = readProposals({ v: 1, proposals }, new Set(B.entries.map(e => e.id))), V = B.view(rows), good = P.filter(p => !p.problems.length && p.event.accounts.length);
+    const tried = journalTrades({ rows, prices: px, ...o, entries: [...B.entries, ...good.map(p => ({ ...p.event, id: proposalId(p), createdAt: 1 }))] }).trades;
+    return { rest: attachProposals(V.list, P, tried), t: V.list.find(x => !x.pending) };
+  };
+  const put = (B, R) => R.events.forEach((e, i) => B.entries.push({ ...e, id: R.ids[i], createdAt: 1000 + B.entries.length }));
+  const rows = Classifier.enrichAll([buy('2026-12-14', 10, 100)]), B = book([buy('2026-12-14', 10, 100)]);
+  const list = [stop('s1', '2026-12-14', 95), stop('s2', '2026-12-16', 98), { id: 'l1', event: E({ kind: 'buy', date: '2026-12-14', levels: [lv(99), lv(120, 'resistance', 'target')] }) }, { id: 'l2', event: E({ kind: 'buy', date: '2026-12-14', levels: [lv(94, 'support', 'stop')] }) },
+    stop('early', '2026-11-01', 80), { id: 'who', event: { ...E({ kind: 'stop', date: '2026-12-14', stop: { state: 'set', price: 95 } }), accounts: [] } }];
+  let { t, rest } = offer(B, rows, list);
+  eq(`${t.suggest.map(s => s.id)}|${rest.map(p => p.id)}|${t.stops.length}`, 'l1,l2,s1,s2|early,who|0', 'כל הצעה בטרייד שלה; בלי טרייד או תיק נשארת למעלה; שום דבר לא נספר לפני אישור');
+  t.suggest.find(s => s.id === 's2').draft.stop = '99'; t.suggest.find(s => s.id === 'l1').draft.levels[1].price = '';
+  const R = acceptEvents(t.suggest, t, B.entries); put(B, R);
+  ({ t } = offer(B, rows, list));
+  eq(`${R.ids.length}|${R.folded}|${t.stops.map(e => e.stop.price)}|${t.doc.levels.map(l => l.price)}|${t.events.filter(e => e.kind === 'buy').length}|${t.risk.amount}`, '3|l2|95,99|99,94|1|50', 'אישור של כולם: שני סטופים (אחד תוקן), כניסה אחת עם שתי הרמות, ורמה שהורדה לא נשמרה');
+  eq(t.suggest.length, 0, 'מה שאושר לא מוצע שוב, גם הצעה שנבלעה באחרת');
+
+  /* יש כבר כניסה עם סיבה: הרמה נוספת אליה, בתיקון */
+  const C = book([buy('2026-12-14', 10, 100)]); C.save(C.view().list[0], 'in', F({ why: 'פריצה', stop: '95', stopDate: '2026-12-14' }));
+  ({ t } = offer(C, rows, list)); eq(t.suggest.map(s => s.id).join(), 'l1,l2,s2', 'סטופ שכבר נרשם ביד לא מוצע');
+  put(C, acceptEvents([t.suggest[0]], t, C.entries)); t = C.view().list[0];
+  eq(`${t.doc.why}|${t.doc.levels.length}|${C.entries.at(-1).kind}`, 'פריצה|2|fix', 'הסיבה שנכתבה נשארת');
+  t.suggest = []; eq(acceptEvents([{ ...stop('x', '2026-12-14', 95), event: readProposals({ v: 1, proposals: [stop('x', '2026-12-14', 95)] })[0].event, shown: { stop: { state: 'set', price: 95 }, levels: [] }, draft: { stop: '', levels: [] } }], t, C.entries).problems.length, 1, 'מחיר שרוקן לא מאושר');
+
+  /* פיצול 2:1 אחרי הקנייה: מוצג 47.5, ותיקון ל-48 נשמר כ-96 */
+  const sp = { splits: [{ symbol: 'ZS', date: '2026-12-18', ratio: 2 }] }, S = book([buy('2026-12-14', 10, 100)], sp);
+  ({ t } = offer(S, rows, [stop('s1', '2026-12-14', 95)], sp)); const s = t.suggest[0], shown = s.draft.stop; s.draft.stop = '48';
+  eq(`${shown}|${acceptEvents([s], t, S.entries).events[0].stop.price}`, '47.5|96', 'הצעה מלפני פיצול');
+
+  /* פרטי כניסה עם סטופ, מיום מאוחר יותר: הסטופ נשאר ביום שלו והסיכון הראשון לא מומצא */
+  const G = book([buy('2026-12-14', 10, 100)]); G.save(G.view().list[0], 'in', F({ why: 'פריצה' }));
+  ({ t } = offer(G, rows, [{ id: 'mix', event: E({ kind: 'buy', date: '2026-12-20', levels: [lv(99)], stop: { state: 'set', price: 98 }, planProfit: 'לממש' }) }]));
+  put(G, acceptEvents(t.suggest, t, G.entries)); t = G.view().list[0];
+  eq(`${t.stops.map(e => e.date + '=' + e.stop.price)}|${t.doc.entry.date}|${t.doc.entry.stop || ''}|${t.doc.plan}|${t.doc.levels.length}`, '2026-12-20=98|2026-12-14||לממש|1', 'סטופ של פרטי כניסה הוא אירוע משלו');
+
+  /* הצעה לשני בעלים: מופיעה בשני הטריידים, והתיק שהכניסה לא שלו מקבל אירוע משלו */
+  const D2 = 'איביאי-דר', raw2 = [buy('2026-12-14', 10, 100), { ...buy('2026-12-14', 5, 100), Portfolio: D2 }], H = book(raw2);
+  H.save(H.view().list.find(x => x.accounts.includes(Y)), 'in', F({ why: 'שלי' }));
+  const P2 = readProposals({ v: 1, proposals: [{ id: 'two', event: { ...E({ kind: 'buy', date: '2026-12-14', levels: [lv(99)] }), accounts: [Y, D2] } }] }), L2 = H.view().list;
+  attachProposals(L2, P2, journalTrades({ rows: Classifier.enrichAll(raw2), prices: px, entries: [...H.entries, { ...P2[0].event, id: 'ja-two', createdAt: 1 }] }).trades);
+  const mine = L2.find(x => x.accounts.includes(Y)); eq(L2.map(x => x.suggest.length).join(), '1,1', 'הצעה לשני בעלים מופיעה בשני הטריידים');
+  put(H, acceptEvents(mine.suggest, mine, H.entries));
+  eq(H.view().list.map(x => x.doc.levels.length).join(), '1,1', 'ואחרי אישור הרמה רשומה בשניהם');
+  eq(pick([{ missing: [], suggest: [{}] }], 'missing').length, 1, 'טרייד שלא חסר לו כלום ויש לו הצעה נשאר נגיש');
+
+  /* צילום שמצורף להצעה: נשמר בנפרד, וההצעה מחזיקה רק מזהה. באישור הוא נכנס לכניסה */
+  const shot = { id: 'pic', picture: 'data:image/jpeg;base64,QUJDRA==', event: E({ kind: 'buy', date: '2026-12-14', levels: [lv(99)] }) }, kept = withPicture(shot, 'img_abc123');
+  eq(`${'picture' in kept}|${kept.event.images}|${!!kept.pictureKey}|${pictureKey({ picture: 'data:text/html;base64,QUJD' })}`, 'false|img_abc123|true|null', 'במסד נשמר מזהה, ורק תמונה מתקבלת');
+  const Q = book([buy('2026-12-14', 10, 100)]); Q.save(Q.view().list[0], 'in', F({ why: 'פריצה' }));
+  ({ t } = offer(Q, rows, [kept])); const without = JSON.parse(JSON.stringify(t.suggest)); without[0].draft.images = [];
+  eq(acceptEvents(without, t, Q.entries).events[0].images.length, 0, 'אפשר לאשר את הרמה בלי הצילום');
+  put(Q, acceptEvents(t.suggest, t, Q.entries));
+  eq(`${Q.view().list[0].doc.images}|${Q.view().list[0].missing}`, 'img_abc123|stop', 'הצילום בטרייד, והטרייד כבר לא חסר תמונה');
 }

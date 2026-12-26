@@ -13,14 +13,15 @@ import { usd, pct, qty as fq, day, dirClass } from '../../core/format.js';
 import { stockHref, hrefOf } from '../../core/routes.js';
 import { tradeChart } from '../../ui/tradeChart.js';
 import { pick, journalTotals, linkEvents, moveEvent } from '../../engines/journalView.js';
-import { loadJournal, barsOf, saveEvents } from './journalData.js';
+import { loadJournal, barsOf, saveEvents, whenCandles } from './journalData.js';
 import { openForm } from './journalForm.js';
 import { symLogo, missingText, rangeText, about, shortDay, actionsList, docBlocks, removeBtn, claimText } from './journalParts.js';
-import { inboxRows, inboxTools } from './journalInbox.js';
+import { inboxRows, inboxTools, countText } from './journalInbox.js';
+import { suggestPanel } from './journalSuggest.js';
 
 const usd0 = (v, sign) => usd(v, { digits: 0, sign }), px = v => num(usd(v, { digits: 2 })), short = shortDay;
 const FILTERS = [['open', 'פתוחים'], ['closed', 'סגורים'], ['missing', 'חסר תיעוד']];
-let filter = 'open', selected = null;
+let filter = 'open', selected = null, again = null;             // again — ציור חוזר של מה שמוצג עכשיו
 
 export async function render(el) {
   const head = h('div', { class: 'world-head' }, h('h1', null, 'יומן מסחר')), asked = String(location.hash).split('/')[3];
@@ -29,14 +30,16 @@ export async function render(el) {
   let D;
   try { D = await loadJournal(); } catch (e) { mount(el, head, errorState({ error: e, onRetry: () => render(el) })); return; }
   draw(el, D);
+  whenCandles(() => { if (el.isConnected) again(); });
 }
 
 function draw(el, D) {
+  again = () => draw(el, D);
   const reload = async key => { if (key) selected = key; try { D = await loadJournal(); } catch (e) { toast(`הרענון נכשל: ${e.message || e}`); return; } if (el.isConnected) { const t = D.list.find(x => x.key === selected); if (key && t && !pick(D.list, filter).includes(t)) filter = t.missing.length && filter === 'missing' ? 'missing' : t.open ? 'open' : 'closed'; draw(el, D); } };
   const edit = (t, mode) => openForm(t, D, reload, mode), top = el.querySelector('.one-jr .panel-b'), y = top ? top.scrollTop : 0;
   const shown = pick(D.list, filter), t = D.list.find(x => x.key === selected && shown.includes(x)) || shown[0] || null;
   if (t) selected = t.key;
-  const X = { D, el, t, shown, edit, reload, redraw: () => draw(el, D) };
+  const X = { D, el, t, shown, edit, reload, redraw: () => draw(el, D), show: x => { selected = x.key; if (!shown.includes(x)) filter = x.open ? 'open' : 'closed'; if (!pick(D.list, filter).includes(x)) filter = 'missing'; draw(el, D); if (innerWidth < 1100) el.querySelector('.jr-side').scrollIntoView({ behavior: 'smooth' }); } };
   mount(el, h('div', { class: 'world-head' }, h('h1', null, 'יומן מסחר'), h('div', { class: 'jr-tools' }, inboxTools(X), h('button', { type: 'button', class: 'btn primary', onclick: () => edit(null) }, '+ טרייד חדש'))),
     totals(D), inbox(X), h('div', { class: 'one one-jr' }, tablePanel(X), sidePanel(X)));
   const next = el.querySelector('.one-jr .panel-b'); if (next) next.scrollTop = y;
@@ -68,7 +71,8 @@ function inbox(X) {
 /* ── הטבלה ── */
 function docButton(t, edit) {
   const [main, sub, cls] = t.missing.length ? ['להשלים', missingText(t), ' miss'] : t.legacy && !t.events.length ? ['לא חובה', 'מלפני היומן', ''] : !t.active && !t.events.length ? ['לא חובה', 'מלפני היומן', ''] : ['✓ מתועד', '', ''];
-  return h('button', { type: 'button', class: `jr-doc${cls}`, onclick: e => { e.stopPropagation(); edit(t); } }, h('b', null, main), sub ? h('small', null, sub) : null);
+  const n = t.suggest.length;
+  return h('button', { type: 'button', class: `jr-doc${n ? ' sug' : cls}`, onclick: e => { e.stopPropagation(); edit(t); } }, h('b', null, n ? 'לאישור' : main), n ? h('small', null, countText(n)) : sub ? h('small', null, sub) : null);
 }
 
 function tablePanel({ D, t, shown, edit, redraw, el }) {
@@ -100,7 +104,7 @@ function sidePanel({ D, t, edit, reload }) {
   return h('section', { class: 'panel jr-side' },
     h('div', { class: 'panel-h' }, h('div', { class: 'jr-who' }, symLogo(t.symbol), h('span', null, h('b', { class: 'num' }, t.symbol), h('small', null, `${t.portfolios.join(', ')}, ${when}`))),
       h('div', { class: 'tools' }, h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => edit(t) }, t.missing.length ? 'להשלים' : 'עדכון'), t.pending ? removeBtn(t.events, t.accounts, () => reload(), 'מחיקת הרישום') : h('a', { class: 'btn sm ghost', href: stockHref(t.symbol) }, 'לכרטיס הנייר'))),
-    h('div', { class: 'panel-b' },
+    h('div', { class: 'panel-b' }, suggestPanel(t, D, () => reload()),
       t.pending ? null : h('div', { class: 'jr-minis' }, mini('כניסה, בממוצע', usd(t.avgBuy, { digits: 2 })), mini(t.open ? 'מחיר עכשיו' : 'יציאה, בממוצע', usd(t.price, { digits: 2 })),
         mini(t.sameDay ? 'סך הקניות ביום הכניסה' : 'גודל', rangeText(t.size, v => usd0(v)), '', !t.size ? 'המניות עברו בין תיקים, וסדר הקניות באותו יום לא ידוע. לכן אי אפשר לדעת כמה כסף היה בפנים.' : t.size.sure ? (t.sameDay ? 'כל מה שנקנה באותו יום, גם אם היו כמה כניסות ויציאות. לכן הוא יכול להיות גבוה ממה שהיה בפנים בבת אחת.' : 'הסכום הגבוה ביותר שהיה מושקע בטרייד בסוף יום.') : 'הברוקר לא רושם שעה. כשקנית פעמיים ומכרת חלק באותו יום, לא ידוע איזה חלק נמכר, ולכן הסכום הוא טווח.'),
         mini('רווח', t.open && !t.price ? '—' : usd0(t.pnl, true), t.open && !t.price ? '' : dirClass(t.pnl)), mini('הרווח בשיא', t.sameDay ? '—' : usd0(t.peak, true), '', 'הרווח הגבוה ביותר שהיה בטרייד, לפי מחיר הסגירה של כל יום ואחרי עמלות.')),
