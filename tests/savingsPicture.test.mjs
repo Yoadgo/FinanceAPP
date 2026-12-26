@@ -1,0 +1,96 @@
+/* תמונת החיסכון: אחורה והחודש שרץ. כל הנתונים מומצאים. */
+import { section, ok, eq } from './lib.mjs';
+import * as P from '../js/engines/savingsPicture.js';
+import { flowsOf } from '../js/engines/flowView.js';
+import { bankEffective, rowOf } from '../js/engines/spend.js';
+
+let n = 0;
+const b = (date, desc, amount, bucket, category) => ({ id: `b${++n}`, date, desc, amount, bucket, category, freq: 'קבוע' });
+const c = (date, billingKey, merchant, charge, category, more = {}) => ({ id: `c${++n}`, date, billingKey, merchant, merchantNorm: merchant, amount: charge, charge, category, card: '1111', ...more });
+
+/* חמישה חודשים מלאים (יוני–אוקטובר), נובמבר מלא, ודצמבר עד 23 */
+const MONTHS = ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
+const next = m => (m === '2026-12' ? '2027-01' : `2026-${String(Number(m.slice(5)) + 1).padStart(2, '0')}`);
+const bank = [], expenses = [];
+MONTHS.forEach((m, i) => {
+  bank.push(b(`${next(m)}-01`, 'מעסיק בע"מ', 10000, 'הכנסה', 'משכורת'));
+  bank.push(b(`${next(m)}-14`, 'העברה לפיקדון', -1000, 'הון', 'חיסכון'));
+  bank.push(b(`${m}-20`, 'ועד בית 123456', -300, 'צריכה', 'בית'));
+  expenses.push(c(`${m}-10`, next(m), 'סופר', 2000 + i * 100, 'מזון'));
+  expenses.push(c(`${m}-28`, next(m), 'מסעדה', 400 + i * 100, 'מסעדות ובתי קפה'));
+  expenses.push(c(`${m}-05`, next(m), 'מנוי', 50, 'תקשורת'));
+});
+/* נובמבר: משיכה מהתיק, טיול, ותשלום לבית */
+bank.push(b('2026-11-20', 'משיכה מהתיק', 400, 'הון', 'השקעות'));
+bank.push(b('2026-11-21', 'לקבלן', -700, 'הון', 'קניית הבית'));
+expenses.push(c('2026-11-15', '2026-12', 'מלון', 900, 'חופשות', { tag: 'טיול' }));
+bank.push(b('2026-06-13', 'תחילת הנתונים', -1, 'צריכה', 'אחר'));
+/* דצמבר עד 23 */
+bank.push(b('2026-12-13', 'ועד בית 999', -0.0001, 'צריכה', 'אחר'));
+bank.push(b('2026-12-18', 'העברה לתיק ידנית', -500, 'הון', 'השקעות'));
+bank.push(b('2026-12-23', 'חנות', -80, 'צריכה', 'צרכנות'));
+expenses.push(c('2026-12-10', '2027-01', 'סופר', 1500, 'מזון'));
+expenses.push(c('2026-10-02', '2027-01', 'תנור', 200, 'צרכנות', { noteKind: 'installment', installment: 2, installments: 6, amount: 1200 }));
+
+const data = { bank, expenses, rows: expenses.map(d => rowOf(d)), oneOff: null, offsets: null };
+const { eff, flows } = flowsOf(data);
+const pots = [{ id: 's', kind: 'study', deposits: [{ sal: '2026-10', me: 100, er: 300, sev: 0, tot: 400 }, { sal: '2026-11', me: 100, er: 300, sev: 0, tot: 400 }] }, { id: 'p', kind: 'pension', deposits: [{ sal: '2026-11', tot: 999 }] }];
+const loans = [{ id: 'l', status: 'ok', viaSalary: true, rows: [{ date: '2026-12-05', principal: 250, interest: 40, pay: 290, src: 'bank' }, { date: '2027-01-05', principal: 260, interest: 30, pay: 290, src: 'plan' }] }];
+const today = '2026-12-26';
+const past = P.pastView({ flows, eff, pots, loans, today });
+
+section('חיסכון — אחורה');
+{
+  const nov = past.months.find(m => m.month === '2026-11');
+  eq(P.currentMonth('2027-01-12'), '2026-12', 'עד ה-12 זה עדיין החודש הקודם');
+  eq(past.months[past.months.length - 1].month, '2026-11', 'החודש שרץ לא בעבר');
+  eq(nov.cash, 600, 'מזומן = מה שעבר לחיסכון פחות מה שנמשך');
+  eq(`${nov.study}|${nov.principal}|${nov.interest}`, '400|250|40', 'השתלמות לפי חודש משכורת, וקרן בלבד; פנסיה לא');
+  eq(nov.total, 1250, 'ביחד, בלי ריבית ובלי תשלום לבית');
+  eq(nov.house, 700, 'תשלום ישיר לבית מוצג בנפרד');
+  eq(nov.left, Math.round((nov.income - nov.spend - 700 - 600) * 100) / 100, 'מה שנשאר');
+  eq(nov.odd.map(x => `${x.label}:${x.v}`).join(), 'טיול:900', 'חריג = חד-פעמי או טיול');
+  eq(past.cash, past.months.reduce((a, m) => a + m.cash, 0), 'הסך על כל התקופה');
+}
+
+section('חיסכון — החודש שרץ');
+{
+  const planned = { items: { p1: { month: '2026-12', label: 'ביטוח רכב', amount: 600 }, p2: { month: '2027-01', label: 'אחר', amount: 5 } } };
+  const extra = { items: { x1: { month: '2026-12', kind: 'save', label: 'בונוס', amount: 200 } } };
+  const F = P.forecastMonth({ flows, eff, rows: data.rows, pots, loans, planned, extra, today });
+  const get = id => F.items.find(x => x.id === id), T = P.totals(F.items);
+  eq(`${F.month}|${F.asOf}|${F.months}`, '2026-12|2026-12-23|6', 'החודש, עד מתי, וכמה חודשים נמדדו');
+  eq(F.items.find(x => x.dir === 'in' && x.group === 'known').v, 10000, 'משכורת שעוד לא הגיעה');
+  eq(get('standing'), undefined, 'ועד בית שכבר ירד החודש (אותה חתימה) לא נספר שוב');
+  eq(get('done-credit').v, 1700, 'אשראי שנקלט, כולל התשלום שכבר בפירוט');
+  eq(get('installments'), undefined, 'תשלום שכבר בפירוט החיוב לא נספר שוב');
+  eq(get('subs').v, 50, 'מנוי שעוד לא חויב');
+  eq(get('p1').v, 600, 'הוצאה מתוכננת של החודש בלבד');
+  eq(get('p2'), undefined, 'ולא של חודש אחר');
+  eq(F.items.filter(x => x.dir === 'save').map(x => x.v).join(), '500,1000,200', 'העברה שבוצעה, ההעברה הקבועה, והאילוץ');
+  eq(T.saved, 1700, 'צפוי לעבור לחיסכון');
+  eq(T.savedDone, 500, 'מזה בפועל');
+  eq(get('est-מסעדות ובתי קפה').v, 650, 'אומדן: ממוצע מה שהוצא אחרי ה-23');
+  eq(get('est-מזון'), undefined, 'קנייה מוקדמת בחודש לא באומדן של הסוף');
+  eq(`${T.hi - T.left}|${T.left - T.lo}`, '250|250', 'הטווח: החודש הזול והיקר');
+  eq(T.left, T.income - T.done - T.known - T.est - T.saved, 'כל שקל פעם אחת');
+  eq(`${F.study}|${F.principal}`, `${F.study}|260`, 'קרן החודש לפי הלוח');
+  const off = P.totals(F.items, new Set(['p1']));
+  eq(off.left - T.left, 600, 'החרגה מחזירה את הסכום');
+  /* תשלום שהחיוב שלו עוד לא נקלט */
+  const without = data.rows.filter(r => r.merchant !== 'תנור').concat(rowOf(c('2026-10-02', '2026-12', 'תנור', 200, 'צרכנות', { noteKind: 'installment', installment: 1, installments: 6, amount: 1200 })));
+  eq(P.forecastMonth({ flows, eff, rows: without, today }).items.find(x => x.id === 'installments').v, 200, 'תשלום פתוח שטרם הופיע');
+  eq(P.nextUpdate('2026-12-26'), '2027-01-03', 'העדכון הבא');
+  eq(P.nextUpdate('2026-12-03'), '2026-12-13', 'באותו חודש');
+}
+
+section('חיסכון — בדיקה לאחור ובלי נתונים');
+{
+  const B = P.backtest({ eff, rows: data.rows, past, loans });
+  ok(B.list.length >= 2 && B.error !== null, 'יש בדיקה לאחור כשיש 3 חודשים קודמים');
+  ok(B.list.every(x => Number.isFinite(x.forecast)), 'המספרים סופיים');
+  const F = P.forecastMonth({ flows: [], eff: [], rows: [], today });
+  eq(`${F.items.length}|${F.months}|${F.asOf}`, '0|0|', 'בלי נתונים אין אומדן ואין תאריך');
+  eq(P.pastView({ flows: [], eff: [], today }).total, 0, 'ובעבר אין כלום');
+  ok(bankEffective(bank, expenses).length === bank.length, 'הנתונים המומצאים תקינים');
+}

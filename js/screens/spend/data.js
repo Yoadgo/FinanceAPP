@@ -14,13 +14,13 @@ let cache = null;
 
 export async function loadSpend({ force = false } = {}) {
   if (cache && !force) return cache;
-  const [expenses, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, imports] = await Promise.all([
-    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'), store.get('settings', 'bankNotes'), store.get('settings', 'house'), store.list('imports'),
+  const [expenses, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, imports, monthPlan, savingsLog] = await Promise.all([
+    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'), store.get('settings', 'bankNotes'), store.get('settings', 'house'), store.list('imports'), store.get('settings', 'monthPlan'), store.get('settings', 'savingsLog'),
   ]);
   const rows = expenses.map(d => rowOf(d, oneOff, offsets));
   /* עד מתי נקלט העו"ש: סוף התקופה של הקובץ, גם אם לא הייתה תנועה ביום הזה */
   const bankTo = imports.filter(i => !i.voided && i.status === 'ok' && i.kind === 'bank' && i.range).reduce((d, i) => ((i.range.to || '') > d ? i.range.to : d), '');
-  cache = { bankTo, expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, cats: catMap(categories, rows) };
+  cache = { bankTo, expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, monthPlan, savingsLog, cats: catMap(categories, rows) };
   return cache;
 }
 
@@ -93,6 +93,28 @@ export async function setPlanned(data, id, entry) {
   const cur = data.planned.items || (data.planned.items = {});
   const before = cur[id] || null;
   await store.patch('settings', 'planned', { [`items.${id}`]: entry });
+  cur[id] = entry;
+  return before;
+}
+
+/* ── הבית, "הוסף אילוץ" של הכנסה או העברה לחיסכון ── entry = { month, kind:
+   'in' | 'save', label, amount } · null מסיר. הוצאה נשמרת ב-planned. */
+export async function setMonthPlan(data, id, entry) { return setItem(data, 'monthPlan', 'monthPlan', id, entry); }
+
+/* ── הצפי שניתן ── נשמר פעם אחת לכל תאריך נתונים, כדי להשוות לתוצאה. */
+export async function logForecast(data, id, entry) {
+  if (data.savingsLog && data.savingsLog.items && data.savingsLog.items[id]) return null;
+  return setItem(data, 'savingsLog', 'savingsLog', id, entry);
+}
+
+async function setItem(data, key, doc, id, entry) {
+  if (!data[key]) {
+    data[key] = await store.get('settings', doc);
+    if (!data[key]) { await store.put('settings', doc, { items: {} }); data[key] = { id: doc, items: {} }; }
+  }
+  const cur = data[key].items || (data[key].items = {});
+  const before = cur[id] || null;
+  await store.patch('settings', doc, { [`items.${id}`]: entry });
   cur[id] = entry;
   return before;
 }
