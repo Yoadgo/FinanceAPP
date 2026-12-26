@@ -50,7 +50,7 @@ section('חיסכון — אחורה');
   eq(nov.house, 700, 'תשלום ישיר לבית מוצג בנפרד');
   eq(nov.left, Math.round((nov.income - nov.spend - 700 - 600) * 100) / 100, 'מה שנשאר');
   eq(nov.odd.map(x => `${x.label}:${x.v}`).join(), 'טיול:900', 'חריג = חד-פעמי או טיול');
-  eq(past.cash, past.months.reduce((a, m) => a + m.cash, 0), 'הסך על כל התקופה');
+  eq(past.cash, past.months.filter(m => !m.partial).reduce((a, m) => a + m.cash, 0), 'המצטבר רק מחודשים מלאים');
 }
 
 section('חיסכון — החודש שרץ');
@@ -91,7 +91,16 @@ section('חיסכון — תיקוני המבקר');
 {
   const loanBank = [...bank, b('2026-11-25', 'זיכוי הלוואה', 5000, 'הון', 'הלוואה שהתקבלה')];
   const L = flowsOf({ ...data, bank: loanBank }), nov = P.pastView({ flows: L.flows, eff: L.eff, today }).months.find(m => m.month === '2026-11');
+  const may = [...bank, b('2026-06-02', 'משיכה מהתיק', 30000, 'הון', 'השקעות')];
+  const M = flowsOf({ ...data, bank: may }), V = P.pastView({ flows: M.flows, eff: M.eff, today });
+  eq(`${V.from}|${V.skipped.map(m => `${m.month}:${m.cash}`).join()}`, '2026-06|2026-05:-30000', 'חודש חלקי מוצג בנפרד');
+  eq(V.cash, P.pastView({ flows, eff, today }).cash, 'ולא משנה את המצטבר');
   eq(nov.other.map(x => `${x.label}:${x.v}`).join(), 'הלוואה שהתקבלה:5000', 'כסף שלא נספר מוצג בהרכב החודש');
+
+  /* כאל בלי מספר כרטיס: הסילוק לא מוצג כ"לא נספר" */
+  const calBank = [...bank, b('2026-11-02', 'הרשאה כאל', -123, 'צריכה', 'כללי')];
+  const K = flowsOf({ ...data, bank: calBank, expenses: [...expenses, c('2026-10-09', '2026-11', 'חנות', 123, 'צרכנות', { issuer: 'כאל', card: '9999', billing: '02/11/2026' })] });
+  eq(P.pastView({ flows: K.flows, eff: K.eff, today }).months.flatMap(m => m.other).filter(x => x.label === 'כללי').length, 0, 'סילוק כאל לא מוצג כלא נספר');
 
   const rowsOf = list => list.map(([date, pay]) => ({ date, pay, principal: pay, interest: 0, src: date > today ? 'plan' : 'bank' }));
   const via = [{ id: 'v', viaSalary: true, rows: rowsOf([...MONTHS.map(m => [`${next(m)}-01`, 2918]), ['2027-01-01', 4263]]) }];
