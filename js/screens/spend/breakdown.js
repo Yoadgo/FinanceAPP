@@ -15,6 +15,7 @@
 import { h, mount, num } from '../../ui/dom.js';
 import { emptyState, errorState, loading, kpi, chip, table } from '../../ui/components.js';
 import { stackBars } from '../../ui/stackBars.js';
+import { swipeMonth } from '../../ui/gestures.js';
 import { toast } from '../../ui/toast.js';
 import { ils, pct } from '../../core/format.js';
 import { hrefOf } from '../../core/routes.js';
@@ -82,7 +83,7 @@ function draw(el, data) {
     strip({ ...V.headline(all.filter(x => full.includes(x.month)), full), month: V.headline(all, months, ui.month).month }, full, all),
     h('div', { class: `one one-spend${open ? '' : ' solo'}` },
       monthsPanel({ list: all, months, full, set }),
-      comparePanel({ items, months: scope, full, span, open, set }),
+      comparePanel({ items, months: scope, all: months, full, span, open, set, root: el }),
       open ? groupPanel({ g: open, months: scope, span, data, redraw }) : null),
     h('div', { class: 'feet' }, movedPanel({ data, wash, redraw }), extras({ data, wash, redraw })));
 }
@@ -121,7 +122,7 @@ const spanName = ms => (ms.length === 1 ? monthName(ms[0]) : `${monthShort(ms[0]
 
 /* ── טבלה אחת לכל ההשוואות ── כחול = יותר, אפור = פחות. לא ירוק ואדום:
    הצבעים האלה שמורים לרווח והפסד. צבע הקטגוריה רק בנקודה ובחודש שמוצג. */
-function comparePanel({ items, months, full, span, open, set }) {
+function comparePanel({ items, months, all, full, span, open, set, root }) {
   const total = ui.view === 'total', cat = ui.slice === 'cat';
   const shown = ui.more ? items : items.filter((g, i) => i < TOP || g === open);
   const vs = !total && span.before.length > 0;
@@ -138,7 +139,7 @@ function comparePanel({ items, months, full, span, open, set }) {
     num(total ? (sum > 0 ? pct((g.sum / sum) * 100, { sign: false, digits: 0 }) : '') : signed(g.diff)));
   const title = total ? `כל התקופה, ${months.length} חודשים` : ui.view === 'month' ? `${monthName(ui.month)}${full.includes(ui.month) ? '' : ', חלקי,'} מול הממוצע` : `${spanName(span.now)} מול ${spanName(span.before)}`;
   const pending = cat && items.find(g => g.key === S.PENDING);
-  return h('section', { class: 'panel' },
+  const panel = h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, title), h('div', { class: 'tools' },
       seg(SLICE, ui.slice, v => set({ slice: v, open: undefined, more: false, ...(v === 'trip' ? { view: 'total' } : {}) }), 'חלוקה לפי'))),
     h('div', { class: 'panel-b' },
@@ -153,6 +154,11 @@ function comparePanel({ items, months, full, span, open, set }) {
         : h('p', { class: 'muted small' }, 'אין הוצאות בבחירה הזו.'),
       items.length > shown.length ? h('button', { type: 'button', class: 'btn sm sp-more', onclick: () => set({ more: true }) }, `להציג עוד ${items.length - shown.length}`) : null,
       pending ? h('p', { class: 'small muted' }, `${ils0(pending.sum)} עדיין בלי קטגוריה. `, h('a', { href: hrefOf('spend', 'pending') }, 'לסיווג')) : null));
+  if (ui.view === 'month') {
+    const i = all.indexOf(ui.month), go = m => (m ? () => set({ month: m }) : null);
+    panel.querySelector('h2').append(swipeMonth(panel, { older: go(all[i - 1]), newer: go(all[i + 1]), root }));
+  }
+  return panel;
 }
 
 function spark(per, months, lit, color) {

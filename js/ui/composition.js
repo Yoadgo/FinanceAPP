@@ -10,7 +10,8 @@
    אם sum(parts) ≠ total — המגירה אומרת את זה באדום. מספר שהחלקים
    שלו לא מתלכדים הוא באג, לא עיגול.
    ================================================================ */
-import { h, num, mount } from './dom.js';
+import { h, num } from './dom.js';
+import { showSheet } from './gestures.js';
 
 let lastFocus = null;
 
@@ -19,7 +20,7 @@ export function openComposition({ title, total, totalText, formula, parts = [], 
   lastFocus = document.activeElement;
 
   const close = () => {
-    mount(root);
+    hide();
     document.removeEventListener('keydown', onKey);
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   };
@@ -45,6 +46,6 @@ export function openComposition({ title, total, totalText, formula, parts = [], 
           num(p.valueText, p.cls || ''))))) : null,
       note ? h('p', { class: 'small muted' }, note) : null));
 
-  mount(root, h('div', { class: 'drawer-backdrop', onclick: close }), drawer);
-  closeBtn.focus();
+  const hide = showSheet(root, h('div', { class: 'drawer-backdrop', onclick: close }), drawer, close);
+  closeBtn.focus({ preventScroll: true });
 }

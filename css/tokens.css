@@ -70,6 +70,10 @@
 
   --shadow-float: 0 16px 40px rgba(8, 14, 26, .22), 0 2px 8px rgba(8, 14, 26, .12);
 
+  /* כרטיס: קו דק וצל רך במקום מסגרת. lift = העכבר מעליו */
+  --shadow-card: 0 0 0 1px color-mix(in srgb, var(--line) 65%, transparent), 0 1px 2px rgba(16, 24, 40, .05), 0 10px 24px -12px rgba(16, 24, 40, .16);
+  --shadow-lift: 0 0 0 1px var(--line), 0 2px 4px rgba(16, 24, 40, .06), 0 20px 36px -16px rgba(16, 24, 40, .28);
+
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 28px; --s7: 44px;
   --row-h: 30px;
 
@@ -86,6 +90,8 @@
     --w-invest: #9d90f5; --w-spend: #f07fab; --w-save: #bf8ae9; --w-ingest: #6ea4ff;
     --s-1: #5b8cff; --s-2: #64748b; --s-3: #fbbf24; --cmp-1: #e879f9; --cmp-2: #2dd4bf; --cmp-3: #a78bfa;
     --shadow-float: 0 16px 40px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4);
+    --shadow-card: 0 0 0 1px var(--line), 0 10px 24px -12px rgba(0, 0, 0, .5);
+    --shadow-lift: 0 0 0 1px var(--line-strong), 0 20px 36px -16px rgba(0, 0, 0, .7);
     color-scheme: dark;
   }
 }
@@ -98,5 +104,7 @@
   --w-invest: #9d90f5; --w-spend: #f07fab; --w-save: #bf8ae9; --w-ingest: #6ea4ff;
   --s-1: #5b8cff; --s-2: #64748b; --s-3: #fbbf24; --cmp-1: #e879f9; --cmp-2: #2dd4bf; --cmp-3: #a78bfa;
   --shadow-float: 0 16px 40px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4);
+  --shadow-card: 0 0 0 1px var(--line), 0 10px 24px -12px rgba(0, 0, 0, .5);
+  --shadow-lift: 0 0 0 1px var(--line-strong), 0 20px 36px -16px rgba(0, 0, 0, .7);
   color-scheme: dark;
 }

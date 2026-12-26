@@ -9,8 +9,10 @@
 import { h, mount } from '../../ui/dom.js';
 import { emptyState, errorState } from '../../ui/components.js';
 import { timeChart } from '../../ui/charts.js';
+import { readout, stopScrub } from '../../ui/scrub.js';
 import { comparePicker } from '../../ui/comparePicker.js';
-import { pct } from '../../core/format.js';
+import { pct, dirClass } from '../../core/format.js';
+import { growth, diff, indexAt } from '../../engines/measure.js';
 import { pnlDrawdown } from '../../engines/drawdown.js';
 import { compareSymbols } from '../../engines/compare.js';
 import { returnLines, rangeStart } from '../../engines/performanceView.js';
@@ -31,6 +33,7 @@ export function performanceChart({ S, deposits, history, error }) {
   const points = pnlDrawdown({ value: S.value, invested: S.invested, deposits });
   const last = S.days[S.days.length - 1];
   const box = h('div', { class: 'chart', style: { height: '290px' } });
+  const key = h('div');
   let chart = null, seq = 0;
 
   const seg = (label, items, cur, pick) => {
@@ -40,21 +43,28 @@ export function performanceChart({ S, deposits, history, error }) {
     return el;
   };
   const picker = comparePicker({ key: 'performance', symbols: compareSymbols(history, { exclude: [BENCHMARK] }), onChange: () => draw() });
-  mount(body, box);
+  mount(body, key, box);
 
   async function draw() {
     const mine = ++seq, cmp = picker.selected();
     const syms = [BENCHMARK, ...cmp.map(c => c.sym)];
     const L = returnLines(points, Object.fromEntries(syms.map(s => [s, history[s] || []])), rangeStart(range, last), last);
-    if (chart) { chart.remove(); chart = null; }
-    if (!L.portfolio) { mount(box, emptyState({ title: 'אין נתונים בטווח הזה' })); return; }
+    if (chart) { stopScrub(box); chart.remove(); chart = null; }
+    if (!L.portfolio) { key.replaceChildren(); mount(box, emptyState({ title: 'אין נתונים בטווח הזה' })); return; }
     box.replaceChildren();
     const lines = [];
     if (L.others[BENCHMARK]) lines.push({ title: BENCHMARK, color: '--s-2', kind: 'line', data: L.others[BENCHMARK][view] });
     cmp.forEach(c => { if (L.others[c.sym]) lines.push({ title: c.sym, color: c.color, kind: 'line', data: L.others[c.sym][view] }); });
-    lines.push({ title: 'התיק', color: '--s-1', kind: 'line', data: L.portfolio[view] });
+    lines.unshift({ title: 'התיק', color: '--s-1', kind: 'line', data: L.portfolio[view] });
+    /* גרירה בעכבר: התשואה בין שני הימים. בירידה מהשיא: בכמה נקודות האחוז היא השתנתה */
+    const between = view === 'ret' ? growth : diff;
+    const read = w => readout(key, lines.map(l => {
+      const i = w ? indexAt(l.data, w.time) : l.data.length - 1, v = !w || !w.from ? (l.data[i] ? l.data[i].value : null) : between(l.data, indexAt(l.data, w.from), i);
+      return { label: l.title, color: l.color, text: pct(v), cls: dirClass(v) };
+    }), w);
+    read(null);
     try {
-      const made = await timeChart(box, { series: lines, format: v => pct(v), wheel: false });
+      const made = await timeChart(box, { series: lines, format: v => pct(v), wheel: false, onScrub: read });
       if (mine !== seq) made.remove(); else chart = made;   // נלחץ כפתור אחר בינתיים
     } catch (e) { mount(box, errorState({ title: 'הגרף לא נטען', error: e })); }
   }

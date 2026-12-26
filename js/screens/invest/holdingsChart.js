@@ -9,7 +9,10 @@
    ================================================================ */
 import { h, mount } from '../../ui/dom.js';
 import { emptyState, errorState } from '../../ui/components.js';
-import { timeChart, legend } from '../../ui/charts.js';
+import { timeChart } from '../../ui/charts.js';
+import { readout, stopScrub } from '../../ui/scrub.js';
+import { diff, indexAt } from '../../engines/measure.js';
+import { usd, dirClass } from '../../core/format.js';
 
 const RANGES = [['3M', '3 חודשים', 3], ['1Y', 'שנה', 12], ['ALL', 'הכול', 0]];
 const VIEWS = [['value', 'שווי'], ['pnl', 'רווח']];
@@ -45,12 +48,17 @@ export function holdingsChart({ series, error, hasPrices }) {
     if (months && last) { const d = new Date(`${last}T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() - months); from = d.toISOString().slice(0, 10); }
     const cut = a => a.filter(p => p.time >= from);
     const lines = view === 'pnl'
-      ? [{ name: 'רווח מההתחלה, אחרי החוב לברוקר', color: '--s-1', kind: 'area', data: cut(series.pnl) }]
-      : [{ name: 'שווי התיק, כולל מזומן', color: '--s-1', kind: 'area', data: cut(series.assets) },
+      ? [{ name: 'רווח מההתחלה, אחרי החוב', color: '--s-1', kind: 'area', data: cut(series.pnl) }]
+      : [{ name: 'שווי, כולל מזומן', color: '--s-1', kind: 'area', data: cut(series.assets) },
         { name: 'הכסף שהפקדת', color: '--s-2', kind: 'line', dashed: true, data: cut(series.invested) }];
-    mount(key, legend(lines.map(l => ({ label: l.name, color: l.color, dashed: l.dashed }))));
-    if (chart) { chart.remove(); chart = null; }
-    try { chart = await timeChart(box, { series: lines, format: kUsd, wheel: false }); }
+    /* הערכים של היום שמתחת לאצבע; בגרירה בעכבר, כמה כל קו השתנה בין שני הימים */
+    const read = w => readout(key, lines.map(l => {
+      const i = w ? indexAt(l.data, w.time) : l.data.length - 1, v = !w || !w.from ? (l.data[i] ? l.data[i].value : null) : diff(l.data, indexAt(l.data, w.from), i), signed = view === 'pnl' || (w && w.from);
+      return { label: l.name, color: l.color, dashed: l.dashed, text: usd(v, { digits: 0, sign: !!signed }), cls: signed ? dirClass(v) : '' };
+    }), w);
+    read(null);
+    if (chart) { stopScrub(box); chart.remove(); chart = null; }
+    try { chart = await timeChart(box, { series: lines, format: kUsd, wheel: false, onScrub: read }); }
     catch (e) { mount(box, errorState({ title: 'הגרף לא נטען', error: e })); }
   }
   draw();

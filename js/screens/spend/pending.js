@@ -8,6 +8,9 @@
    כל השורות שלו עם סימון, כך שאפשר לסווג רק חלק ולהשאיר את השאר,
    ו"לדייק" לכל שורה לבד (קטגוריה, חד-פעמי, קיזוז).
 
+   החלקה (26.12): שורה ימינה = אישור ההצעה, כמו הכפתור הכחול; שמאלה =
+   לסוף הרשימה, בלי לכתוב כלום, עד הטעינה הבאה.
+
    מה שלא השתנה: שמות שכנראה מקום ולא עסק — שום דבר לא מסומן מראש;
    כלל לעתיד רק כשכל הפריט אושר; כל כתיבה ניתנת לביטול.
    המנוע: engines/pendingView.js.
@@ -25,8 +28,9 @@ import { loadSpend, applyLocal, markOneOff, bankNote } from './data.js';
 import { bankForm, saveBank } from './bankTools.js';
 import { head, catPicker, ensureCategory, dm, catColor } from './common.js';
 import { fixCell } from './rowTools.js';
+import { swipeRow } from '../../ui/gestures.js';
 
-const ui = { sel: null, picked: new Map(), fine: new Set(), bankKind: new Map(), busy: false };
+const ui = { sel: null, picked: new Map(), fine: new Set(), later: new Set(), bankKind: new Map(), busy: false };
 const ils0 = v => ils(v, { digits: 0 });
 const signed = v => ils(v, { digits: 0, sign: true });
 const wide = () => window.matchMedia('(min-width: 1100px)').matches;
@@ -49,7 +53,8 @@ export async function render(el, ctx) {
 function draw(el, data) {
   const old = el.querySelector('.pn-list'), top = old ? old.scrollTop : 0;
   const redraw = () => draw(el, data);
-  const used = offsetUsed(data.expenses, data.offsets), bank = V.bankItems(data.bank, used), bankAuto = V.bankAutoItems(data.bank, used), credit = V.creditItems(data.rows), auto = V.autoItems(data.rows);
+  const used = offsetUsed(data.expenses, data.offsets), last = list => [...list.filter(x => !ui.later.has(x.key)), ...list.filter(x => ui.later.has(x.key))];
+  const bank = last(V.bankItems(data.bank, used)), bankAuto = last(V.bankAutoItems(data.bank, used)), credit = last(V.creditItems(data.rows)), auto = last(V.autoItems(data.rows));
   const items = [...bank, ...bankAuto, ...credit, ...auto], H = V.headline(credit, bank, data.rows);
 
   /* הפריט שנבחר נסגר → הבא אחריו ברשימה */
@@ -84,25 +89,29 @@ function draw(el, data) {
 
 /* ── שורה ברשימה ── */
 function itemRow(it, max, on, data, pick, redraw) {
-  const okBank = async e => {
-    e.currentTarget.disabled = true;
+  const okBank = async btn => {
+    if (btn) btn.disabled = true;
     const s = it.start;
     await saveBank({ data, rows: it.rows, fields: it.auto ? null : { bucket: s.kind.bucket, category: s.cat || s.kind.category, subcategory: '' }, label: it.label, redraw });
     redraw();
   };
-  const act = async (e, opts) => { e.currentTarget.disabled = true; await approve({ data, ids: it.rows.map(r => r.id), sub: '', tag: '', rule: null, ...opts }); redraw(); };
+  const act = async (btn, opts) => { if (btn) btn.disabled = true; await approve({ data, ids: it.rows.map(r => r.id), sub: '', tag: '', rule: null, ...opts }); redraw(); };
   const small = [it.n > 1 ? `${it.n} ${it.kind === 'bank' ? 'תנועות' : 'שורות'}` : '', it.auto && !it.counted ? 'לא נספר' : ''].filter(Boolean);
-  return h('div', { class: `pn-row${on ? ' on' : ''}` },
+  const quick = it.kind === 'credit' && it.quick ? btn => act(btn, { cat: it.sug.cat, sub: it.sug.sub, rule: it.pattern })
+    : it.kind === 'auto' ? btn => act(btn, { cat: it.sug.cat, sub: it.sug.sub }) : it.kind === 'bank' && it.quick ? okBank : null;
+  const row = h('div', { class: `pn-row${on ? ' on' : ''}` },
     h('button', { type: 'button', class: 'pn-main', 'aria-pressed': String(on), onclick: () => pick(it) },
       h('span', { class: 'pn-n' }, h('b', { title: it.name }, it.name), small.length ? h('small', null, small.join(', ')) : null),
       h('span', { class: 'pn-bar', 'aria-hidden': 'true' }, h('i', { style: { width: `${max ? (Math.abs(it.total) / max) * 100 : 0}%` } })),
       num(it.kind === 'bank' ? signed(it.total) : ils0(it.total))),
     h('div', { class: 'pn-act' },
-      it.kind === 'credit' && it.quick ? h('button', { type: 'button', class: 'btn sm primary', title: `לאשר: ${catName(it.sug)}`, onclick: e => act(e, { cat: it.sug.cat, sub: it.sug.sub, rule: it.pattern }) }, dot(it.sug.cat), catName(it.sug)) : null,
-      it.kind === 'auto' ? h('button', { type: 'button', class: 'btn sm primary', onclick: e => act(e, { cat: it.sug.cat, sub: it.sug.sub }) }, 'אישור') : null,
-      it.kind === 'credit' ? h('button', { type: 'button', class: 'btn sm', title: `נסגר כ"${UNKNOWN}" ונשאר בהוצאות`, onclick: e => act(e, { cat: UNKNOWN }) }, 'לא זוכר') : null,
-      it.kind === 'bank' && it.quick ? h('button', { type: 'button', class: 'btn sm primary', title: `לאשר: ${it.label}`, onclick: okBank }, it.label) : null,
+      it.kind === 'credit' && it.quick ? h('button', { type: 'button', class: 'btn sm primary', title: `לאשר: ${catName(it.sug)}`, onclick: e => quick(e.currentTarget) }, dot(it.sug.cat), catName(it.sug)) : null,
+      it.kind === 'auto' ? h('button', { type: 'button', class: 'btn sm primary', onclick: e => quick(e.currentTarget) }, 'אישור') : null,
+      it.kind === 'credit' ? h('button', { type: 'button', class: 'btn sm', title: `נסגר כ"${UNKNOWN}" ונשאר בהוצאות`, onclick: e => act(e.currentTarget, { cat: UNKNOWN }) }, 'לא זוכר') : null,
+      it.kind === 'bank' && it.quick ? h('button', { type: 'button', class: 'btn sm primary', title: `לאשר: ${it.label}`, onclick: e => quick(e.currentTarget) }, it.label) : null,
       it.kind === 'bank' ? h('button', { type: 'button', class: 'btn sm', onclick: () => pick(it) }, it.quick ? 'לשנות' : it.cheque ? 'על מה זה היה?' : 'מה זה היה?') : null));
+  return swipeRow(row, { right: quick ? { text: `✓ ${it.kind === 'bank' ? it.label : catName(it.sug)}`, run: () => quick(null) } : null,
+    left: { text: 'אחר כך', run: () => { ui.later.delete(it.key); ui.later.add(it.key); if (on) ui.sel = null; redraw(); } } });
 }
 const catName = s => `${s.cat}${s.sub ? ' · ' + s.sub : ''}`;
 const dot = c => h('i', { class: 'pn-dot', style: { background: catColor(c) } });

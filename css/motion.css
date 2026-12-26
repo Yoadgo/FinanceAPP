@@ -1,0 +1,105 @@
+/* ================================================================
+   MOTION — עומק, זכוכית, אור ותנועה. נטען אחרון.
+   (יועד, 26.12.2026: "מודרני ועם קלאס".) זכוכית רק במסגרת: אף סכום לא
+   יושב על רקע שקוף. התנועה עצמה: js/ui/motion.js, gestures.js, scrub.js.
+   ================================================================ */
+
+/* ── עומק ומגע ── */
+.panel, .card, .strip { border-color: transparent; border-radius: 14px; box-shadow: var(--shadow-card); position: relative; }
+.panel .table-wrap, .panel .state { box-shadow: none; }
+.panel, .strip { transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s; }
+.gate .card { box-shadow: var(--shadow-float); }
+.btn, .seg button, .hm-line, .worldnav a, .subrail a, .tabbar a, .sb-col, .fl-line, .sp-r, .mon-nav button { transition: transform .18s, background-color .18s, color .18s, border-color .18s; }
+.btn:active:not(:disabled), .tabbar a:active, .mon-nav button:active:not(:disabled) { transform: scale(.95); }
+a.hm-line:active, .subrail a:active, button.fl-line:active, button.sp-r:active { transform: scale(.985); }
+.seg { position: relative; border-radius: 8px; }
+.seg-thumb { position: absolute; z-index: 0; top: 0; bottom: 0; background: var(--card); box-shadow: var(--shadow-card); border-radius: 6px; pointer-events: none; }
+.seg.sliding button { position: relative; z-index: 1; }
+.seg.sliding button[aria-pressed="true"] { background: transparent; }
+@media (hover: hover) {
+  .panel:hover, .strip:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+  /* אור בשולי הכרטיס, במקום שבו העכבר */
+  .panel::after, .strip::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; padding: 1.5px; pointer-events: none; opacity: 0; transition: opacity .35s;
+    background: radial-gradient(280px circle at var(--mx, -300px) var(--my, -300px), var(--accent), transparent 72%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .panel:hover::after, .strip:hover::after { opacity: 1; }
+}
+
+/* ── זכוכית במסגרת ── */
+.topbar { background: color-mix(in srgb, var(--chrome) 88%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.7); backdrop-filter: blur(16px) saturate(1.7); }
+.ticker { background: color-mix(in srgb, var(--chrome-2) 60%, transparent); }
+.drawer-backdrop { -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+
+/* ── מספר מתגלגל ── */
+.rl { position: relative; display: inline-block; clip-path: inset(0 -1px); line-height: 1.2; }
+.rl-size { visibility: hidden; }
+.rl-col { position: absolute; inset: 0 0 auto; }
+.rl-col > span { display: block; height: 1.2em; }
+
+/* ── מגירה ── */
+.sheet-grab { display: none; }
+.drawer { overflow: hidden; }
+@media (min-width: 761px) { .drawer { inset-block: 12px; inset-inline-start: 12px; border-radius: 16px; } }
+
+/* ── גרף שעוקב אחרי האצבע ── */
+.scrub { touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.sc-plot { touch-action: pan-y; }
+.scrub-band { position: absolute; z-index: 4; top: 0; background: var(--accent); opacity: .13; pointer-events: none; }
+.scrub-read { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 4px 18px; height: 26px; overflow: hidden; white-space: nowrap; font-size: 12px; color: var(--fg-2); }
+.scrub-read .main .num { font-size: 18px; font-weight: 600; line-height: 26px; color: var(--fg); }
+.scrub-read .main .num.up { color: var(--up); } .scrub-read .main .num.down { color: var(--down); }
+.scrub-read i { display: inline-block; width: 12px; border-top: 3px solid; vertical-align: 4px; margin-inline-end: 6px; }
+.scrub-read i.dash { border-top: 2px dashed; }
+.scrub-read .when { margin-inline-start: auto; color: var(--muted); }
+
+/* ── החלקות ── */
+.sw, .mon > .panel-b { touch-action: pan-y; }
+.sw { position: relative; overflow: hidden; }
+.sw-under { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font-size: 13.5px; font-weight: 600; background: var(--sunken); color: var(--fg-2); visibility: hidden; }
+.sw-under.ok { background: var(--accent); color: var(--on-accent); }
+.sw-under > :last-child { margin-left: auto; }
+.sw.moving .sw-under { visibility: visible; }
+.sw.moving { padding-inline-end: 0; }
+.sw.moving > :not(.sw-under) { background: var(--card); align-self: stretch; align-items: center; }
+.sw.moving > .pn-act { padding-inline-end: var(--s4); }
+.dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.mon { overflow: hidden; }
+.mon-nav { display: inline-flex; gap: 2px; flex: none; }
+.mon-nav button { width: 30px; height: 28px; border: 0; border-radius: var(--r-chip); background: transparent; color: var(--fg-2); font-size: 20px; line-height: 1; cursor: pointer; }
+.mon-nav button:hover:not(:disabled) { background: var(--sunken); color: var(--accent); }
+.mon-nav button:disabled { opacity: .3; cursor: default; }
+
+/* ── מעבר בין מסכים ── הסרגלים מקבלים שם משלהם, אחרת המסך החדש מכסה אותם */
+.view { view-transition-name: view; }
+.topbar { view-transition-name: topbar; }
+.toast-root { view-transition-name: toast; }
+::view-transition-group(topbar), ::view-transition-group(tabbar), ::view-transition-group(toast), ::view-transition-old(root), ::view-transition-new(root),
+::view-transition-new(topbar), ::view-transition-new(tabbar), ::view-transition-new(toast) { animation: none; }
+::view-transition-old(topbar), ::view-transition-old(tabbar), ::view-transition-old(toast) { display: none; }
+::view-transition-group(view) { animation: none; }
+::view-transition-old(view), ::view-transition-new(view) { animation-duration: .3s; height: auto; }
+::view-transition-group(morph) { animation-duration: .6s; animation-timing-function: cubic-bezier(.3, .7, .15, 1); }
+::view-transition-old(morph), ::view-transition-new(morph) { animation-duration: .45s; height: 100%; width: auto; }
+
+@media (max-width: 760px) {
+  /* הסרגל התחתון מרחף */
+  .tabbar { view-transition-name: tabbar; inset-inline: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 0 4px; border: 0; border-radius: 22px;
+    background: color-mix(in srgb, var(--chrome) 86%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.7); backdrop-filter: blur(16px) saturate(1.7);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13), var(--shadow-float); }
+  .tabbar a { color: color-mix(in srgb, var(--chrome-fg) 72%, transparent); }
+  .view { padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px)); }
+  .toast-root { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+
+  /* המגירה עולה מלמטה */
+  .drawer { inset: auto 0 0; width: 100%; max-height: calc(100dvh - 48px - env(safe-area-inset-top, 0px)); border-radius: 22px 22px 0 0; padding-top: 0; }
+  .drawer .body { padding-bottom: calc(var(--s4) + env(safe-area-inset-bottom, 0px)); }
+  .sheet-grab { display: grid; place-items: center; flex: none; height: 24px; background: var(--chrome); touch-action: none; cursor: grab; }
+  .sheet-grab::after { content: ""; width: 42px; height: 5px; border-radius: 9px; background: var(--chrome-muted); }
+  .drawer header { touch-action: none; padding-top: 2px; }
+  .scrub-read { gap: 4px 12px; }
+  .scrub-read .side-only { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+  .panel:hover, .strip:hover, .btn:active { transform: none !important; }
+}
