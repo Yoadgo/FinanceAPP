@@ -4,10 +4,12 @@
    אם הסטופ יופעל = הרווח של הטרייד כשמה שעוד מוחזק נמכר במחיר הסטופ.
                     t.pnl כבר כולל את השווי לפי המחיר עכשיו, ולכן ההפרש הוא
                     כמות × (סטופ − מחיר). בלי עמלת היציאה, שעוד לא ידועה.
+                    המחיר כבר מתחת לסטופ = אי אפשר למכור בסטופ, ומחשבים
+                    לפי המחיר עכשיו.
    עד היעד        = מקו היעד הקרוב שמעל המחיר. באזור: הקצה הקרוב. בקו משופע:
                     ערכו ביום האחרון. ratio = המרחק ליעד ÷ המרחק לסטופ.
-   טריידים קודמים = טריידים סגורים באותו נייר, בכל התיקים, שנסגרו עד תחילת
-                    הטרייד הזה.
+   טריידים קודמים = טריידים סגורים באותו נייר ובאותה קבוצת תיקים (טרייד הוא
+                    לפי תיקים), שנסגרו עד תחילת הטרייד הזה.
    ================================================================ */
 import { lineValues } from './levels.js';
 
@@ -23,7 +25,7 @@ function atStop(t) {
   const s = t.stop && t.stop.stop;
   if (!s) return { state: 'missing' };
   if (s.state !== 'set') return { state: 'none' };
-  const profit = t.pnl + t.qty * (s.price - t.price);
+  const profit = t.pnl + t.qty * (Math.min(s.price, t.price) - t.price);
   return { state: 'set', stop: s.price, profit, giveBack: t.pnl > 0 ? t.pnl - Math.max(0, profit) : 0, gap: s.price / t.price - 1, below: t.price <= s.price };
 }
 
@@ -37,7 +39,7 @@ function toTarget(t, dates) {
 }
 
 function earlier(t, list) {
-  const done = list.filter(x => x !== t && x.symbol === t.symbol && !x.pending && !x.open && x.pnl !== null && x.end <= t.start).sort((a, b) => a.end.localeCompare(b.end));
+  const done = list.filter(x => x !== t && x.symbol === t.symbol && x.accounts[0] === t.accounts[0] && !x.pending && !x.open && x.pnl !== null && x.end <= t.start).sort((a, b) => a.end.localeCompare(b.end));
   const last = done[done.length - 1];
   return { n: done.length, wins: done.filter(x => x.pnl > 0).length, pnl: done.reduce((s, x) => s + x.pnl, 0), last: last ? { end: last.end, pnl: last.pnl } : null };
 }

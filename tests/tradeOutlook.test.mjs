@@ -4,7 +4,7 @@ import { tradeOutlook } from '../js/engines/tradeOutlook.js';
 
 const near = (a, b, t) => ok(Math.abs(a - b) < 1e-6, `${t} (${a} מול ${b})`);
 const stop = price => ({ stop: { state: 'set', price } });
-const base = o => ({ symbol: 'ZS', open: true, pending: false, active: true, start: '2026-12-14', end: '2026-12-24', qty: 10, price: 110, pnl: 90, stop: stop(104), doc: { levels: [] }, ...o });
+const base = o => ({ symbol: 'ZS', accounts: ['א'], open: true, pending: false, active: true, start: '2026-12-14', end: '2026-12-24', qty: 10, price: 110, pnl: 90, stop: stop(104), doc: { levels: [] }, ...o });
 const closed = (end, pnl, o) => base({ open: false, end, start: end, pnl, ...o });
 const target = (price, o) => ({ price, type: 'resistance', role: 'target', ...o });
 
@@ -17,7 +17,9 @@ section('מה עומד על הפרק: הסטופ');
   const under = base({ stop: stop(95) }), u = tradeOutlook(under, []).stop;
   near(u.profit, -60, 'סטופ בהפסד');
   near(u.giveBack, 90, 'מחזיר לכל היותר את הרווח הנוכחי');
-  eq(tradeOutlook(base({ stop: stop(111) }), []).stop.below, true, 'המחיר כבר מתחת לסטופ');
+  const gapped = tradeOutlook(base({ stop: stop(111) }), []).stop;
+  eq(gapped.below, true, 'המחיר כבר מתחת לסטופ');
+  near(gapped.profit, 90, 'ואז לפי המחיר עכשיו, לא לפי הסטופ');
   eq(tradeOutlook(base({ stop: null }), []).stop.state, 'missing', 'אין סטופ רשום');
   eq(tradeOutlook(base({ stop: { stop: { state: 'none' } } }), []).stop.state, 'none', 'בלי סטופ בכוונה');
 }
@@ -38,9 +40,9 @@ section('מה עומד על הפרק: היעד');
 
 section('מה עומד על הפרק: טריידים קודמים, ומתי לא מוצג');
 {
-  const t = base(), list = [t, closed('2026-11-02', 50), closed('2026-12-01', -20), closed('2026-12-20', 999), closed('2026-10-01', 7, { symbol: 'AAA' })];
+  const t = base(), list = [t, closed('2026-11-02', 50), closed('2026-12-01', -20), closed('2026-12-20', 999), closed('2026-10-01', 7, { symbol: 'AAA' }), closed('2026-09-01', 500, { accounts: ['ב'] })];
   const b = tradeOutlook(t, list).before;
-  eq(`${b.n}|${b.wins}|${b.pnl}|${b.last.end}`, '2|1|30|2026-12-01', 'רק אותו נייר, סגורים, שנסגרו עד תחילת הטרייד');
+  eq(`${b.n}|${b.wins}|${b.pnl}|${b.last.end}`, '2|1|30|2026-12-01', 'רק אותו נייר ואותם תיקים, סגורים, שנסגרו עד תחילת הטרייד');
   eq(tradeOutlook(t, [t]).before.n, 0, 'זה הראשון');
   eq(tradeOutlook(closed('2026-12-01', 5), []), null, 'טרייד סגור');
   eq(tradeOutlook(base({ price: null }), []), null, 'בלי מחיר');
