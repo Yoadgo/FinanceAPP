@@ -24,6 +24,7 @@
    חיסכון לדירה. ריבית, מס, עורכי דין ויועץ = עלות. הריבית לא נכנסת
    להוצאות החודש: ההחזר נוכה מהשכר לפני העו"ש (מלכודת 31).
    ================================================================ */
+import { chequeStates, isBounced } from './cheques.js';
 import { addMonths } from './forecastView.js';
 import { annuity } from './loans.js';
 
@@ -45,8 +46,9 @@ function monthOf(s, deal) {
 }
 
 /* view = loansView. today = 'YYYY-MM-DD'. */
-export function houseView({ doc, bank, loans, today }) {
+export function houseView({ doc, bank: all, loans, today }) {
   if (!hasHouse(doc)) return null;
+  const cheques = chequeStates(all), bank = all.filter(r => !isBounced(cheques, r.id));   // שיק שחזר לא שילם על כלום
   const deal = doc.deal, byId = new Map(bank.map(r => [r.id, r]));
   const pays = [
     ...entries(doc.links).filter(([id]) => byId.has(id)).map(([id, target]) => { const r = byId.get(id); return { id, target, date: r.date, amount: r2(-num(r.amount)), row: r }; }),

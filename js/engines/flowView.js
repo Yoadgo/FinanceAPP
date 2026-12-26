@@ -121,7 +121,7 @@ export function incomeSources(flows, max = 6) {
    שזז בלי להיות הוצאה או הכנסה (הבית, חיסכון, תיק, הלוואות, העברות).
    חיובי כרטיס לא כאן: הפירוט שלהם ב"על מה הוצאנו". כרטיס בלי פירוט הוא
    הוצאה מרוכזת, ולכן כן נספר ב-out. */
-const plain = row => { const key = row.category || row.effBucket || 'אחר'; return { key, label: key }; };
+const plain = row => { const key = row.cheque ? 'שיק שחזר' : row.category || row.effBucket || 'אחר'; return { key, label: key }; };
 export function outTypes(flows, max = 9) {
   return typeTable(flows, f => [...f.runningRows, ...f.specialRows].filter(x => !x.credit), max, 'סוגים', row => { const key = bankCat(row); return { key, label: key }; });
 }

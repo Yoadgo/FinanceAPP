@@ -19,6 +19,7 @@
    ⚠️ המנוע לא מנרמל שמות סוחרים. הנירמול קורה בקליטה (merchants.js)
    ונשמר ב-merchantNorm. עותק שני של הנירמול היה נפרד בשקט.
    ================================================================ */
+import { chequeStates, isBounced, CHEQUE } from './cheques.js';
 import { creditBucket } from './ingestPlan.js';
 import { reconcile } from './bankRules.js';
 
@@ -140,7 +141,8 @@ export function offsetUsed(expenses, offsets) {
    עד 120 אחריה, שעוד נשאר ממנו משהו. הקרובים בסכום קודם. הצעה בלבד. */
 export function refundCandidates(expense, bank, used = {}, { limit = 12 } = {}) {
   const t = Date.parse(expense.date) || 0;
-  return bank.filter(b => b.amount > 0 && b.category !== 'משכורת')
+  const cheques = chequeStates(bank);
+  return bank.filter(b => b.amount > 0 && b.category !== 'משכורת' && !isBounced(cheques, b.id))
     .map(b => ({ b, left: round2(b.amount - (used[b.id] || 0)), dt: ((Date.parse(b.date) || 0) - t) / 86400000 }))
     .filter(x => x.left > 0 && x.dt >= -3 && x.dt <= 120)
     .sort((a, b) => Math.abs(a.left - expense.charge) - Math.abs(b.left - expense.charge) || a.dt - b.dt)
@@ -453,10 +455,17 @@ export const isInterest = r => r.category === 'החזר הלוואה' && r.subca
 export function bankEffective(bank, expenses, offsets) {
   const used = offsetUsed(expenses, offsets);
   const rec = reconcile(bank, expenses.map(e => ({ card: e.card, billing: e.billing, charge: e.charge })));
-  const recById = Object.fromEntries(rec.map(x => [x.id, x]));
+  const recById = Object.fromEntries(rec.map(x => [x.id, x])), cheques = chequeStates(bank);
   return bank.map(r => {
     let effBucket = r.bucket, why = '';
-    if (isInterest(r)) {
+    const cheque = cheques.get(r.id) || null;
+    if (cheque && cheque.state === 'bounced') {
+      effBucket = BUCKET.transfer;
+      why = 'שיק שחזר: לא נספר';
+    } else if (cheque) {
+      effBucket = '';
+      why = 'שיק שלא חזר: צריך לומר על מה הוא היה';
+    } else if (isInterest(r)) {
       effBucket = BUCKET.capital;
       why = 'ריבית: חלק מהחזר ההלוואה';
     } else if (recById[r.id]) {
@@ -464,7 +473,7 @@ export function bankEffective(bank, expenses, offsets) {
       if (x.status === 'no-detail') { effBucket = BUCKET.consume; why = 'חיוב כרטיס בלי פירוט — הוצאה מרוכזת'; }
       else why = x.status === 'match' ? 'סילוק — תואם לפירוט' : `סילוק — פער ${x.gap}`;
     }
-    return { ...r, effBucket, effWhy: why, rec: recById[r.id] || null, offsetUsed: used[r.id] || 0 };
+    return { ...r, effBucket, effWhy: why, rec: recById[r.id] || null, cheque, offsetUsed: used[r.id] || 0 };
   });
 }
 
@@ -491,9 +500,10 @@ export function cashflow(effRows) {
 /* שורות עו"ש שעוד לא החליטו עליהן — מקובצות לפי "חתימת" תיאור. */
 export const bankSig = d => String(d || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
 export function bankPending(bank) {
-  const m = {};
-  bank.filter(r => r.status === 'pending' || !r.bucket).forEach(r => {
-    const k = bankSig(r.desc);
+  const m = {}, cheques = chequeStates(bank);
+  bank.filter(r => { const c = cheques.get(r.id); return c ? c.state === 'open' : r.status === 'pending' || !r.bucket; }).forEach(r => {
+    /* כל שיק הוא דבר אחר: פריט לכל אחד, ולא לפי תיאור */
+    const k = r.category === CHEQUE ? `${bankSig(r.desc)}|${r.id}` : bankSig(r.desc);
     const o = m[k] = m[k] || { sig: k, sample: r.desc, rows: [], total: 0 };
     o.rows.push(r); o.total = round2(o.total + r.amount);
   });
