@@ -38,6 +38,13 @@ export const shapeName = l => { if (l.to > 0) return 'אזור'; if (!isLine(l))
 /* הערך שנשמר ב-price: ביום הכניסה, ובקו שמתחיל אחריה — בנקודה הראשונה שלו */
 export const linePrice = (line, dates, entry) => { const start = line.reduce((m, p) => (p.date < m ? p.date : m), line[0].date); return lineAt(line, dates, entry > start ? entry : start); };
 
+/* לקו משופע אין מחיר אחד: ערכו ביום הכניסה, וערכו עכשיו (או ביום היציאה).
+   null = הקו עוד לא התחיל, או שכבר ירד מתחת ל-0 */
+export function lineValues(line, dates, entry, end) {
+  const on = lineOver(line, dates), v = d => { const p = on(d); return p > 0 ? p : null; };
+  return { entry: v(entry), last: v(end || dates[dates.length - 1] || entry) };
+}
+
 const near = (a, b) => Math.abs(a - b) < 0.005, plain = l => !l.line && l.to === undefined;
 const edges = l => [l.price, l.to].sort((a, b) => a - b), points = l => [...l.line].sort((a, b) => a.date.localeCompare(b.date));
 /* אותו סוג ואותה צורה בדיוק */

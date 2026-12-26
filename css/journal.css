@@ -96,7 +96,7 @@
 .jr-shape { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
 .jr-shape span { display: inline-flex; gap: 6px; align-items: center; }
 .jr-shape input.p { width: 92px; }
-.jr-lv input[readonly] { background: var(--sunken); color: var(--fg-2); }
+.jr-lv .jr-on { align-self: center; font-size: 12px; color: var(--fg-2); text-align: center; }
 .jr-tabs { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px 0; }
 /* כל הפעולות */
 table.dense.ja { font-size: 13px; }

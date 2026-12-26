@@ -9,7 +9,7 @@ const Y = 'איביאי-יועד', K = 'IBKR-יועד', D = 'איביאי-דר',
 const T = o => ({ Portfolio: Y, Currency: '$', Fees: 0, TotalILS: 0, TotalFX: 0, EstimatedTax: 0, Commission: 5, Name: 'ZS US', Symbol: 'ZS', ...o });
 const buy = (Date, Qty, ExecutionRate, o) => T({ Date, Type: 'קניה חול מטח', Qty, ExecutionRate, TotalFX: -Qty * ExecutionRate - 5, ...o });
 const sell = (Date, Qty, ExecutionRate, o) => T({ Date, Type: 'מכירה חול מטח', Qty, ExecutionRate, TotalFX: Qty * ExecutionRate - 5, ...o });
-import { lineAt, linePrice, addLevel, covers, reconcile } from '../js/engines/levels.js';
+import { lineAt, linePrice, lineValues, addLevel, covers, reconcile } from '../js/engines/levels.js';
 const px = { ZS: { price: 110, asOf: '2026-12-24' } };
 /* מסד קטן: save כותב, view קורא מחדש — כמו במסך */
 function book(list, o = {}) {
@@ -290,6 +290,7 @@ section('קווים כמו ב-TradingView: קו משופע ואזור');
   /* ממצאי הסקירה (26.12) */
   eq(lineAt(line, [], '2026-12-14'), 110, 'טרייד חדש בלי מחירים: לפי ימי חול');
   eq(linePrice(line, days, '2026-12-01'), 120, 'קו שמתחיל אחרי הכניסה: ערכו בנקודה הראשונה');
+  eq(JSON.stringify([lineValues(line, days, '2026-12-11', ''), lineValues(line, days, '2026-12-01', '2026-12-14')]), '[{"entry":112,"last":108},{"entry":null,"last":110}]', 'לקו יש ערך לכל יום: בכניסה, ועכשיו או ביציאה');
   const S1 = { type: 'support', price: 101, role: 'stop', note: 'שלי' }, Z = L({ price: 105, to: 101 }), show = l => l.map(x => `${x.price}${x.to ? `-${x.to}` : ''}${x.line ? 'קו' : ''}${x.role ? `/${x.role}` : ''}${x.note ? `/${x.note}` : ''}`).join(' ');
   eq(show(addLevel([S1], Z)), '101/stop/שלי 105-101/entry', 'אזור לא מוחק רמה עם תפקיד או הערה');
   eq(show(addLevel([L({ price: 111, role: 'target' }), L({ price: 110 })], L({ price: 110, line }))), '111/target 110קו/entry', 'קו מחליף את המחיר שלו ולא רמה קרובה');

@@ -9,7 +9,7 @@ import { logoUrl } from '../../core/companies.js';
 import { LEVEL_TYPES, LEVEL_ROLES, BY_PLAN, SOURCES } from '../../engines/journalTrades.js';
 import { shapeName } from '../../engines/levels.js';
 import { MISSING, formEvents } from '../../engines/journalView.js';
-import { picture, removeEvents, saveEvents, voidEvents } from './journalData.js';
+import { picture, removeEvents, saveEvents, voidEvents, valuesOf } from './journalData.js';
 
 const px = v => num(usd(v, { digits: 2 }));
 export const symLogo = sym => { const url = logoUrl(sym); return h('span', { class: 'st-logo', 'aria-hidden': 'true' }, url ? h('img', { src: url, alt: '' }) : sym.slice(0, 4)); };
@@ -63,7 +63,13 @@ export function inlineNote({ t, mode, value, fields, entries, onChange, add, lab
   return box;
 }
 /* מחיר, אזור או קו, במילים */
-export const levelText = l => { const s = shapeName(l), p = v => usd(v, { digits: 2 }); return s === 'אזור' ? `אזור ${p(Math.min(l.price, l.to))} עד ${p(Math.max(l.price, l.to))}` : s ? `${s}, ${p(l.price)}` : p(l.price); };
+export function levelText(l) {
+  const s = shapeName(l), p = v => usd(v, { digits: 2 });
+  if (s === 'אזור') return `אזור ${p(Math.min(l.price, l.to))} עד ${p(Math.max(l.price, l.to))}`;
+  if (!s) return p(l.price);
+  const v = valuesOf(l);
+  return v ? [s, v.entry && `${p(v.entry)} ביום הכניסה`, v.last && `${p(v.last)} ${v.open ? 'היום' : 'ביום היציאה'}`].filter(Boolean).join(', ') : s;
+}
 export const levelLine = l => [LEVEL_TYPES[l.type], ' ', h('b', { class: 'jr-lt' }, levelText(l)), l.role ? h('small', null, ` ל${LEVEL_ROLES[l.role]}`) : null, l.note ? `: ${l.note}` : null];
 
 export function actionsList(t) {

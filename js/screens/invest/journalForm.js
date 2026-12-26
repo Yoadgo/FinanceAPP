@@ -119,19 +119,22 @@ export function openForm(t, D, onSaved, startMode = null) {
   /* הצורה של הרמה, כמו ב-TradingView: מחיר, אזור או קו משופע */
   const startDay = () => (doc && doc.entry ? doc.entry.date : t ? t.start : f.date);
   const reprice = l => { const v = isLine(l) ? linePrice(l.line, bars.map(b => b.date), startDay()) : null; l.price = v > 0 ? str(v) : ''; };
-  const shapeRow = (l, price) => {
+  const shapeRow = (l, onEntry) => {
+    /* לקו אין מחיר להקליד: רק ערכו, מחושב */
+    const tell = () => { if (onEntry) onEntry.textContent = l.price ? `${usd(Number(l.price), { digits: 2 })} ${startDay() < l.line.map(o => o.date).sort()[0] ? 'בתחילת הקו' : 'בכניסה'}` : 'שתי נקודות'; };
+    tell();
     const kind = l.line ? 'line' : l.to !== undefined ? 'zone' : '', el = h('select', { 'aria-label': 'צורה' }, [['', 'קו אופקי'], ['zone', 'אזור'], ['line', 'קו משופע']].map(([v, n]) => h('option', { value: v }, n)));
     el.value = kind;
     el.addEventListener('change', () => { delete l.line; delete l.to; delete l.from; if (el.value === 'zone') l.to = ''; if (el.value === 'line') l.line = [{ date: '', price: '' }, { date: '', price: '' }]; touched(); paint(); });
     const money = (o, k, label) => { const i = h('input', { type: 'text', class: 'p', inputmode: 'decimal', placeholder: 'מחיר', 'aria-label': label }); i.value = o[k] ? str(o[k]) : ''; i.addEventListener('input', () => { i.value = i.value.replace(/[^\d.]/g, ''); o[k] = i.value; done(); }); return i; };
     const when = (o, label) => { const i = h('input', { type: 'date', max: today, 'aria-label': label }); i.value = o.date; i.addEventListener('change', () => { o.date = i.value; done(); }); return i; };
-    const done = () => { if (l.line) { reprice(l); price.value = l.price; } touched(); follow(); };
+    const done = () => { if (l.line) { reprice(l); tell(); } touched(); follow(); };
     return h('div', { class: 'jr-shape' }, el, kind === 'zone' ? ['עד', money(l, 'to', 'הקצה השני של האזור')] : kind === 'line' ? l.line.map((o, i) => h('span', null, i ? 'דרך' : 'מ-', when(o, `נקודה ${i + 1}, תאריך`), money(o, 'price', `נקודה ${i + 1}, מחיר`))) : null);
   };
   const levelsField = () => field('תמיכות והתנגדויות', 'שעליהן בנית', here(isLevel), f.levels.map((l, i) => {
-    const p = h('input', { type: 'text', class: 'p', inputmode: 'decimal', placeholder: 'מחיר', 'aria-label': 'מחיר הרמה' }); p.value = l.price; p.readOnly = !!l.line; if (l.line) p.title = 'ערך הקו ביום הכניסה, מחושב משתי הנקודות. קו שמתחיל אחרי הכניסה: ערכו בנקודה הראשונה';
+    const p = h('input', { type: 'text', class: 'p', inputmode: 'decimal', placeholder: 'מחיר', 'aria-label': 'מחיר הרמה' }); p.value = l.price; const onEntry = l.line ? h('span', { class: 'jr-on' }) : null;
     p.addEventListener('input', () => { p.value = p.value.replace(/[^\d.]/g, ''); l.price = p.value; touched(); follow(); });
-    return h('div', { class: 'jr-lv' }, select(l, 'type', LEVEL_TYPES, 'סוג הרמה'), p, select(l, 'role', LEVEL_ROLES, 'למה היא משמשת'), h('button', { type: 'button', class: 'btn sm ghost', 'aria-label': 'להוריד את הרמה', onclick: () => { f.levels.splice(i, 1); touched(); paint(); } }, '×'), shapeRow(l, p), levelNote(l, touched));
+    return h('div', { class: 'jr-lv' }, select(l, 'type', LEVEL_TYPES, 'סוג הרמה'), onEntry || p, select(l, 'role', LEVEL_ROLES, 'למה היא משמשת'), h('button', { type: 'button', class: 'btn sm ghost', 'aria-label': 'להוריד את הרמה', onclick: () => { f.levels.splice(i, 1); touched(); paint(); } }, '×'), shapeRow(l, onEntry), levelNote(l, touched));
   }), h('button', { type: 'button', class: 'btn sm ghost jr-more', onclick: () => { f.levels.push({ type: 'resistance', price: '', role: 'target' }); paint(); } }, '+ עוד רמה'));
 
   /* מה הסטופ אומר בכסף, והגרף, תוך כדי הקלדה */
