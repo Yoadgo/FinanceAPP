@@ -45,6 +45,13 @@ section('הראל — מניעת כפילויות לפי ספירה');
   pl = planDeposits([a], [a, a, b]);
   eq(pl.add.length, 2, 'שתי שורות זהות בקובץ ואחת במסד → נכנסת אחת (ועוד b)');
   eq(pl.merged.length, 3, 'סך הכול 3');
+  /* הראל מחשבת מחדש סכום: הישנה מוחלפת, מועדים שלא בקובץ נשארים. */
+  const restated = { ...a, me: a.me + 1, tot: a.tot + 1 };
+  pl = planDeposits([restated, b], [a]);
+  eq(`${pl.add.length}|${pl.stale.length}|${pl.merged.length}`, '1|1|2', 'סכום שחושב מחדש מחליף את הישן');
+  pl = planDeposits([restated, a, b], [a, b]);
+  eq(`${pl.add.length}|${pl.stale.length}|${pl.merged.length}`, '0|1|2', 'שתי הגרסאות כבר שמורות: הישנה מוסרת');
+  eq(planDeposits(pl.merged, [a]).stale.length, 0, 'מועד שלא בקובץ לא נוגעים בו');
 }
 
 section('הראל — הפקדה לפי חודש משכורת');
