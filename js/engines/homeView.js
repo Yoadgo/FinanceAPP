@@ -6,7 +6,7 @@
    האחרון שהושלם. החודש שעוד רץ חלקי, ואין לו שורה תחתונה. כסף נזיל = התיק אחרי החוב
    לברוקר + קופות שאפשר למשוך היום. פנסיה מוצגת לבד, לא בסכום.
    ================================================================ */
-import { averages, catOf, nextMonth } from './flowView.js';
+import { catOf } from './flowView.js';
 import { fundGroups } from './fundsView.js';
 
 const r2 = v => Math.round(v * 100) / 100;
@@ -19,19 +19,9 @@ export function homeMonth(flows, full) {
   return list.length ? list[list.length - 1].month : null;
 }
 
-/* "מה צפוי": הכנסה ממוצעת שחוזרת (בלי מתנות והחזרי ביטוח) − חודש שוטף ממוצע − מה שתוכנן. שני הממוצעים מאותם
-   חודשים, ולכן בלי תוכניות זה "נשאר בלי חד-פעמיות" של העו"ש. לא ההכנסה של
-   החודש הנוכחי: בונוס במשכורת אחת היה נספר כאילו הוא חוזר כל חודש. */
 export function plannedItems(doc) {
   return Object.entries((doc && doc.items) || {}).filter(([, v]) => v).map(([id, v]) => ({ id, month: v.month, label: v.label || '', amount: Number(v.amount) || 0 }))
     .sort((a, b) => a.month.localeCompare(b.month) || b.amount - a.amount);
-}
-/* full = flowView.fullMonths, אותם חודשים כמו בעו"ש ובתחזית. */
-export function nextView({ full, planned, month }) {
-  const avg = averages(full), next = nextMonth(month), all = plannedItems(planned);
-  const items = all.filter(x => x.month === next), later = all.filter(x => x.month > next);
-  const income = avg ? avg.steady : null, running = avg ? avg.running : null, extra = sum(items, x => x.amount);
-  return { month: next, income, running, avg, items, later, planned: extra, left: income === null || running === null ? null : r2(income - running - extra) };
 }
 
 /* ההוצאות השוטפות לפי קטגוריה, מול הממוצע של החודשים שלפניו. חודש בלי

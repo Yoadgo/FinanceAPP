@@ -53,9 +53,8 @@ section('שפה אחת — חודש ממוצע');
 {
   eq(full.map(f => f.month).join(), MONTHS.slice(0, 6).join(), 'חודשים מלאים בלבד: בלי הנוכחי');
   eq(F.fullMonths(flows, bank.filter(r => r.date < '2026-11-21')).length, 5, 'חודש שנקלט חלקית לא נכנס');
-  const avg = F.averages(full), cap = capacity(full), next = H.nextView({ full, planned: null, month: '2026-12' });
+  const avg = F.averages(full), cap = capacity(full);
   eq(`${cap.actual}|${cap.regular}|${cap.special}`, `${r2(avg.left - avg.specialIn)}|${avg.leftRunning}|${avg.special}`, 'התחזית והעו"ש: אותו ממוצע');
-  eq(next.left, avg.leftRunning, 'הצפי בבית, בלי הוצאות מתוכננות, הוא אותו מספר');
   ok(Math.abs(avg.leftRunning - avg.special + avg.specialIn - avg.left) < 0.02, 'ההפרש ביניהם הוא החד-פעמיות, בהוצאות ובהכנסות');
   /* מתנה (700) והחזר מביטוח (400): נשארים בחודש שלהם, ולא ממשיכים קדימה */
   eq(avg.specialIn, r2(1100 / 6), 'הכנסה שלא חוזרת, בממוצע');

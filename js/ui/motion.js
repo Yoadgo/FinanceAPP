@@ -63,6 +63,7 @@ function numbers(root) {
   root.querySelectorAll('.st-cell').forEach((x, i) => put(`cell${i}`, x.querySelector('.num')));
   root.querySelectorAll('.fl-line').forEach(x => put(`flow|${name(x.firstElementChild)}`, x.querySelector(':scope > .num')));
   root.querySelectorAll('.sp-r:not(.top)').forEach(x => put(`cat|${name(x.firstElementChild)}`, x.querySelector(':scope > .sp-now')));
+  root.querySelectorAll('.hm-v').forEach((x, i) => put(`hero${i}`, x.querySelector('.num')));
   root.querySelectorAll('.hm-big').forEach((x, i) => put(`big${i}`, x.querySelector('.num')));
   root.querySelectorAll('.hm-sum').forEach((x, i) => put(`sum${i}`, x.querySelector(':scope > .num')));
   return out;
