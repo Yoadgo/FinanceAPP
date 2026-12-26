@@ -7,7 +7,7 @@
 /* ── עומק ומגע ── */
 .panel, .card, .strip { border-color: transparent; border-radius: 14px; box-shadow: var(--shadow-card); position: relative; }
 .panel .table-wrap, .panel .state { box-shadow: none; }
-.panel, .strip { transition: transform .3s cubic-bezier(.2, .8, .2, 1), box-shadow .3s; }
+.panel, .strip { transition: box-shadow .18s; }
 .gate .card { box-shadow: var(--shadow-float); }
 .btn, .seg button, .hm-line, .worldnav a, .subrail a, .tabbar a, .sb-col, .fl-line, .sp-r, .mon-nav button { transition: transform .18s, background-color .18s, color .18s, border-color .18s; }
 .btn:active:not(:disabled), .tabbar a:active, .mon-nav button:active:not(:disabled) { transform: scale(.95); }
@@ -17,9 +17,9 @@ a.hm-line:active, .subrail a:active, button.fl-line:active, button.sp-r:active {
 .seg.sliding button { position: relative; z-index: 1; }
 .seg.sliding button[aria-pressed="true"] { background: transparent; }
 @media (hover: hover) {
-  .panel:hover, .strip:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+  .panel:hover, .strip:hover { box-shadow: var(--shadow-lift); }
   /* אור בשולי הכרטיס, במקום שבו העכבר */
-  .panel::after, .strip::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; padding: 1.5px; pointer-events: none; opacity: 0; transition: opacity .35s;
+  .panel::after, .strip::after { content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; padding: 1.5px; pointer-events: none; opacity: 0; transition: opacity .2s;
     background: radial-gradient(280px circle at var(--mx, -300px) var(--my, -300px), var(--accent), transparent 72%);
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
   .panel:hover::after, .strip:hover::after { opacity: 1; }
@@ -77,9 +77,9 @@ a.hm-line:active, .subrail a:active, button.fl-line:active, button.sp-r:active {
 ::view-transition-new(topbar), ::view-transition-new(tabbar), ::view-transition-new(toast) { animation: none; }
 ::view-transition-old(topbar), ::view-transition-old(tabbar), ::view-transition-old(toast) { display: none; }
 ::view-transition-group(view) { animation: none; }
-::view-transition-old(view), ::view-transition-new(view) { animation-duration: .3s; height: auto; }
-::view-transition-group(morph) { animation-duration: .6s; animation-timing-function: cubic-bezier(.3, .7, .15, 1); }
-::view-transition-old(morph), ::view-transition-new(morph) { animation-duration: .45s; height: 100%; width: auto; }
+::view-transition-old(view), ::view-transition-new(view) { animation-duration: .16s; height: auto; }
+::view-transition-group(morph) { animation-duration: .36s; animation-timing-function: cubic-bezier(.3, .7, .15, 1); }
+::view-transition-old(morph), ::view-transition-new(morph) { animation-duration: .28s; height: 100%; width: auto; }
 
 @media (max-width: 760px) {
   /* הסרגל התחתון מרחף */
@@ -101,5 +101,5 @@ a.hm-line:active, .subrail a:active, button.fl-line:active, button.sp-r:active {
 }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
-  .panel:hover, .strip:hover, .btn:active { transform: none !important; }
+  .btn:active { transform: none !important; }
 }
