@@ -20,7 +20,7 @@ jobs:
             const b = await chromium.launch({ channel: 'chrome' });
             const p = await b.newPage();
             await p.goto('https://yoadgo.github.io/FinanceAPP/', { waitUntil: 'domcontentloaded' });
-            for (const [name, q] of [['pub', 'pub?gid=0&single=true&output=csv']]) {
+            for (const [name, q] of [['pub', 'pub?output=csv']]) {
               const r = await p.evaluate(async u => { try { const x = await fetch(u + '&cb=' + Date.now(), { cache: 'no-store' }); return { s: x.status, t: await x.text() }; } catch (e) { return { e: String(e) }; } }, base + q);
               console.log(`::notice title=${name}::status=${r.s} len=${r.t ? r.t.length : 0} err=${r.e || ''}`);
               if (r.t) fs.writeFileSync(name + '.csv', r.t);
