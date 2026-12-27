@@ -33,7 +33,7 @@ jobs:
           cat > parse.mjs <<'JS'
           import fs from 'fs';
           import { parseCandles } from './js/engines/candles.js';
-          import { parseCsv } from './js/engines/pricesSheet.js';
+          import { parseCsv } from './js/ingest/csv.js';
           for (const n of ['pub']) {
             if (!fs.existsSync(n + '.csv')) continue;
             const out = parseCandles(parseCsv(fs.readFileSync(n + '.csv', 'utf8'))), k = Object.keys(out);
