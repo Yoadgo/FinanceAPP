@@ -1,0 +1,44 @@
+# בדיקה זמנית: האם דפדפן באתר יכול לקרוא את גיליון הנרות. נמחק אחרי הבדיקה.
+name: probe-candles
+on:
+  push:
+    branches: [claude/project-thread-cv94qe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i --no-save playwright-core@1
+      - run: |
+          cat > probe.cjs <<'JS'
+          const { chromium } = require('playwright-core');
+          const fs = require('fs');
+          const base = 'https://docs.google.com/spreadsheets/d/1lRAaCnWJ6hol6dxyib4Kyx9payelDUvTIBY9ouWzyWE/';
+          (async () => {
+            const b = await chromium.launch({ channel: 'chrome' });
+            const p = await b.newPage();
+            await p.goto('https://yoadgo.github.io/FinanceAPP/', { waitUntil: 'domcontentloaded' });
+            for (const [name, q] of [['export', 'export?format=csv&gid=0'], ['gviz', 'gviz/tq?tqx=out:csv&gid=0&headers=0']]) {
+              const r = await p.evaluate(async u => { try { const x = await fetch(u + '&cb=' + Date.now(), { cache: 'no-store' }); return { s: x.status, t: await x.text() }; } catch (e) { return { e: String(e) }; } }, base + q);
+              console.log(`::notice title=${name}::status=${r.s} len=${r.t ? r.t.length : 0} err=${r.e || ''}`);
+              if (r.t) fs.writeFileSync(name + '.csv', r.t);
+            }
+            await b.close();
+          })();
+          JS
+          node probe.cjs
+      - run: |
+          cat > parse.mjs <<'JS'
+          import fs from 'fs';
+          import { parseCandles } from './js/engines/candles.js';
+          import { parseCsv } from './js/engines/pricesSheet.js';
+          for (const n of ['export', 'gviz']) {
+            if (!fs.existsSync(n + '.csv')) continue;
+            const out = parseCandles(parseCsv(fs.readFileSync(n + '.csv', 'utf8'))), k = Object.keys(out);
+            const d = k.length ? [...out[k[0]].keys()].sort() : [];
+            console.log(`::notice title=parse-${n}::symbols=${k.length} days=${d.length} first=${d[0]} last=${d.at(-1)}`);
+          }
+          JS
+          node parse.mjs
