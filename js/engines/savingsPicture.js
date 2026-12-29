@@ -14,13 +14,14 @@
 
    הצפי לחודש שרץ, בשלוש שכבות, וכל שקל באחת בלבד:
      done  — מה שכבר נקלט בחודש הזה.
-     known — חוזר ועוד לא הופיע (משכורות, תשלומים, מנויים, הוראות קבע,
+     known — חוזר ועוד לא הופיע (משכורות, מתנה שמגיעה כל חודש, תשלומים, מנויים, הוראות קבע,
              העברה קבועה לחיסכון), הוצאות מתוכננות, תחנות הדירה.
      est   — ההוצאות המשתנות: מה שהוצא בחודשים המלאים האחרונים אחרי
              אותה נקודה בחודש. הממוצע הוא הצפי, והחודש הזול והיקר הם הטווח.
    ================================================================ */
 import { coverage, isFull, isSaving, monthOfBank, monthOfBill, monthOfDay, nextMonth } from './month.js';
 import { catOf, compact, flowMonths, monthFlow, ONCE_IN } from './flowView.js';
+import { monthlyGifts } from './savings.js';
 import { creditBucket } from './ingestPlan.js';
 import { net, BUCKET } from './spend.js';
 import { bySalaryMonth, effectiveMonthly } from './harel.js';
@@ -190,9 +191,10 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
 
   /* ── ידוע מראש ── */
   const seenSig = new Set(monthRows.map(r => sig(r.desc)));
-  const incomeFixed = recurring(history, f => f.incomeRows.filter(x => !ONCE_IN.includes(x.row.category)), row => sig(row.desc));
+  const gifts = monthlyGifts(eff, last3);
+  const incomeFixed = recurring(history, f => f.incomeRows.filter(x => !ONCE_IN.includes(x.row.category) || gifts.has(sig(x.row.desc))), row => sig(row.desc));
   incomeFixed.filter(g => !seenSig.has(g.key)).forEach(g => add({ id: `in-${g.key}`, group: 'known', dir: 'in',
-    label: g.row.category === 'משכורת' ? `משכורת, ${clean(g.row.desc)}` : clean(g.row.desc) || g.row.category,
+    label: g.row.category === 'משכורת' ? `משכורת, ${clean(g.row.desc)}` : g.row.category === 'מתנות' ? `מתנה חודשית, ${clean(g.row.desc)}` : clean(g.row.desc) || g.row.category,
     sub: `${g.n > 1 ? `לפי ${g.n} החודשים האחרונים` : 'כמו בחודש הקודם'}, בדרך כלל ב-${usualDay(month, g.offset)} לחודש`, v: g.amount, salary: g.row.category === 'משכורת' }));
 
   const bankFixed = recurring(history, f => f.runningRows.filter(x => !x.credit && !lump(x.row.desc)), row => sig(row.desc)).filter(g => g.amount > 0 && stable(g, 0.35));

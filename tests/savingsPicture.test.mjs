@@ -3,6 +3,7 @@ import { section, ok, eq } from './lib.mjs';
 import * as P from '../js/engines/savingsPicture.js';
 import { flowsOf } from '../js/engines/flowView.js';
 import { bankEffective, rowOf } from '../js/engines/spend.js';
+import { withMonths } from '../js/engines/month.js';
 
 let n = 0;
 const b = (date, desc, amount, bucket, category) => ({ id: `b${++n}`, date, desc, amount, bucket, category, freq: 'קבוע' });
@@ -85,6 +86,21 @@ section('חיסכון — החודש שרץ');
   eq(P.forecastMonth({ flows, eff, rows: [...data.rows, yearly('2025-11-01', '2026-11', 12), yearly('2026-11-01', '2026-12', 1)], today }).items.find(x => x.id === 'installments').v, 90, 'רכישה זהה שחוזרת לא נבלעת בקודמת');
   eq(P.nextUpdate('2026-12-26'), '2026-12-27', 'העדכון הבא'); eq(P.nextUpdate('2026-12-27'), '2027-01-04', 'מעבר שנה');
   eq(P.nextUpdate('2026-12-04'), '2026-12-16', 'באותו חודש');
+}
+
+section('חיסכון — מתנה שמגיעה כל חודש');
+{
+  /* בשבוע הראשון, ולכן שייכת לחודש שלפני. של נובמבר הגיעה באיחור, ב-14.12 */
+  const gifts = MONTHS.map(m => b(m === '2026-11' ? '2026-12-14' : `${next(m)}-07`, 'זיכוי מסבא', 700, 'הכנסה', 'מתנות')), late = gifts[5];
+  const others = [b('2026-10-20', 'זיכוי מדוד', 300, 'הכנסה', 'מתנות'), b('2026-11-20', 'זיכוי מדוד', 5000, 'הכנסה', 'מתנות'), b('2026-09-20', 'זיכוי מדוד', 300, 'הכנסה', 'מתנות')];
+  const run = (list, at = today) => { const X = flowsOf({ ...data, bank: [...bank, ...list] }); return { X, F: P.forecastMonth({ flows: X.flows, eff: X.eff, rows: data.rows, today: at }) }; };
+  const gift = R => R.F.items.filter(x => x.dir === 'in' && /סבא|דוד/.test(x.label)).map(x => `${x.group}:${x.v}`).join();
+  const moved = withMonths(gifts, { items: { [late.id]: '2026-11' } }), R = run([...moved, ...others]);
+  eq(gift(R), 'known:700', 'בצפי פעם אחת, והמתנה המאוחרת לא נספרת בחודש שרץ');
+  eq(R.F.items.find(x => /סבא/.test(x.label)).sub.includes('ב-7 לחודש'), true, 'מועד: בשבוע הראשון');
+  eq(R.X.flows.find(f => f.month === '2026-12').expIncome, 10700, 'אותו צפי בעו"ש: המשכורת והמתנה');
+  eq(gift(run([...moved, b('2027-01-07', 'זיכוי מסבא', 700, 'הכנסה', 'מתנות')], '2027-01-08')), 'done:700', 'אחרי שהגיעה: בפועל, ולא שוב בצפי');
+  eq(gift(run(moved.filter((_, i) => i !== 4))), '', 'חסרה באחד משלושת החודשים האחרונים: לא קבועה');
 }
 
 section('חיסכון — תיקוני המבקר');

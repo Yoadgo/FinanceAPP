@@ -9,18 +9,20 @@
    ================================================================ */
 import * as store from '../../core/store.js';
 import { rowOf, catMap } from '../../engines/spend.js';
+import { withMonths } from '../../engines/month.js';
 
 let cache = null;
 
 export async function loadSpend({ force = false } = {}) {
   if (cache && !force) return cache;
-  const [expenses, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, imports, monthPlan, savingsLog] = await Promise.all([
-    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'), store.get('settings', 'bankNotes'), store.get('settings', 'house'), store.list('imports'), store.get('settings', 'monthPlan'), store.get('settings', 'savingsLog'),
+  const [expenses, bankDocs, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, imports, monthPlan, savingsLog, bankMonth] = await Promise.all([
+    store.list('expenses'), store.list('bank'), store.list('categories'), store.list('rules'), store.get('settings', 'loans'), store.get('settings', 'oneOff'), store.get('settings', 'offsets'), store.get('settings', 'planned'), store.get('settings', 'bankNotes'), store.get('settings', 'house'), store.list('imports'), store.get('settings', 'monthPlan'), store.get('settings', 'savingsLog'), store.get('settings', 'bankMonth'),
   ]);
+  const bank = withMonths(bankDocs, bankMonth);
   const rows = expenses.map(d => rowOf(d, oneOff, offsets));
   /* עד מתי נקלט העו"ש: סוף התקופה של הקובץ, גם אם לא הייתה תנועה ביום הזה */
   const bankTo = imports.filter(i => !i.voided && i.status === 'ok' && i.kind === 'bank' && i.range).reduce((d, i) => ((i.range.to || '') > d ? i.range.to : d), '');
-  cache = { bankTo, expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, monthPlan, savingsLog, cats: catMap(categories, rows) };
+  cache = { bankTo, expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, monthPlan, savingsLog, bankMonth, cats: catMap(categories, rows) };
   return cache;
 }
 
@@ -65,6 +67,15 @@ export async function setBankNotes(data, items) {
   const before = items.map(({ id }) => ({ id, note: bankNote(data, id) }));
   await store.patch('settings', 'bankNotes', Object.fromEntries(items.map(({ id, note }) => [`items.${id}`, note ? { note } : null])));
   items.forEach(({ id, note }) => { cur[id] = note ? { note } : null; });
+  return before;
+}
+
+/* ── לאיזה חודש שייכת תנועה ── month = 'YYYY-MM' · null = לפי התאריך.
+   settings/bankMonth, אותו דפוס. מחזיר את הקודם, לביטול. */
+export async function setBankMonth(data, id, month) {
+  const before = await setItem(data, 'bankMonth', 'bankMonth', id, month);
+  const r = data.bank.find(x => x.id === id);
+  if (r) { if (month) r.forMonth = month; else delete r.forMonth; }
   return before;
 }
 

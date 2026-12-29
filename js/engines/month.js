@@ -6,6 +6,8 @@
      אשראי            — החודש שלפני החיוב, כלומר החודש שבו קנינו.
      תנועה בחשבון     — עד ה-12 בחודש שייכת לחודש הקודם.
      העברה לחיסכון או לתיק — עד ה-15.
+     תנועה ששויכה ביד לחודש אחר (forMonth, settings/bankMonth) — החודש שנבחר.
+       לכסף שהגיע מאוחר מהרגיל (יועד, 29.12.2026). התאריך עצמו לא משתנה.
 
    נובמבר = קניות האשראי של נובמבר + החשבון מ-13.11 עד 12.12.
    חודש חלקי = חודש שהעו"ש עוד לא מכסה את כולו, או שחסר חלק מהפירוט של
@@ -24,7 +26,15 @@ export function monthOfDay(date, until = BANK_DAY) {
   const d = String(date), m = d.slice(0, 7);
   return Number(d.slice(8, 10)) <= until ? prevMonth(m) : m;
 }
-export const monthOfBank = r => monthOfDay(r.date, isSaving(r) ? SAVE_DAY : BANK_DAY);
+/* לפי התאריך בלבד, בלי השיוך הידני */
+export const monthByDate = r => monthOfDay(r.date, isSaving(r) ? SAVE_DAY : BANK_DAY);
+export const monthOfBank = r => r.forMonth || monthByDate(r);
+/* doc = settings/bankMonth ‏{ items: { [מזהה תנועה]: 'YYYY-MM' } }. השדה נוסף
+   בזיכרון בלבד: רשימת השדות של bank סגורה בכללים, וקליטה חוזרת לא דורסת אותו. */
+export function withMonths(bank, doc) {
+  const items = (doc && doc.items) || {};
+  return bank.map(r => (items[r.id] ? { ...r, forMonth: items[r.id] } : r));
+}
 export const monthOfBill = billing => (billing ? prevMonth(billing) : '');
 
 /* הימים בחשבון ששייכים לחודש */
