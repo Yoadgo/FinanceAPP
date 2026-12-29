@@ -18,6 +18,16 @@ section('חודש — הגבול');
   eq(`${M.monthOfBill('2026-12')}|${M.monthOfBill('2027-01')}|${M.monthOfBill('')}`, '2026-11|2026-12|', 'חיוב אשראי שייך לחודש שלפניו');
 }
 
+section('חודש — שיוך ידני');
+{
+  const late = r('2026-12-14', 700, 'מתנות'), [a, b] = M.withMonths([late, r('2026-12-20', 5)], { items: { [late.id]: '2026-11', x: null } });
+  eq(`${M.monthOfBank(late)}|${M.monthOfBank(a)}|${M.monthByDate(a)}|${M.monthOfBank(b)}`, '2026-12|2026-11|2026-12|2026-12', 'רק התנועה ששויכה עוברת חודש');
+  eq(`${a.date}|${late.forMonth}`, '2026-12-14|undefined', 'התאריך והמסמך המקורי לא משתנים');
+  eq(M.withMonths([late], null)[0], late, 'בלי מסמך שיוך אין שינוי');
+  const { flows } = F.flowsOf({ bank: [a, b], expenses: [], rows: [], offsets: null, oneOff: null });
+  eq(flows.map(f => `${f.month}:${f.income}`).join(), '2026-11:700,2026-12:5', 'והעו"ש סופר אותה שם, פעם אחת');
+}
+
 section('חודש — מלא או חלקי');
 {
   const bank = [r('2026-10-13', 1), r('2026-12-10', 1)], full = (m, until) => M.isFull(m, M.coverage(bank, until));

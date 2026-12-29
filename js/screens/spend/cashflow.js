@@ -149,7 +149,7 @@ function rowsPanel(f, flows, data, set, redraw) {
   const rows = type ? lines(type.rows.slice()) : ui.line === 'all' ? lines(bankRows) : ui.line === 'in' ? f.incomeRows.map(x => x.row).sort(byDate).map(asBank) : parts(ui.line);
   const col = {
     date: { key: 'date', label: 'תאריך', render: r => (r.bank ? num(dm(r.date), 'muted') : h('span', { class: 'small muted' }, 'אשראי')) },
-    desc: { key: 'desc', label: 'תיאור', render: r => h('span', { class: 'sp-clip', title: r.desc }, r.desc, r.n ? h('span', { class: 'small muted' }, r.n === 1 ? ' שורה אחת' : ` ${r.n} שורות`) : null, r.sub ? h('span', { class: 'small muted' }, ` ${r.sub}`) : null, r.bank && bankNote(data, r.id) ? h('span', { class: 'small muted' }, ` ${bankNote(data, r.id)}`) : null) },
+    desc: { key: 'desc', label: 'תיאור', render: r => h('span', { class: 'sp-clip', title: r.desc }, r.desc, r.n ? h('span', { class: 'small muted' }, r.n === 1 ? ' שורה אחת' : ` ${r.n} שורות`) : null, r.sub ? h('span', { class: 'small muted' }, ` ${r.sub}`) : null, r.bank && r.bank.forMonth ? h('span', { class: 'small muted' }, ` שויכה ל${monthName(r.bank.forMonth)}`) : null, r.bank && bankNote(data, r.id) ? h('span', { class: 'small muted' }, ` ${bankNote(data, r.id)}`) : null) },
     v: { key: 'v', label: 'סכום', num: true, render: r => num(ils(r.v, { sign: true }), r.v > 0 ? 'up' : '') },
     b: { key: 'b', label: 'נספר כ', render: r => { const b = r.bank && r.bank.effBucket; return r.sub ? chip('לא נספר') : b ? chip(BUCKET_NAME[b] || b, BUCKET_KIND[b]) : chip(r.bank ? 'לא סווג' : 'הוצאה', r.bank ? 'attn' : ''); } },
   };

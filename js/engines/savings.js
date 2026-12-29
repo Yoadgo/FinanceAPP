@@ -7,7 +7,8 @@
    בחודש שייך לחודש הקודם (יועד, 26.12.2026; קודם: מועד החיוב).
 
      הכנסה צפויה  = הכנסות שכבר נכנסו + הכנסות קבועות מהחודש הקודם
-                    שעוד לא הגיעו (בלי מתנות והחזרי ביטוח, ONCE_IN)
+                    שעוד לא הגיעו (בלי מתנות והחזרי ביטוח, ONCE_IN,
+                    חוץ ממתנה שמגיעה כל חודש, monthlyGifts)
      צריכה צפויה  = צריכה שכבר יצאה + חיובים קבועים מהחודש הקודם שעוד
                     לא ירדו
      חיסכון צפוי  = הכנסה צפויה − צריכה צפויה
@@ -26,6 +27,19 @@ const bk = r => r.effBucket || r.bucket;
    לצפי, גם אם הכלל של הבנק סימן אותן "קבוע". השמות כמו ב-BANK_KINDS (בדיקה). */
 export const ONCE_IN = ['מתנות', 'החזר מביטוח'];
 const sig = desc => String(desc || '').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();
+/* מתנה שמגיעה כל חודש (יועד, 29.12.2026): אותו שולח וכמעט אותו סכום בכל אחד
+   מהחודשים שהתקבלו (שלושת האחרונים). רק היא נכנסת לצפי של החודש. מחזיר חתימות. */
+export function monthlyGifts(bank, months) {
+  const by = new Map();
+  if (months.length < 3) return new Set();
+  bank.forEach(r => {
+    const i = months.indexOf(monthOfBank(r));
+    if (i < 0 || r.category !== 'מתנות' || bk(r) !== 'הכנסה' || !(r.amount > 0)) return;
+    const k = sig(r.desc), per = by.get(k) || by.set(k, months.map(() => 0)).get(k);
+    per[i] += r.amount;
+  });
+  return new Set([...by].filter(([, per]) => Math.min(...per) > 0 && Math.max(...per) - Math.min(...per) <= Math.min(...per) * 0.1).map(([k]) => k));
+}
 
 /* bank:   [{ date, desc, amount (+נכנס/−יצא), bucket, freq }]
    credit: [{ billingKey 'YYYY-MM', charge, category }]  — דלי נגזר מהקטגוריה
@@ -48,7 +62,8 @@ export function monthSavings({ month, bank = [], credit = [], goal = 0, creditBu
 
   /* קבועות מהחודש הקודם שעוד לא הופיעו החודש — לפי "חתימת" התיאור */
   const seen = new Set(bank.filter(inMonth).map(r => sig(r.desc)));
-  const pendingFixed = bank.filter(r => inPrev(r) && r.freq === 'קבוע' && !ONCE_IN.includes(r.category) && !seen.has(sig(r.desc)));
+  const gifts = monthlyGifts(bank, [prevMonth(prevMonth(prev)), prevMonth(prev), prev]);
+  const pendingFixed = bank.filter(r => inPrev(r) && r.freq === 'קבוע' && (!ONCE_IN.includes(r.category) || gifts.has(sig(r.desc))) && !seen.has(sig(r.desc)));
   const expIncome = pendingFixed.filter(r => bk(r) === 'הכנסה').reduce((s, r) => s + r.amount, 0);
   const expSpend = pendingFixed.filter(r => bk(r) === 'צריכה').reduce((s, r) => s - r.amount, 0);
 

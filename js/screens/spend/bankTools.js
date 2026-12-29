@@ -11,9 +11,10 @@ import { ils } from '../../core/format.js';
 import * as store from '../../core/store.js';
 import { BUCKET } from '../../engines/spend.js';
 import * as V from '../../engines/pendingView.js';
-import { applyLocal, markOneOff, setOffset, setBankNotes, bankNote, setHouse } from './data.js';
+import { applyLocal, markOneOff, setOffset, setBankNotes, bankNote, setHouse, setBankMonth } from './data.js';
 import { hasHouse, HOUSE_CAT } from '../../engines/house.js';
-import { catPicker, ensureCategory, dm } from './common.js';
+import { monthByDate, nextMonth, prevMonth } from '../../engines/month.js';
+import { catPicker, ensureCategory, dm, monthName } from './common.js';
 
 const signed = v => ils(v, { digits: 0, sign: true });
 const count = n => (n === 1 ? 'תנועה אחת' : `${n.toLocaleString('he-IL')} תנועות`);
@@ -106,7 +107,7 @@ export function bankForm({ picked, side, start = null, data, redraw, onKind = ()
   }
 
   show();
-  return { el: h('div', { class: 'bt-form' }, chips, hint, extra, solo ? linkedList(solo, data, redraw) : null),
+  return { el: h('div', { class: 'bt-form' }, chips, hint, extra, solo ? linkedList(solo, data, redraw) : null, solo ? monthPick(solo, data, redraw) : null),
     update: () => { if (kind && kind.offset) show(); else label(); } };
 }
 
@@ -116,6 +117,21 @@ function houseSelect(data, now) {
   const list = o => Object.entries(o || {}).filter(([, v]) => v).map(([id, v]) => h('option', { value: id, selected: id === now ? true : null }, v.label));
   return h('select', { class: 'btn sm', 'aria-label': 'על מה בדירה' }, h('option', { value: '' }, 'על מה? לא חובה'),
     h('optgroup', { label: 'תשלום לקבלן' }, list(data.house.stations)), h('optgroup', { label: 'עלויות' }, list(data.house.costs)));
+}
+
+/* כסף שהגיע מאוחר או מוקדם מהרגיל: לשייך לחודש שלפני או אחרי. נשמר מיד. */
+function monthPick(r, data, redraw) {
+  const own = monthByDate(r), now = r.forMonth || own, months = [...new Set([prevMonth(own), own, nextMonth(own), now])].sort();
+  const pick = h('select', { class: 'btn sm', 'aria-label': 'לאיזה חודש התנועה שייכת', onchange: async () => {
+    const to = pick.value === own ? null : pick.value;
+    pick.disabled = true;
+    try {
+      const before = await setBankMonth(data, r.id, to);
+      toast(`התנועה נספרת ב${monthName(to || own)}`, { onUndo: async () => { try { await setBankMonth(data, r.id, before); redraw(); } catch (e) { toast(`הביטול נכשל: ${e.message || e}`); } } });
+      redraw();
+    } catch (e) { pick.disabled = false; pick.value = now; toast(`השמירה נכשלה: ${e.message || e}`); }
+  } }, months.map(m => h('option', { value: m, selected: m === now ? true : null }, `${monthName(m)}${m === own ? ' (לפי התאריך)' : ''}`)));
+  return h('label', { class: 'pn-extra small' }, 'נספרת בחודש', pick);
 }
 
 /* ההוצאות שהתנועה כבר קוזזה מולן, עם הסרה. */
