@@ -195,6 +195,8 @@ section('חיסכון — בדיקה לאחור ובלי נתונים');
   eq(show(run(yes({ month: '2027-01' }))), '|', 'אושר לחודש הבא: לא נספר החודש, ולא נשאל שוב');
   const no = run({ extra: { items: { z: { month: '2026-12', kind: 'no', rare: 'לימודים', label: 'לימודים', amount: 0 } } } });
   eq(`${show(no)}|${P.totals(no.items).before === P.totals(run().items).before}`, '||true', 'נדחה: לא מוצג ולא משנה סכום');
+  const said = month => show(run({ extra: { items: { z: { month, kind: 'no', rare: 'לימודים', label: 'לימודים', amount: 0 } } } }));
+  eq(`${said('2026-12')}#${said('2026-11')}`, '|#|לימודים:8000+5000', '"לא צפוי" בתוקף עד תשלום חדש: תשלום של נובמבר אחרי החלטה מנובמבר נשאל שוב');
   const paid = flowsOf({ ...data, bank: [...bank, ...odd, b('2026-12-20', 'שכר לימוד ג', -5500, 'צריכה', 'לימודים')] });
   eq(`${show(run({}, paid))}#${show(run(yes(), paid))}`, '|#known:0|', 'כבר ירד, גם בסכום אחר: רק בפועל');
   const often = flowsOf({ ...data, bank: [...bank, ...odd, b('2026-10-05', 'שכר לימוד ד', -5000, 'צריכה', 'לימודים')] });
