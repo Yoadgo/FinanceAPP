@@ -1,7 +1,7 @@
 /* שעות המסחר ומיזוג מחירים חיים (engines/marketHours.js, engines/quotes.js) */
 import { section, ok, eq } from './lib.mjs';
 import { usSession } from '../js/engines/marketHours.js';
-import { parseFinnhubQuote, mergeQuotes, ilDay } from '../js/engines/quotes.js';
+import { parseFinnhubQuote, mergeQuotes, ilDay, nyMs, priceStamp, oldestStamp, stampText } from '../js/engines/quotes.js';
 
 section('שעות המסחר בניו יורק');
 /* 30.9.2026 — יום רביעי. ניו יורק ב-EDT (UTC−4) */
@@ -34,3 +34,14 @@ const old = mergeQuotes(sheet, { IVV: { price: 700, changePct: 0, at: Date.parse
 eq(old.prices.IVV.price, 760, 'מחיר "חי" ישן מהגיליון — לא גובר');
 eq(ilDay(Date.parse('2026-09-30T22:30:00Z')), '2026-10-01', 'היום לפי שעון ישראל (01:30 בלילה = יום למחרת)');
 eq(Object.keys(mergeQuotes(null, {}).prices).length, 0, 'בלי גיליון ובלי חי — ריק, לא קורס');
+
+section('"נכון ל-"');
+eq(new Date(nyMs('2026-09-30', 9 * 60 + 30)).toISOString(), '2026-09-30T13:30:00.000Z', '9:30 בניו יורק בקיץ');
+eq(new Date(nyMs('2026-12-02', 9 * 60 + 30)).toISOString(), '2026-12-02T14:30:00.000Z', '9:30 בניו יורק בחורף');
+const liveStamp = priceStamp({ price: 1, src: 'live', at: Date.parse('2026-12-02T15:05:00Z') }, null, null);
+eq(stampText(liveStamp, Date.parse('2026-12-02T15:06:00Z')), '17:05', 'מחיר חי מהיום: שעה בישראל');
+const sheetStamp = priceStamp({ price: 1, src: 'sheet', asOf: '2026-12-02' }, null, { date: '2026-12-02', minutes: 960 });
+eq(stampText(sheetStamp, Date.parse('2026-12-03T10:00:00Z')), '2.12, 23:00', 'גיליון: זמן העסקה, לא זמן המשיכה');
+eq(stampText(priceStamp({ price: 1, src: 'sheet', asOf: '2026-12-01' }, null, { date: '2026-12-02', minutes: 960 })), '1.12', 'מחיר שנשאר מיום קודם: רק התאריך שלו');
+eq(stampText(priceStamp(null, [{ date: '2026-12-01', close: 5 }], null)), '1.12', 'בלי מחיר: הסגירה האחרונה בהיסטוריה');
+eq(oldestStamp([liveStamp, null, sheetStamp]).at, sheetStamp.at < liveStamp.at ? sheetStamp.at : liveStamp.at, 'כמה ניירות: הזמן הישן ביותר');

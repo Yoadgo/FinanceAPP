@@ -13,12 +13,13 @@ import { emptyState, errorState, loading, note } from '../ui/components.js';
 import { toast } from '../ui/toast.js';
 import { pastSummary, nextSummary } from './homeSaving.js';
 import { timeChart } from '../ui/charts.js';
-import { readout } from '../ui/scrub.js';
+import { readout, stopScrub } from '../ui/scrub.js';
 import { diff, indexAt } from '../engines/measure.js';
 import { hrefOf } from '../core/routes.js';
 import { ils, usd, pct, todayIso } from '../core/format.js';
 import * as store from '../core/store.js';
 import * as live from '../core/live.js';
+import { followPrices, asOfNote } from './liveView.js';
 import { session } from '../core/auth.js';
 import * as S from '../engines/spend.js';
 import * as F from '../engines/flowView.js';
@@ -82,9 +83,26 @@ function draw(el, D) {
   const P = portfolioOf(D);
   mount(el, head(has ? monthRule(currentMonth(today), false) : null),
     h('div', { class: 'one one-home' },
-      has ? h('div', { class: 'hm-row hm-top' }, pastSummary(S), nextSummary(S), portfolioPanel(P))
+      has ? h('div', { class: 'hm-row hm-top' }, pastSummary(S), nextSummary(S), portfolioPanel(P, D))
         : h('section', { class: 'panel' }, emptyState({ title: 'החיסכון יופיע אחרי קליטת העו"ש והאשראי', text: 'כמה עבר לחיסכון בכל חודש, וכמה צפוי לעבור בחודש הקרוב.', actions: [h('a', { class: 'btn sm', href: hrefOf('ingest', 'upload') }, 'לקליטת קובץ')] })),
       h('div', { class: 'hm-row hm-low' }, assetsPanel(D, P), spendPanel(done ? full : every, month), loansPanel(D), waitingPanel(D, F.looseRefunds(eff)))));
+  follow(el, D, has ? P : null);
+}
+
+/* מחיר שזז מחליף רק את שני החלקים שתלויים בו: התיק וכמה יש לנו */
+function follow(el, D, shown) {
+  let portfolio = shown;
+  followPrices(el, D.inv.positions.map(p => p.symbol), () => {
+    const P = portfolioOf(D), assets = el.querySelector('.hm-low > .panel');
+    if (portfolio && portfolio.panel && portfolio.panel.isConnected) {
+      const old = portfolio, next = portfolioPanel(P, D);
+      old.panel.replaceWith(next);
+      if (old.chart) old.chart.then(c => { if (c) { stopScrub(old.box); c.remove(); } });
+      portfolio = P;
+    }
+    if (assets) assets.replaceWith(assetsPanel(D, P));
+    follow(el, D, portfolio);
+  });
 }
 
 /* ── על מה הוצאנו ── */
@@ -117,22 +135,23 @@ function portfolioOf({ inv, market }) {
   return { net, line, debt, held, problem, rate };
 }
 
-function portfolioPanel(P) {
+function portfolioPanel(P, D) {
   const { net, line, held, problem } = P, box = h('div', { class: 'chart' }), key = h('div');
   const read = w => { const i = w ? indexAt(line, w.time) : line.length - 1, span = w && w.from, v = span ? diff(line, indexAt(line, w.from), i) : line[i] ? line[i].value : null; readout(key, [{ label: 'שווי', color: '--s-1', text: usd(v, { digits: 0, sign: !!span }), cls: span ? dir(v) : '' }], w, '12 חודשים'); };
   if (line.length > 1) {
     read(null);
-    timeChart(box, { series: [{ name: 'תיק ההשקעות', color: '--s-1', kind: 'area', data: line }], format: v => `$${(v / 1000).toFixed(0)}K`, wheel: false, onScrub: read }).catch(e => mount(box, errorState({ title: 'הגרף לא נטען', error: e })));
+    P.box = box;
+    P.chart = timeChart(box, { series: [{ name: 'תיק ההשקעות', color: '--s-1', kind: 'area', data: line }], format: v => `$${(v / 1000).toFixed(0)}K`, wheel: false, onScrub: read }).catch(e => mount(box, errorState({ title: 'הגרף לא נטען', error: e })));
   }
   const change = (label, v, p) => (v === null ? null : h('div', { class: 'hm-sec' }, h('small', null, label), h('span', { class: dir(v) }, num(usd(v, { digits: 0, sign: true })), p === null ? null : h('small', { class: 'num' }, pct(p, { sign: true })))));
-  return panel('תיק ההשקעות', more('לפירוט', 'invest', 'holdings'),
+  return (P.panel = panel('תיק ההשקעות', more('לפירוט', 'invest', 'holdings'),
     h('div', { class: 'panel-b hm-past' },
       net === null ? h('p', { class: 'small muted' }, problem ? `שווי התיק לא חושב: ${problem}` : 'עוד לא נקלטו תנועות השקעה.')
         : [h('div', { class: 'hm-hero' },
-          h('div', { class: 'hm-main' }, h('small', null, 'שווי התיק'), h('span', { class: 'hm-v' }, num(usd(net, { digits: 0 })))),
+          h('div', { class: 'hm-main' }, h('small', null, 'שווי התיק'), h('span', { class: 'hm-v' }, num(usd(net, { digits: 0 }))), asOfNote(D.inv.positions.map(p => p.symbol), D.market.history)),
           change('שינוי היום', held.dayUsd, held.dayPct),
           change('רווח על מה שמוחזק', held.pnl, held.pnlPct)),
-        line.length > 1 ? h('div', { class: 'hm-year hm-grow' }, key, h('div', { class: 'hm-plot' }, box)) : null]));
+        line.length > 1 ? h('div', { class: 'hm-year hm-grow' }, key, h('div', { class: 'hm-plot' }, box)) : null])));
 }
 
 /* ── כמה יש לנו ── */

@@ -25,6 +25,7 @@ import { investSeries } from '../../engines/series.js';
 import { priceFrom, valuePositions, summarizeHoldings, holdingsSeries } from '../../engines/holdingsSummary.js';
 import { groupBySymbol } from '../../engines/holdingsGroup.js';
 import * as liveApi from '../../core/live.js';
+import { asOfNote } from '../liveView.js';
 import { BENCHMARK } from '../../config.js';
 
 let filter = 'all';
@@ -72,7 +73,7 @@ function draw(el, inv, market, live) {
   const filters = h('div', { class: 'seg', role: 'group', 'aria-label': 'תיק' },
     ['all', ...inv.portfolios].map(p => h('button', { type: 'button', 'aria-pressed': String(filter === p), onclick: () => { filter = p; draw(el, inv, market, liveApi.snapshot()); } }, p === 'all' ? 'כל התיקים' : p)));
 
-  let strip = buildStrip(pos, sum0, series);
+  let strip = buildStrip(pos, sum0, series, market.history);
   const warn = live && live.refreshError ? note(`המחירים לא רועננו: ${live.refreshError}.`, { kind: 'info' }) : null;
   const list = groupBySymbol(pos);
   const pie = l => donut(l.map(p => ({ label: p.symbol, value: p.value })), { label: 'חלוקת התיק' });
@@ -97,7 +98,7 @@ function draw(el, inv, market, live) {
     if (first) { first = false; return; }            // התמונה הראשונה כבר מצוירת
     if (!el.isConnected || !strip.isConnected) { if (unsubLive) { unsubLive(); unsubLive = null; } return; }
     const next = positionsNow(inv, market, snap);
-    const ns = buildStrip(next, summarizeHoldings(next), series);
+    const ns = buildStrip(next, summarizeHoldings(next), series, market.history);
     strip.replaceWith(ns);
     strip = ns;
     const grouped = groupBySymbol(next), nr = pie(grouped);
@@ -117,7 +118,7 @@ function draw(el, inv, market, live) {
 }
 
 /* ── שלושת המספרים ── */
-function buildStrip(pos, s, series) {
+function buildStrip(pos, s, series, history) {
   const missing = s.unpriced.length ? s.unpriced.join(', ') : null;
   const debt = series && series.debt >= 1 ? series.debt : 0;
   const cash = series && series.cash >= 1 ? series.cash : 0;
@@ -125,7 +126,7 @@ function buildStrip(pos, s, series) {
   const priced = pos.filter(p => !p.atCost), moved = priced.filter(p => p.change !== null);
   const stale = s.asOf && s.asOf !== todayIso() ? `, נכון ל-${day(s.asOf)}` : '';
   return h('div', { class: 'strip lead' },
-    kpi({ label: 'שווי התיק', value: usd(s.value, { digits: 0 }), ctx: valueCtx.length ? valueCtx.map(t => h('div', null, t)) : null, trace: {
+    kpi({ label: 'שווי התיק', value: usd(s.value, { digits: 0 }), ctx: [h('div', null, asOfNote(pos.map(p => p.symbol), history)), ...valueCtx.map(t => h('div', null, t))], trace: {
       title: 'שווי התיק', total: s.value, totalText: usd(s.value, { digits: 0 }),
       formula: 'כמות × המחיר האחרון, לכל נייר. נייר בלי מחיר נספר לפי מה ששולם עליו.',
       parts: pos.map(p => ({ label: `${p.symbol} · ${p.portfolio}`, src: p.atCost ? 'לפי עלות, אין מחיר' : `${fq(p.qty)} × ${usd(p.price, { digits: 2 })} · ${day(p.priceAsOf)}`, valueText: usd(p.value) })),

@@ -22,6 +22,7 @@ import { hrefOf, stockHref } from '../../core/routes.js';
 import { companyName, logoUrl } from '../../core/companies.js';
 import * as store from '../../core/store.js';
 import * as liveApi from '../../core/live.js';
+import { followPrices, stopFollow, asOfNote } from '../liveView.js';
 import { loadInvest, loadMarket, hasHistory, autoHistoryError } from './data.js';
 import { efficiency } from '../../engines/efficiency.js';
 import { symbolsIndex, currentThesis } from '../../engines/journal.js';
@@ -54,6 +55,7 @@ let selected = null, mode = null, pickN = null, ma = true;
 const tab = { trades: 'trade', whole: 'sum' }, range = { trades: 'trade', whole: 'all' };
 
 export async function render(el, ctx) {
+  stopFollow(el);
   const fromHash = decodeURIComponent(String(location.hash).split('/')[3] || '').toUpperCase();
   if (/^[A-Z][A-Z0-9.]{0,9}$/.test(fromHash) && fromHash !== selected) open(fromHash);
   mount(el, h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'כרטיס נייר')), loading('kpis'), loading('card'), loading('table'));
@@ -105,16 +107,23 @@ function draw(el, ctx, data) {
     h('div', { class: 'one one-stock' },
       h('div', { class: 'st-main' }, chartPanel(X), sidePanel(X)),
       h('div', { class: 'st-bot' }, view === 'trades' ? [rangesPanel(X), afterPanel(X)] : [C.lots.length > 1 && C.price ? lotsPanel(X) : rangesPanel(X), gainPanel(X)], thesisPanel(X))));
+  /* מחיר שזז: הכרטיס מחושב ומצויר מחדש */
+  followPrices(el, [selected], () => {
+    data.live = liveApi.snapshot(); data.cards = {};
+    if (data.journal) data.journal = data.journal.reprice();
+    draw(el, ctx, data);
+  });
 }
 
 /* ── הכותרת: מי הנייר, איזו תצוגה, ומעבר לנייר אחר ── */
 function header({ sym, quote, held, trades, view, data, redraw }, go) {
+  const stamp = quote ? asOfNote([sym], data.market.history) : null;
   const last = trades[trades.length - 1], logo = logoUrl(sym);
   const seg = [['trades', 'הטריידים'], ['whole', 'המניה בכללותה']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(view === k), onclick: () => { mode = k; redraw(); } }, l));
   return h('div', { class: 'world-head st-head' },
     h('span', { class: 'st-logo', 'aria-hidden': 'true' }, logo ? h('img', { src: logo, alt: '' }) : sym.slice(0, 2)),
     h('h1', null, num(sym), h('small', null, companyName(sym))),
-    quote ? h('span', { class: 'st-px' }, px2(quote.price), quote.change === null ? null : num(pct(quote.change), dirClass(quote.change))) : h('span', { class: 'muted' }, 'אין מחיר'),
+    quote ? h('span', { class: 'st-px' }, px2(quote.price), quote.change === null ? null : num(pct(quote.change), dirClass(quote.change)), stamp) : h('span', { class: 'muted' }, 'אין מחיר'),
     last ? chip(held ? `מוחזק ${last.calDays ? daysText(last.calDays) : 'מהיום'}` : `לא מוחזק מ-${day(last.end)}`, held ? 'accent' : '') : null,
     h('div', { class: 'seg st-views', role: 'group', 'aria-label': 'תצוגה' }, seg), symbolPicker(data.index, go));
 }

@@ -49,6 +49,7 @@
 .tick.flash-down { animation: flash-down 1.2s ease-out; }
 @keyframes flash-up { from { background: rgba(61, 220, 132, .28); } to { background: transparent; } }
 @keyframes flash-down { from { background: rgba(255, 122, 125, .28); } to { background: transparent; } }
+.asof-note { color: var(--muted); font-size: 11.5px; font-weight: 400; white-space: nowrap; }
 .ticker a.asof { text-decoration: none; }
 .ticker a.asof:hover { color: var(--chrome-fg); }
 .ticker .asof.live { color: #3ddc84; display: inline-flex; align-items: center; gap: 6px; }
