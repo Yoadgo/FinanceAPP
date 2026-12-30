@@ -20,7 +20,7 @@ export function homeMonth(flows, full) {
 }
 
 export function plannedItems(doc) {
-  return Object.entries((doc && doc.items) || {}).filter(([, v]) => v).map(([id, v]) => ({ id, month: v.month, label: v.label || '', amount: Number(v.amount) || 0 }))
+  return Object.entries((doc && doc.items) || {}).filter(([, v]) => v).map(([id, v]) => ({ id, month: v.month, label: v.label || '', amount: Number(v.amount) || 0, ...(v.rare ? { rare: v.rare } : {}) }))
     .sort((a, b) => a.month.localeCompare(b.month) || b.amount - a.amount);
 }
 

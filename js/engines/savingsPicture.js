@@ -190,7 +190,7 @@ export function creditSeen(imports, month) {
    planned = settings/planned · extra = settings/monthPlan (הכנסה / חיסכון
    שהוסיפו) · stations = houseView.stations · loans = loansView.loans.
    מחזיר פריטים; הסכומים מסוכמים ב-totals, כדי שאפשר להחריג פריט. */
-export function forecastMonth({ flows, eff, rows, pots = [], loans = [], stations = [], planned = null, extra = null, bankTo = '', cal = new Set(), seen = {}, today }) {
+export function forecastMonth({ flows, eff, rows, pots = [], loans = [], stations = [], planned = null, extra = null, bankTo = '', cal = new Set(), seen = {}, sticky = [], today }) {
   const month = currentMonth(today), cover = coverage(eff, bankTo);
   const full = flows.filter(f => f.month < month && isFull(f.month, cover) && f.creditKnown !== false);
   const history = full.slice(-HISTORY), last3 = history.slice(-3).map(f => f.month);
@@ -222,6 +222,8 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
 
   /* ── ידוע מראש ── */
   const plans = Object.entries((planned && planned.items) || {}).filter(([, v]) => v);
+  /* קטגוריה שהוכרעה פעם (אושרה או "לא צפוי") נשארת נדירה, גם אם תשלום נוסף הגיע */
+  const rareCats = [...new Set([...sticky, ...plans.map(([, v]) => v.rare), ...Object.values((extra && extra.items) || {}).map(v => v && v.rare)].filter(Boolean))];
   const seenSig = new Set(monthRows.map(r => sig(r.desc)));
   const gifts = monthlyGifts(eff, last3);
   const incomeFixed = recurring(history, f => f.incomeRows.filter(x => !ONCE_IN.includes(x.row.category) || gifts.has(sig(x.row.desc))), row => sig(row.desc));
@@ -248,7 +250,7 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
   if (subs.length) add({ id: 'subs', group: 'known', dir: 'out', label: 'מנויים שעוד לא חויבו', sub: listOf(subs.map(s => s.name)), v: sum(subs, s => s.amount) });
 
   /* הוצאה מתוכננת שכבר ירדה: אותו סכום, עד 1%, בקנייה או בתנועה של החודש. כל שורה מתאימה להוצאה אחת */
-  const rareRow = rareIn(history, bankKeys, lump, plans.filter(([, v]) => v.rare && v.month === month).map(([, v]) => v.rare));
+  const rareRow = rareIn(history, bankKeys, lump, rareCats);
   const paidRows = [
     ...credit.filter(r => !(r.noteKind === 'installment' && r.installment > 1) && !subsAll.has(`${r.card}|${r.norm}`)).map(r => ({ date: r.date, name: r.norm, of: [net(r), Number(r.amount) || 0] })),
     ...bankSpend.filter(x => !bankKeys.has(sig(x.row.desc))).map(x => ({ date: x.row.date, name: clean(x.row.desc), of: [x.v], rare: rareRow(x) || x.v >= RARE_MIN ? catOf(x) : '' })),
@@ -302,11 +304,13 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
   }
 
   /* ── לאישור ── תשלומים גדולים ונדירים שהיו, ועוד לא ירדו או הוכרעו החודש */
-  const decided = new Set([...plans.filter(([, v]) => v.rare && (v.month === month || v.asked === month)).map(([, v]) => v.rare),
-    ...Object.values((extra && extra.items) || {}).filter(v => v && v.kind === 'no' && v.month === month).map(v => v.rare)]);
+  const decided = new Set([...plans.filter(([, v]) => v.rare && (v.month === month || v.asked === month)).map(([, v]) => v.rare)]);
   const maybe = new Map();
   history.forEach(f => f.runningRows.filter(rareRow).forEach(x => { const c = catOf(x); maybe.set(c, [...(maybe.get(c) || []), { date: x.row.date, v: x.v }]); }));
   bankSpend.filter(rareRow).forEach(x => decided.add(catOf(x)));
+  /* "לא צפוי" נשאר בתוקף גם בחודשים הבאים, עד שיורד תשלום חדש בקטגוריה */
+  const lastBig = cat => history.filter(f => f.runningRows.some(x => rareRow(x) && catOf(x) === cat)).map(f => f.month).pop() || '';
+  Object.values((extra && extra.items) || {}).filter(v => v && v.kind === 'no' && v.month <= month && lastBig(v.rare) < v.month).forEach(v => decided.add(v.rare));
 
   /* השתלמות וקרן: לצד החיסכון, לא חלק מהיתרה בחשבון */
   const study = sum(pots.filter(p => p.kind === 'study' && !p.voided), p => effectiveMonthly(p).value);
@@ -314,19 +318,27 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
 
   /* הנקודה בחודש: עד איזה יום ראינו את החשבון ואת כל כרטיס. ממנה backtest */
   const cards = Object.fromEntries([...new Set([...Object.keys(lastOf), ...Object.keys(seen)])].map(c => [c, [lastOf[c] || '', seen[c] || ''].sort().pop()]));
-  return { month, asOf, creditTo, items, study, principal, months: history.length, rareRow,
+  return { month, asOf, creditTo, items, study, principal, months: history.length, rareRow, rareCats,
     maybe: [...maybe].filter(([cat]) => !decided.has(cat)).map(([cat, list]) => ({ cat, list: list.sort((a, b) => a.date.localeCompare(b.date)) })),
     point: { month, today, bank: bankUntil, cards } };
 }
 
 /* תשלום גדול מהחשבון בקטגוריה שבה תשלום כזה היה בפחות ממחצית החודשים (או
-   אף פעם) אינו חלק מהשוטף. approved = קטגוריות שאושרו החודש: אותו כלל, גם
-   אם בינתיים נהיו תכופות, אחרת הן היו נספרות גם באומדן. */
-function rareIn(history, bankKeys, lump, approved) {
+   אף פעם) אינו חלק מהשוטף. decided = קטגוריות שכבר הוכרעו:
+   נדירות גם אם בינתיים נהיו תכופות, אחרת הן היו נספרות גם באומדן. */
+function rareIn(history, bankKeys, lump, decided) {
   const big = x => !x.credit && x.v >= RARE_MIN && !lump(x.row.desc) && !bankKeys.has(sig(x.row.desc));
   const count = new Map();
   history.forEach(f => new Set(f.runningRows.filter(big).map(catOf)).forEach(c => count.set(c, (count.get(c) || 0) + 1)));
-  return x => big(x) && (approved.includes(catOf(x)) || (count.get(catOf(x)) || 0) * 2 < history.length);
+  return x => big(x) && (decided.includes(catOf(x)) || (count.get(catOf(x)) || 0) * 2 < history.length);
+}
+
+/* כמה מתשלומים גדולים מהחשבון כבר בתוך הממוצע החודשי של full, לפי קטגוריה.
+   לתחזית הרב-שנתית: בלעדיו תשלום נדיר שאושר יורד שם פעמיים. */
+export function bigAverage(full) {
+  const out = {};
+  full.forEach(f => f.runningRows.filter(x => !x.credit && x.v >= RARE_MIN).forEach(x => { const c = catOf(x); out[c] = (out[c] || 0) + x.v / full.length; }));
+  return out;
 }
 
 /* off = Set של מזהי פריטים שהוחרגו. gap = backtest().worst, הפער הגדול ביותר
@@ -371,7 +383,7 @@ export function stationPoint(month, day, cards) {
               חד-פעמית או טיול, תשלום גדול ונדיר, והכנסה שלא חוזרת. ממשכורת
               או מתנה קבועה שסטתה ביותר ממחצית, רק החלק החריג.
    תשלומי בית לא בשני הצדדים. steady = before בפועל, בלי אירועים. gap = steady − צפי. */
-export function backtest({ flows, eff, rows, past, point, oneOff = null, loans = [], cal = new Set(), max = HISTORY }) {
+export function backtest({ flows, eff, rows, past, point, oneOff = null, loans = [], cal = new Set(), sticky = [], max = HISTORY }) {
   const list = [];
   past.months.filter(m => !m.partial && m.month < point.month).slice(-max).forEach(m => {
     const by = -monthsApart(m.month, point.month), at = d => shiftDay(d, by), today = at(point.today), bank = at(point.bank), bill = nextMonth(m.month);
@@ -380,7 +392,7 @@ export function backtest({ flows, eff, rows, past, point, oneOff = null, loans =
     const e = eff.filter(r => r.date <= bank), rs = rows.filter(known);
     /* תשלומי הלוואה שאחרי הנקודה היו אז תכנון */
     const L = loans.map(l => ({ ...l, rows: (l.rows || []).map(r => (r.date > bank ? { ...r, src: 'plan' } : r)) }));
-    const F = forecastMonth({ flows: flowMonths(e).map(month => monthFlow({ month, bank: e, rows: rs, oneOff })), eff: e, rows: rs, loans: L, cal, seen: cards, bankTo: bank, today });
+    const F = forecastMonth({ flows: flowMonths(e).map(month => monthFlow({ month, bank: e, rows: rs, oneOff })), eff: e, rows: rs, loans: L, cal, sticky, seen: cards, bankTo: bank, today });
     const f = flows.find(x => x.month === m.month);
     if (F.months < MIN_BACK || !f) return;
     const later = x => (x.credit ? !known(x.row) : x.row.date > bank);

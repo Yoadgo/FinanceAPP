@@ -83,6 +83,8 @@ section('תחזית — הלוואות והוצאות מתוכננות');
   eq(ev('actual'), -300, 'בתרחיש "כמו בפועל": רק מה שמעל הממוצע החד-פעמי');
   eq(K.knownAt({ ...none, planned: [{ month: '2027-02', amount: 300 }] }, '2027-02', { base: 'actual', special: 500 }).event, 0, 'קטנה מהממוצע: כבר נספרה');
 
+  const study = K.knownOf({ doc: null, planned: { items: { a: { month: '2027-02', label: 'קורס', amount: 5000, rare: 'לימודים' }, b: { month: '2027-02', label: 'ט', amount: 800 } } }, loans: null, start, inAverage: { לימודים: 2000 } });
+  eq(['actual', 'regular', 'fixed'].map(base => K.knownAt(study, '2027-02', { base, special: 500 }).event).join(), '-3300,-3800,-5800', 'תשלום נדיר שאושר: רק מה שמעל החלק שלו בממוצע; בסכום קבוע במלואו');
   const doc = { known: { cash: 50, items: { p2: { kind: 'pay', month: '2027-05', amount: 2 }, p1: { kind: 'pay', month: '2027-02', amount: 1 }, gone: null, s: { kind: 'step', from: '2027-01', amount: 5 } }, off: { sal: true, planned: true } } };
   const k = K.knownOf({ doc, planned: { items: { a: { month: '2027-02', label: 'ט', amount: 9 }, old: { month: '2026-12', amount: 1 } } }, loans: L, start });
   eq(`${k.cash}|${k.steps.length}|${k.pays.map(p => p.id)}`, '50|1|p1,p2', 'מה שהוזן: ממוין, ומה שהוסר לא מופיע');

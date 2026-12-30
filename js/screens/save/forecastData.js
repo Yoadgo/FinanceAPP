@@ -20,6 +20,7 @@ import { assets } from '../../engines/homeView.js';
 import * as F from '../../engines/flowView.js';
 import { capacity } from '../../engines/forecastView.js';
 import { knownOf, loansKnown } from '../../engines/forecastKnown.js';
+import { bigAverage } from '../../engines/savingsPicture.js';
 import { loansView } from '../../engines/loans.js';
 import { houseView, mortgagePlan, houseKnown } from '../../engines/house.js';
 import { fundGroups } from '../../engines/fundsView.js';
@@ -35,11 +36,11 @@ export async function loadForecast() {
 /* ── מה שכל חישוב קדימה צריך ── משותף לתחזית, לדירה, לקופות ולבית, כדי
    שאותו מספר ייצא זהה בכולם. יכולת החיסכון: חודשים מלאים בלבד. */
 export function outlookOf({ spend, pots, doc, today, portfolio = null }) {
-  const start = today.slice(0, 7), { eff, flows } = F.flowsOf(spend), cap = capacity(F.fullMonths(flows, eff, spend.bankTo));
+  const start = today.slice(0, 7), { eff, flows } = F.flowsOf(spend), full = F.fullMonths(flows, eff, spend.bankTo), cap = capacity(full);
   const G = fundGroups(pots.filter(p => !p.voided), today), funds = [...G.liquid, ...G.later].map(p => ({ ...p, monthly: effectiveMonthly(p).value }));
   const loans = loansView(spend.bank, spend.loans, today), LK = loansKnown(loans, cap.months.map(m => m.month), start);
   const house = houseView({ doc: spend.house, bank: spend.bank, loans, today }), plan = house ? mortgagePlan(house, spend.house) : null;
-  const known = knownOf({ doc, planned: spend.planned, loans: LK, start, house: houseKnown(house, plan, start) });
+  const known = knownOf({ doc, planned: spend.planned, loans: LK, start, house: houseKnown(house, plan, start), inAverage: bigAverage(full) });
   /* ההכנסה לפני ההחזרים שמנוכים מהשכר */
   const inAvg = LK.items.reduce((a, l) => a + l.inAvg, 0);
   return { start, eff, flows, cap, funds, loans, house, plan, inAvg, income: cap.income === null ? null : cap.income + inAvg, salary: cap.salary === null ? null : cap.salary + inAvg, ctx: { cap, funds, portfolio, start, known } };

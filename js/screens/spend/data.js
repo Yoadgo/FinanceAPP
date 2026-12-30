@@ -111,7 +111,7 @@ export async function setPlanned(data, id, entry) {
 
 /* ── הבית, "הוסף אילוץ" של הכנסה או העברה לחיסכון ── entry = { month, kind:
    'in' | 'save', label, amount } · null מסיר. הוצאה נשמרת ב-planned.
-   kind: 'no' = תשלום נדיר (rare) שלא צפוי החודש; לא נספר. */
+   kind: 'no' = תשלום נדיר (rare) שלא צפוי, מהחודש הזה ועד תשלום חדש; לא נספר. */
 export async function setMonthPlan(data, id, entry) { return setItem(data, 'monthPlan', 'monthPlan', id, entry); }
 
 /* ── הצפי שניתן ── רשומה לכל תאריך נתונים, כדי להשוות לתוצאה. קובץ נוסף
