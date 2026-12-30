@@ -232,13 +232,13 @@ export function nextPanel(S) {
     return d;
   });
 
-  /* תשלום גדול ונדיר: מאשרים סכום וחודש, או "לא החודש". שניהם ניתנים לביטול */
+  /* תשלום גדול ונדיר: מאשרים סכום וחודש, או "לא צפוי" (עד תשלום חדש). שניהם ניתנים לביטול */
   const ask = ({ cat, list }) => {
     const last = list[list.length - 1], v = h('input', { class: 'btn sm num', type: 'number', min: '0', step: '50', value: String(Math.round(last.v)), 'aria-label': `סכום ל${cat}` });
     const m = h('select', { class: 'btn sm', 'aria-label': `חודש ל${cat}` }, [month, nextMonth(month), nextMonth(nextMonth(month))].map(x => h('option', { value: x }, nameOf(x))));
     const done = async (set, entry, text) => { const id = newId(); await set(spend, id, entry); redraw(); toast(text, { onUndo: async () => { await set(spend, id, null); redraw(); } }); };
     const f = h('form', { class: 'hm-add' }, h('b', null, `${cat}?`), v, m, h('button', { type: 'submit', class: 'btn sm' }, 'להוסיף לצפי'),
-      act('לא החודש', () => done(setMonthPlan, { month, kind: 'no', rare: cat, label: cat, amount: 0 }, `${cat}: לא החודש`), 'השמירה נכשלה'));
+      act('לא צפוי', () => done(setMonthPlan, { month, kind: 'no', rare: cat, label: cat, amount: 0 }, `${cat}: לא צפוי`), 'השמירה נכשלה'));
     f.addEventListener('submit', e => {
       e.preventDefault();
       const amount = Number(v.value);
