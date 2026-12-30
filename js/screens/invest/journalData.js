@@ -43,6 +43,11 @@ export async function storeProposals(json, { auto = false } = {}) {
   if (fresh.length) await patchBox(items);
   return fresh.length;
 }
+/* כמה הצעות מחכות, בלי לטעון את כל היומן ובלי לכתוב כלום */
+export async function countProposals() {
+  const [box, docs] = await Promise.all([store.get('settings', BOX), store.list('journal', { includeVoided: true })]);
+  return readProposals(boxFile(box, false), new Set(docs.map(e => e.id))).length;
+}
 export const dropProposals = (ids, no = true) => (ids.length ? patchBox(Object.fromEntries(ids.map(id => [`items.${keyOf(id)}.no`, no]))) : Promise.resolve());
 
 /* ההצעות שסוכן היומן שלח לבד (דרך הרובוט לתיבה) → אותה תיבת הצעות כמו מקובץ.
