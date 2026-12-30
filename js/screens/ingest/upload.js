@@ -59,7 +59,7 @@ export async function render(el) {
   const board = h('div', { class: 'one one-ingest' }, zone, files, side);
   mount(el, h('div', { class: 'world-head' }, h('h1', null, 'קליטה')), board, h('div', { class: 'ig-more small' },
     h('a', { href: hrefOf('ingest', 'log') }, 'כל הקליטות'),
-    h('a', { href: hrefOf('ingest', 'prices') }, 'מקורות מחיר וזמן אמת'),
+    h('a', { href: hrefOf('ingest', 'prices') }, 'מקורות מחיר'),
     h('a', { href: hrefOf('ingest', 'migrate') }, 'העברה מהגיליון ומשיכת היסטוריה')));
 
   /* ── קבצים ── */

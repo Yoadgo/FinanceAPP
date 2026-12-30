@@ -15,6 +15,7 @@ import { WORLDS, parseHash, hrefOf, STAGE_NAMES } from './core/routes.js';
 import { emptyState, errorState, loading } from './ui/components.js';
 import * as gate from './ui/gate.js';
 import { navigate, watch } from './ui/motion.js';
+import { priceStamp, stampText } from './engines/quotes.js';
 
 const root = document.getElementById('root');
 
@@ -188,13 +189,14 @@ function drawTicker(el, snap, SESSION_LABEL) {
   if (data.fx && data.fx.USDILS) items.push(tick('USD/ILS', data.fx.USDILS.rate, null, 3));
   syms.slice(2).forEach(s => items.push(tick(s, P(s).price, P(s).changePct, 2, P(s).src)));
 
-  /* מצב המקור: חי (Finnhub) / מושהה / גיליון בלבד */
+  /* מצב המקור: חי (Finnhub, אם הוגדר מפתח) / הגיליון */
+  const tradeTime = data.tradeAt ? stampText(priceStamp({ price: 1, src: 'sheet', asOf: data.tradeAt.date }, null, data.tradeAt)) : '';
   const liveOn = snap.status === 'live' && snap.session === 'open';
   const t = snap.lastQuoteAt ? new Date(snap.lastQuoteAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
   const state = liveOn
     ? h('span', { class: 'asof live', title: 'מחירים בזמן אמת מ-Finnhub' }, h('i', { class: 'live-dot' }), `חי · ${t}`)
-    : h('a', { class: 'asof', href: '#/ingest/prices', title: 'מקורות מחיר' },
-      snap.session === 'open' ? (snap.hasKey ? (snap.error || 'ממתין לעדכון') : 'עיכוב ~20 דק׳ · לחיבור זמן אמת') : `${SESSION_LABEL[snap.session]} · נכון ל-${String(data.asOf || '').split('-').reverse().join('.')}`);
+    : h('a', { class: 'asof', href: '#/ingest/prices', title: 'מחירי גוגל, בעיכוב עד 20 דקות' },
+      snap.session === 'open' ? (snap.hasKey ? (snap.error || 'ממתין לעדכון') : (tradeTime ? `נכון ל-${tradeTime}` : 'עיכוב עד 20 דק׳')) : `${SESSION_LABEL[snap.session]} · נכון ל-${String(data.asOf || '').split('-').reverse().join('.')}`);
   mount(el, ...items, state);
 }
 
