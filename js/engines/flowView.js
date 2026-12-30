@@ -43,9 +43,8 @@ export function monthFlow({ month, bank, rows, oneOff = null, goal = 0 }) {
     incomeRows: income, runningRows: spend.filter(x => !x.special), specialRows: spend.filter(x => x.special),
     movedRows: mine.filter(r => r.effBucket === BUCKET.transfer || r.effBucket === BUCKET.capital),
     openRows: mine.filter(r => !r.effBucket),
-    creditKnown: S.creditKnown, expIncome: r2(S.expIncome), expSpend: r2(S.expSpend), expected: S.parts,
-    /* הכנסה קבועה לחודש שלם: מה שנכנס ומה שעוד צפוי, בלי חד-פעמי */
-    fixedIncome: r2(S.income - S.oneTime),
+    /* הצפי לחודש שרץ לא כאן: רק savingsPicture.forecastMonth, בכל המסכים */
+    creditKnown: S.creditKnown,
   };
 }
 

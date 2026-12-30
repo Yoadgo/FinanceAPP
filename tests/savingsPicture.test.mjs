@@ -98,7 +98,8 @@ section('חיסכון — מתנה שמגיעה כל חודש');
   const moved = withMonths(gifts, { items: { [late.id]: '2026-11' } }), R = run([...moved, ...others]);
   eq(gift(R), 'known:700', 'בצפי פעם אחת, והמתנה המאוחרת לא נספרת בחודש שרץ');
   eq(R.F.items.find(x => /סבא/.test(x.label)).sub.includes('ב-7 לחודש'), true, 'מועד: בשבוע הראשון');
-  eq(R.X.flows.find(f => f.month === '2026-12').expIncome, 10700, 'אותו צפי בעו"ש: המשכורת והמתנה');
+  eq(R.X.flows.every(f => !('expIncome' in f)), true, 'לחודש בעו"ש אין צפי משלו: יש צפי אחד, forecastMonth');
+  eq(gift(run([...moved, b('2027-01-05', 'זיכוי מסבא', 100, 'הכנסה', 'מתנות')], '2027-01-08')), 'done:100,known:700', 'סכום קטן מאותו שולח לא מבטל את המתנה הקבועה');
   eq(gift(run([...moved, b('2027-01-07', 'זיכוי מסבא', 700, 'הכנסה', 'מתנות')], '2027-01-08')), 'done:700', 'אחרי שהגיעה: בפועל, ולא שוב בצפי');
   eq(gift(run(moved.filter((_, i) => i !== 4))), '', 'חסרה באחד משלושת החודשים האחרונים: לא קבועה');
 }
@@ -140,6 +141,28 @@ section('חיסכון — תיקוני המבקר');
   const rows = [...data.rows, ...cal];
   const sumOf = set => P.totals(P.forecastMonth({ flows: C.flows, eff: C.eff, rows, cal: set, today }).items);
   ok(sumOf(new Set()).est + sumOf(new Set()).known > sumOf(new Set(['9927'])).est + sumOf(new Set(['9927'])).known, 'כאל לא נספר פעמיים');
+}
+
+section('חיסכון — מה שהתממש יורד מהצפי');
+{
+  const est = (o, re = /./) => P.forecastMonth({ flows, eff, rows: data.rows, today, ...o }).items.filter(x => x.group === 'est' && re.test(x.label)).reduce((a, x) => a + x.v, 0);
+  /* כל כרטיס לבד: כרטיס שני שלא נקלט החודש נשאר באומדן המלא שלו */
+  const two = [...data.rows, ...MONTHS.map((m, i) => rowOf(c(`${m}-10`, next(m), 'דלק', 60 + i * 24, 'תחבורה ורכב', { card: '2222' })))];
+  eq(est({ rows: two }, /תחבורה/), 120, 'קובץ של כרטיס אחד לא מקטין את האומדן של כרטיס אחר');
+  eq(est({ rows: [...two, rowOf(c('2026-12-11', '2027-01', 'דלק', 90, 'תחבורה ורכב', { card: '2222' }))] }, /תחבורה/), 0, 'נקלט: בפועל במקום אומדן');
+  /* אומדן הסוף: 650 ב-28 לחודש */
+  const imp = (fileAt, more = {}) => P.creditSeen([{ kind: 'credit', status: 'ok', billingMonth: '02/01/2027', cards: ['1111'], fileAt, ...more }], '2026-12');
+  eq(`${imp('2026-12-29T10:00')['1111']}|${imp('2027-01-04T10:00')['1111']}|${imp(null)['1111']}`, '2026-12-27|9999-12-31|9999-12-31', 'קובץ פתוח מכסה עד יומיים לפניו; אחרי החיוב הפירוט סגור');
+  eq(`${Object.keys(imp('2027-01-04', { voided: true })).length}|${Object.keys(P.creditSeen([{ kind: 'credit', status: 'ok', billingMonth: '02/12/2026', cards: ['1111'] }], '2026-12')).length}`, '0|0', 'קליטה שבוטלה, וחיוב של חודש אחר, לא נספרים');
+  eq(`${est({})}|${est({ seen: { 1111: '2026-12-27' } })}|${est({ seen: { 1111: '2026-12-28' } })}|${est({ seen: imp('2027-01-04') })}`, '650|650|0|0', 'האומדן יורד כשהקובץ מכסה את היום, גם אם לא קנינו בו');
+  /* תשלום מהחשבון שהקדים את מועדו: 600 ב-5 לחודש שאחרי, והחודש שולמו 400 ב-20 */
+  const fees = MONTHS.map((m, i) => b(`${next(m)}-05`, `קורס ${'אבגדהו'[i]}`, -600, 'צריכה', 'לימודים'));
+  const run = list => { const X = flowsOf({ ...data, bank: [...bank, ...list] }); return est({ flows: X.flows, eff: X.eff }, /לימודים/); };
+  eq(`${run(fees)}|${run([...fees, b('2026-12-20', 'קורס ז', -400, 'צריכה', 'לימודים')])}|${run([...fees, b('2026-12-20', 'קורס ז', -900, 'צריכה', 'לימודים')])}`, '600|200|0', 'מה ששולם יורד מהאומדן של אותה קטגוריה, לא מתחת ל-0');
+  /* הוצאה מתוכננת שכבר ירדה */
+  const plan = (amount, rows = data.rows) => P.forecastMonth({ flows, eff, rows, today, planned: { items: { q: { month: '2026-12', label: 'מדפסת', amount }, q2: { month: '2026-12', label: 'עוד אחת', amount } } } }).items.filter(x => x.planned).map(x => `${x.v}:${!!x.met}`).join();
+  eq(plan(777), '777:false,777:false', 'עוד לא ירדה: בצפי');
+  eq(plan(777, [...data.rows, rowOf(c('2026-12-20', '2027-01', 'חנות', 775, 'צרכנות'))]), '0:true,777:false', 'ירדה באותו סכום: לא נספרת שוב, ורכישה אחת סוגרת הוצאה אחת');
 }
 
 section('חיסכון — בדיקה לאחור ובלי נתונים');

@@ -106,10 +106,13 @@ function detail(m, log) {
 }
 
 /* ── החודש הקרוב ── */
+/* הצפי של החודש שרץ, אחד לכל המסכים (גם "עו"ש ותזרים") */
+export function monthForecast({ spend, pots = [], eff, flows, loans, stations, today }) {
+  const F = P.forecastMonth({ flows, eff, rows: spend.rows, pots, loans, stations, planned: spend.planned, extra: spend.monthPlan, bankTo: spend.bankTo, cal: calCards(spend), seen: P.creditSeen(spend.imports, P.currentMonth(today)), today });
+  return { F, base: P.totals(F.items) };
+}
 function forecastOf({ D, eff, flows, loans, stations }) {
-  const { spend, today } = D;
-  const F = P.forecastMonth({ flows, eff, rows: spend.rows, pots: D.pots, loans, stations, planned: spend.planned, extra: spend.monthPlan, bankTo: spend.bankTo, cal: calCards(spend), today });
-  const base = P.totals(F.items);
+  const { spend, today } = D, { F, base } = monthForecast({ spend, pots: D.pots, eff, flows, loans, stations, today });
   /* רק כשיש כבר אשראי של החודש: צפי מקובץ אחד בלבד הוא חצי צפי */
   if (F.months && F.creditTo) logForecast(spend, `${F.month}_${F.asOf}`, { month: F.month, asOf: F.asOf, left: base.left, lo: base.lo, hi: base.hi, saved: base.saved }).catch(() => {});
   return { F, base };
@@ -199,7 +202,7 @@ export function nextPanel(S) {
     const check = x.group === 'done' ? h('span') : h('input', { type: 'checkbox', checked: !off, 'aria-label': `לכלול את ${x.label}`, onchange: () => { if (off) ui.off.delete(x.id); else ui.off.add(x.id); drawAll(); } });
     const out = x.dir === 'out';
     return h('div', { class: `hm-it${off ? ' off' : ''}` }, check, h('span', null, x.label, h('small', null, x.sub)),
-      num(signed(out ? -x.v : x.v), x.dir === 'in' ? 'up' : ''),
+      num(signed(out && x.v ? -x.v : x.v), x.dir === 'in' ? 'up' : ''),
       h('span', { class: 'hm-acts' }, x.planned ? [postpone(x), remove(x)] : x.extra ? remove(x) : null));
   };
 
@@ -263,6 +266,7 @@ function help({ spend, today }, { eff, flows, loans }, F) {
     `${nameOf(m)} = קניות האשראי של ${nameOf(m)}, והחשבון מ-${BANK_DAY + 1} ב${nameOf(m)} עד ${BANK_DAY} ב${nameOf(nextMonth(m))} (העברה לחיסכון עד ה-${SAVE_DAY}).`,
     'בפועל: מה שנקלט מהקבצים. ידוע מראש: משכורות, תשלומים, מנויים, הוראות קבע, העברה קבועה לחיסכון והוצאות שהוספתם.',
     `אומדן: ההוצאות המשתנות. מה שהוצא בכל אחד מ-${F.months || 6} החודשים המלאים האחרונים אחרי אותה נקודה בחודש; הממוצע הוא הצפי, והחודש הנמוך והגבוה הם הטווח.`,
+    'כשנקלט קובץ, האומדן קטן בהתאם: לכל כרטיס נשאר רק מה שאחרי הקובץ האחרון שלו, ואחרי שהחיוב נסגר לא נשאר כלום. הוצאה מתוכננת שכבר ירדה באותו סכום לא נספרת שוב.',
     'מרווח להעברה נוספת: הקצה הנמוך של טווח היתרה.',
     B.error === null ? '' : `בדיקה לאחור: חישוב מחדש של הצפי ב-23 ב-${B.list.length} חודשים שנסגרו (החל מ${nameOf(B.list[0].month)}) טעה בממוצע ב-${ils0(B.error)} ביתרה (בלי תשלומים לבית).`);
 }

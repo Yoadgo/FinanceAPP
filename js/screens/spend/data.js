@@ -22,7 +22,7 @@ export async function loadSpend({ force = false } = {}) {
   const rows = expenses.map(d => rowOf(d, oneOff, offsets));
   /* עד מתי נקלט העו"ש: סוף התקופה של הקובץ, גם אם לא הייתה תנועה ביום הזה */
   const bankTo = imports.filter(i => !i.voided && i.status === 'ok' && i.kind === 'bank' && i.range).reduce((d, i) => ((i.range.to || '') > d ? i.range.to : d), '');
-  cache = { bankTo, expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, monthPlan, savingsLog, bankMonth, cats: catMap(categories, rows) };
+  cache = { bankTo, imports, expenses, rows, bank, categories, rules, loans, oneOff, offsets, planned, bankNotes, house, monthPlan, savingsLog, bankMonth, cats: catMap(categories, rows) };
   return cache;
 }
 
