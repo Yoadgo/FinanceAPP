@@ -13,12 +13,11 @@
    ================================================================ */
 import * as store from './store.js';
 import { latest as sheetLatest } from './market.js';
-import { usSession } from '../engines/marketHours.js';
+import { usSession, sheetMaxAge } from '../engines/marketHours.js';
 import { parseFinnhubQuote, mergeQuotes } from '../engines/quotes.js';
 
 const RATE_PER_MIN = 25;
 const TICK_MS = Math.ceil(60000 / RATE_PER_MIN);
-const SHEET_OPEN_MIN = 5, SHEET_CLOSED_MIN = 360;
 const FIRST = ['IVV', 'QQQ'];
 const ENDPOINT = 'https://finnhub.io/api/v1/quote';
 
@@ -60,7 +59,7 @@ export function prioritize(symbols) {
 }
 
 async function refreshSheet() {
-  const maxAgeMin = st.session === 'open' ? SHEET_OPEN_MIN : SHEET_CLOSED_MIN;
+  const maxAgeMin = sheetMaxAge(st.session, st.sheet && st.sheet.tradeAt);
   const r = await sheetLatest({ maxAgeMin });
   st.sheet = r.data || st.sheet;
   st.refreshError = r.refreshError || null;

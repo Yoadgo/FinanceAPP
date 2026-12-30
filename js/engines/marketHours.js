@@ -31,3 +31,13 @@ export function usSession(date = new Date()) {
 }
 
 export const SESSION_LABEL = { open: 'המסחר פתוח', pre: 'לפני פתיחה', post: 'אחרי סגירה', closed: 'השוק סגור' };
+
+/* כל כמה דקות למשוך את גיליון המחירים. אחרי הסגירה גוגל עוד מפגרת עד ~20
+   דקות, ולכן ממשיכים כל 5 דקות עד שזמן העסקה שבגיליון מגיע לסגירה (16:00,
+   ולעסקה האחרונה יש לפעמים 15:59). tradeAt = { date, minutes } בניו יורק. */
+export function sheetMaxAge(session, tradeAt, now = new Date()) {
+  if (session === 'open') return 5;
+  if (session !== 'post') return 360;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: NY, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  return tradeAt && tradeAt.date === today && tradeAt.minutes >= 959 ? 360 : 5;
+}

@@ -1,5 +1,6 @@
 /* ================================================================
-   PRICES — "מקורות מחיר". מאיפה כל מחיר מגיע, ממתי, ואיך מחברים זמן אמת.
+   PRICES — "מקורות מחיר". מאיפה כל מחיר מגיע, וממתי. (30.12.2026: המקור הוא
+   הגיליון; Finnhub מוצג רק אם כבר שמור מפתח.)
 
    שני מקורות:
    · הגיליון (GOOGLEFINANCE) — תמיד. עיכוב של עד ~20 דקות מגוגל, ובשעות
@@ -13,6 +14,7 @@ import { note, chip, table, loading } from '../../ui/components.js';
 import { toast } from '../../ui/toast.js';
 import * as live from '../../core/live.js';
 import { SESSION_LABEL } from '../../engines/marketHours.js';
+import { priceStamp, stampText } from '../../engines/quotes.js';
 import { usd, day } from '../../core/format.js';
 import { withoutPrice } from '../../engines/priceCoverage.js';
 import { hrefOf } from '../../core/routes.js';
@@ -86,19 +88,19 @@ function draw(el, snap) {
       snap.refreshError ? note(`הרענון האחרון נכשל: ${snap.refreshError}`, { kind: 'info' }) : null,
       h('dl', { class: 'kv' },
         h('dt', null, 'נמשך לאחרונה'), h('dd', null, num(sheetAt ? `${day(d.asOf)} ${hhmm(sheetAt)}` : '—')),
-        h('dt', null, 'רענון'), h('dd', null, 'בשעות המסחר — כל 5 דקות. אחרת — פעם ב-6 שעות.'),
+        h('dt', null, 'רענון'), h('dd', null, 'בשעות המסחר כל 5 דקות, ואחרי הסגירה עד שמחיר הסגירה מגיע. אחרת פעם ב-6 שעות.'),
         h('dt', null, 'עיכוב'), h('dd', null, 'גוגל מעכבת מחירים עד כ-20 דקות. שער הדולר מגיע תמיד מכאן.'))));
 
   const rows = Object.entries(d.prices || {}).map(([sym, p]) => ({ id: sym, sym, ...p })).sort((a, b) => (a.src === b.src ? a.sym.localeCompare(b.sym) : a.src === 'live' ? -1 : 1));
   const list = h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, `מחיר לכל נייר · ${rows.length}`), h('span', { class: 'chart-note' }, `${d.liveCount || 0} בזמן אמת`)),
+    h('div', { class: 'panel-h' }, h('h2', null, `מחיר לכל נייר · ${rows.length}`), d.liveCount ? h('span', { class: 'chart-note' }, `${d.liveCount} בזמן אמת`) : null),
     h('div', { class: 'panel-b flush' }, table({
       columns: [
         { key: 'sym', label: 'נייר', render: r => h('span', { class: 'sym' }, r.sym) },
         { key: 'price', label: 'מחיר', num: true, render: r => num(usd(r.price, { digits: 2 })) },
         { key: 'ch', label: 'יומי', num: true, render: r => num(r.changePct === null || r.changePct === undefined ? '—' : `${r.changePct > 0 ? '+' : ''}${Number(r.changePct).toFixed(2)}%`, r.changePct > 0 ? 'up' : r.changePct < 0 ? 'down' : '') },
         { key: 'src', label: 'מקור', render: r => (r.src === 'live' ? chip('חי', 'up') : chip('גיליון')) },
-        { key: 'at', label: 'ממתי', render: r => num(r.at ? `${day(r.asOf)} ${hhmm(r.at)}` : day(r.asOf), 'muted') },
+        { key: 'at', label: 'נכון ל-', render: r => num(stampText(priceStamp(r, null, d.tradeAt)), 'muted') },
       ],
       rows,
     })));
@@ -109,5 +111,6 @@ function draw(el, snap) {
     gap.sold.length ? note(`נמכרו, ואין להם מחיר: ${gap.sold.join(', ')}. חסרים רק בגרפים של העבר.`, { kind: 'info' }) : null,
   ];
 
-  mount(el, head(), ...missing, h('div', { class: 'one one-prices' }, finnhub, sheet, list));
+  /* יועד (30.12.2026) נשאר עם גוגל: לא מציעים מפתח. החלק של Finnhub מופיע רק אם כבר שמור מפתח, כדי שאפשר יהיה להסיר */
+  mount(el, head(), ...missing, h('div', { class: 'one one-prices' }, snap.hasKey ? finnhub : null, sheet, list));
 }

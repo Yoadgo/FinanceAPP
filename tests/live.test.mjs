@@ -1,6 +1,6 @@
 /* שעות המסחר ומיזוג מחירים חיים (engines/marketHours.js, engines/quotes.js) */
 import { section, ok, eq } from './lib.mjs';
-import { usSession } from '../js/engines/marketHours.js';
+import { usSession, sheetMaxAge } from '../js/engines/marketHours.js';
 import { parseFinnhubQuote, mergeQuotes, ilDay, nyMs, priceStamp, oldestStamp, stampText } from '../js/engines/quotes.js';
 
 section('שעות המסחר בניו יורק');
@@ -45,3 +45,11 @@ eq(stampText(sheetStamp, Date.parse('2026-12-03T10:00:00Z')), '2.12, 23:00', 'ג
 eq(stampText(priceStamp({ price: 1, src: 'sheet', asOf: '2026-12-01' }, null, { date: '2026-12-02', minutes: 960 })), '1.12', 'מחיר שנשאר מיום קודם: רק התאריך שלו');
 eq(stampText(priceStamp(null, [{ date: '2026-12-01', close: 5 }], null)), '1.12', 'בלי מחיר: הסגירה האחרונה בהיסטוריה');
 eq(oldestStamp([liveStamp, null, sheetStamp]).at, sheetStamp.at < liveStamp.at ? sheetStamp.at : liveStamp.at, 'כמה ניירות: הזמן הישן ביותר');
+
+section('כל כמה זמן מושכים את הגיליון');
+const post = new Date('2026-12-02T21:10:00Z');                                   // 16:10 בניו יורק
+eq(sheetMaxAge('open', null), 5, 'בשעות המסחר');
+eq(sheetMaxAge('post', { date: '2026-12-02', minutes: 940 }, post), 5, 'אחרי הסגירה והמחיר עוד מ-15:40');
+eq(sheetMaxAge('post', { date: '2026-12-02', minutes: 960 }, post), 360, 'מחיר הסגירה הגיע');
+eq(sheetMaxAge('post', { date: '2026-12-01', minutes: 960 }, post), 5, 'סגירה של אתמול לא נחשבת');
+eq(sheetMaxAge('closed', null), 360, 'שוק סגור');

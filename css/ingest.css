@@ -31,6 +31,9 @@ dl.kv { display: grid; align-items: start; justify-content: start; grid-template
   .one-prices { grid-template: "live list" auto "sheet list" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); }
   .one-prices > :nth-child(1) { grid-area: live; } .one-prices > :nth-child(2) { grid-area: sheet; } .one-prices > :nth-child(3) { grid-area: list; }
   .one-prices > :nth-child(1) .panel-b { flex-basis: auto; }
+  /* בלי החלק של Finnhub (אין מפתח): הגיליון והרשימה זה לצד זה */
+  .one-prices:not(:has(> :nth-child(3))) { grid-template: "live sheet" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); }
+  .one-prices:not(:has(> :nth-child(3))) > :nth-child(2) { grid-area: sheet; }
 }
 @media (min-width: 1100px) and (max-height: 880px) { .ig-src { padding-block: 5px; } }
 @media (max-width: 760px) {
