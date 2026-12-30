@@ -26,7 +26,7 @@ import { coverage, daysOf, isFull } from '../../engines/month.js';
 import { kindOf, guessBank } from '../../engines/pendingView.js';
 import { loadSpend, bankNote } from './data.js';
 import { bankForm, noteForm } from './bankTools.js';
-import { monthForecast } from '../homeSaving.js';
+import { monthForecast, rangeNote } from '../homeSaving.js';
 import { currentMonth } from '../../engines/savingsPicture.js';
 import { loansView } from '../../engines/loans.js';
 import { houseView } from '../../engines/house.js';
@@ -105,7 +105,8 @@ function chartPanel(flows, isDone, set) {
 
 function nextOf(data, eff, flows, today) {
   const V = loansView(data.bank, data.loans, today), house = houseView({ doc: data.house, bank: data.bank, loans: V, today });
-  return monthForecast({ spend: data, eff, flows, loans: V.loans, stations: house ? house.stations : [], today }).base;
+  const { base, back } = monthForecast({ spend: data, eff, flows, loans: V.loans, stations: house ? house.stations : [], today });
+  return { ...base, note: rangeNote(back) };
 }
 
 /* ── החודש שנבחר: ארבע שורות, לחיצה מציגה את התנועות שלהן ── */
@@ -124,7 +125,7 @@ function monthPanel(f, done, short, set, months, root, next) {
       short.length ? h('p', { class: 'small muted' }, `חסר פירוט אשראי: ${short.map(x => `${x.card === 'כאל' ? 'כאל' : `כרטיס ${x.card}`}, ${ils0(x.missing)}`).join('. ')}. הסכום ירד בבנק, אבל עוד לא נספר בהוצאות.`) : null,
       f.saved ? h('p', { class: 'small muted' }, 'לחיסכון ולתיק עברו ', num(ils0(f.saved)), '. זו לא הוצאה.') : null,
       f.specialIn ? h('p', { class: 'small muted' }, 'מתוך מה שנכנס, ', num(ils0(f.specialIn)), ' הם מתנות והחזרי ביטוח. הם נספרים בחודש הזה, ולא ממשיכים לתחזית.') : null,
-      next ? h('p', { class: 'small muted' }, 'צפוי להיכנס בכל החודש: ', num(ils0(next.income)), '. עוד צפוי לצאת: ', num(ils0(next.known + next.est)), ' (ידוע מראש ', num(ils0(next.known)), ', אומדן ', num(ils0(next.est)), '). ', h('a', { href: hrefOf('save', 'saving') }, 'לפירוט הצפי')) : null,
+      next ? h('p', { class: 'small muted' }, 'צפוי להיכנס בכל החודש: ', num(ils0(next.income)), '. עוד צפוי לצאת: ', num(ils0(next.known + next.est)), ' (ידוע מראש ', num(ils0(next.known)), ', אומדן ', num(ils0(next.est)), '). צפוי להישאר, לפני העברה לחיסכון: ', num(signed(next.before)), next.lo === null ? '' : [' (בין ', num(signed(next.lo)), ' ל-', num(signed(next.hi)), `, ${next.note})`], '. ', h('a', { href: hrefOf('save', 'saving') }, 'לפירוט הצפי')) : null,
       f.creditKnown ? null : h('p', { class: 'small muted' }, !done ? 'קניות האשראי של החודש עוד לא נקלטו.' : 'אין פירוט אשראי לחודש הזה. חיובי הכרטיס נספרים כסכום אחד, בשוטפות.')));
   const i = months.indexOf(f.month), go = m => (m ? () => set({ month: m, type: null }) : null);
   panel.querySelector('h2').append(swipeMonth(panel, { older: go(months[i - 1]), newer: go(months[i + 1]), root }));
