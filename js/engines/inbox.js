@@ -14,6 +14,22 @@ export async function unzip(bytes) {
   return new Response(stream).text();
 }
 
+/* ── הצעות של סוכן היומן ── הרובוט מניח מסמך לכל הצעה (inbox/journal-<מזהה>) ואחריהם
+   את הרשימה (inbox/journal = { hash, ids }). docs — המסמכים לפי הרשימה; אם אחד חסר
+   או לא נקרא מחזירים null, ומנסים שוב בטעינה הבאה. */
+export function agentFile(docs) {
+  try {
+    const proposals = docs.map(d => JSON.parse(d.json));
+    return { v: 1, proposals };
+  } catch { return null; }
+}
+/* מפתחות בתיבת ההצעות שהגיעו מהסוכן וכבר לא ברשימה שלו (תוקנו או נדחו בשיחה איתו).
+   מה שיועד דחה נשאר כמו שהוא. */
+export function goneKeys(items, ids) {
+  const live = new Set(ids);
+  return Object.entries(items || {}).filter(([, p]) => p && p.auto && !p.no && !p.gone && !live.has(p.id)).map(([k]) => k);
+}
+
 export function inboxState(doc, today) {
   if (!doc) return null;                                   // הרובוט עוד לא הוגדר: לא מציגים כלום
   const fetched = String(doc.fetchedAt || '').slice(0, 10);

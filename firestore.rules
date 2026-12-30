@@ -70,13 +70,18 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // תיבת הקליטה: הרובוט של IBKR מניח שם את דוח ה-Flex, וחבר מאשר אותו באפליקציה.
+    // תיבת הקליטה: הרובוט מניח שם את דוח ה-Flex של IBKR ואת ההצעות של סוכן היומן,
+    // וחבר מאשר אותם באפליקציה.
     // robots = רשימת מזהים במסמך משק הבית, נערכת בקונסולה בלבד. רובוט אינו חבר:
-    // הוא לא קורא כלום, וכותב רק את המסמך הזה. (קריאה לחברים: הכלל הכללי שלמטה)
+    // הוא לא קורא כלום, וכותב רק את המסמכים האלה. (קריאה לחברים: הכלל הכללי שלמטה)
     match /households/main/inbox/{id} {
       allow create, update: if signedIn() && request.auth.uid in household().get('robots', []) && stampedByMe()
-        && id == 'ibkr'
-        && request.resource.data.keys().hasOnly(['kind', 'from', 'to', 'hash', 'size', 'gz', 'fetchedAt', 'keyExpires', 'updatedBy', 'updatedAt']);
+        && (
+          (id == 'ibkr' && request.resource.data.keys().hasOnly(['kind', 'from', 'to', 'hash', 'size', 'gz', 'fetchedAt', 'keyExpires', 'updatedBy', 'updatedAt']))
+          // הרשימה של ההצעות, ומסמך לכל הצעה (צילום שוקל, ומסמך מוגבל ל-1MB)
+          || (id == 'journal' && request.resource.data.keys().hasOnly(['kind', 'hash', 'ids', 'updatedBy', 'updatedAt']))
+          || (id.matches('^journal-[A-Za-z0-9_.-]+$') && request.resource.data.keys().hasOnly(['kind', 'json', 'updatedBy', 'updatedAt']))
+        );
       allow delete: if false;
     }
 

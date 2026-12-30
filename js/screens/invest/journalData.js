@@ -10,6 +10,7 @@ import * as live from '../../core/live.js';
 import { loadInvest, loadMarket } from './data.js';
 import { candles } from '../../core/market.js';
 import { withCandles } from '../../engines/candles.js';
+import { agentFile, goneKeys } from '../../engines/inbox.js';
 import { priceFrom } from '../../engines/holdingsSummary.js';
 import { stockBars } from '../../engines/trades.js';
 import { journalTrades, journalSettings } from '../../engines/journalTrades.js';
@@ -18,7 +19,7 @@ import { journalView, removal, readProposals, proposalId, attachProposals, pictu
 /* ── ההצעות מהצילומים ── settings/journalProposals: items.<מזהה> = { ...ההצעה } או
    { ...ההצעה, no: true } (נדחתה). משותף לכל המכשירים. הצעה שאושרה היא מסמך ביומן. */
 const BOX = 'journalProposals', keyOf = id => String(id).replace(/\./g, '_');
-const boxFile = (box, no) => ({ v: 1, proposals: Object.values((box && box.items) || {}).filter(p => p && !!p.no === no) });
+const boxFile = (box, no) => ({ v: 1, proposals: Object.values((box && box.items) || {}).filter(p => p && !p.gone && !!p.no === no) });
 async function patchBox(fields) {
   if (!(await store.get('settings', BOX))) await store.put('settings', BOX, { items: {} });
   await store.patch('settings', BOX, fields);
@@ -29,7 +30,7 @@ async function savePicture(data) {
   return store.putImage(small.blob, small);
 }
 /* קובץ → המסד. הצעה שנדחתה או אושרה לא חוזרת; הצעה שתוקנה מחליפה את הקודמת. מחזיר כמה מחכות מהקובץ */
-export async function storeProposals(json) {
+export async function storeProposals(json, { auto = false } = {}) {
   const [box, docs] = await Promise.all([store.get('settings', BOX), store.list('journal', { includeVoided: true })]);
   const known = new Set([...docs.map(e => e.id), ...boxFile(box, true).proposals.map(proposalId)]);
   const fresh = readProposals(json, known).map(p => ({ ...json.proposals.find(x => x && String(x.id) === p.id), id: p.id }));
@@ -37,16 +38,30 @@ export async function storeProposals(json) {
   for (const p of fresh) {
     const key = pictureKey(p), had = box && box.items && box.items[keyOf(p.id)];
     const id = !key ? null : had && had.pictureKey === key ? had.pictureId : await savePicture(p.picture);      // אותו קובץ שוב: לא מעלים שוב
-    items[`items.${keyOf(p.id)}`] = JSON.parse(JSON.stringify(withPicture(p, id)));
+    items[`items.${keyOf(p.id)}`] = JSON.parse(JSON.stringify({ ...withPicture(p, id), ...(auto ? { auto } : {}) }));
   }
   if (fresh.length) await patchBox(items);
   return fresh.length;
 }
 export const dropProposals = (ids, no = true) => (ids.length ? patchBox(Object.fromEntries(ids.map(id => [`items.${keyOf(id)}.no`, no]))) : Promise.resolve());
 
+/* ההצעות שסוכן היומן שלח לבד (דרך הרובוט לתיבה) → אותה תיבת הצעות כמו מקובץ.
+   שום דבר לא נכנס ליומן בלי אישור. כישלון לא עוצר את היומן. */
+let pulling = null;
+const pullAgent = () => pulling || (pulling = readAgent().catch(e => console.warn('הצעות הסוכן לא נטענו', e)).finally(() => { pulling = null; }));
+async function readAgent() {
+  const [index, box] = await Promise.all([store.get('inbox', 'journal'), store.get('settings', BOX)]);
+  if (!index || (box && box.agentHash === index.hash)) return;
+  const docs = await Promise.all(index.ids.map(id => store.get('inbox', `journal-${id}`))), file = agentFile(docs);
+  if (!file) return;
+  await storeProposals(file, { auto: true });
+  const now = await store.get('settings', BOX);
+  await patchBox({ agentHash: index.hash, ...Object.fromEntries(goneKeys(now && now.items, index.ids).map(k => [`items.${k}.gone`, true])) });
+}
+
 export async function loadJournal() {
   const [inv, market, docs, settings, plan, box] = await Promise.all([
-    loadInvest(), loadMarket(), store.list('journal', { includeVoided: true }), store.get('settings', 'journal'), store.get('settings', 'strategy').catch(() => null), store.get('settings', BOX).catch(() => null), live.ready().catch(() => null)]);
+    loadInvest(), loadMarket(), store.list('journal', { includeVoided: true }), store.get('settings', 'journal'), store.get('settings', 'strategy').catch(() => null), pullAgent().then(() => store.get('settings', BOX)).catch(() => null), live.ready().catch(() => null)]);
   return build({ inv, market, docs, settings, plan, box });
 }
 
