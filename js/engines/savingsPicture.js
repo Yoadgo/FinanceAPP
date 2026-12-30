@@ -161,8 +161,8 @@ const dm = iso => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
 
 /* עד מתי ראינו כל כרטיס בחיוב של החודש: כרטיס → יום. קובץ שירד אחרי יום
    החיוב (או קליטה בלי fileAt) = הפירוט סגור, אין יותר מה לאמוד. קובץ שירד
-   לפני כן מכסה עד יומיים לפניו: קנייה מגיעה לפירוט באיחור של כיומיים. */
-const POST_DAYS = 2, CLOSED = '9999-12-31';
+   לפני כן מכסה עד שלושה ימים לפניו: קנייה מגיעה לפירוט באיחור של 2–3 ימים (נמדד על שני קבצים). */
+const POST_DAYS = 3, CLOSED = '9999-12-31';
 export function creditSeen(imports, month) {
   const out = {}, key = nextMonth(month);
   (imports || []).filter(i => i.kind === 'credit' && i.status === 'ok' && !i.voided).forEach(i => {
