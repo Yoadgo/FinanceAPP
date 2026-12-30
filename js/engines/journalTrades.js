@@ -37,6 +37,7 @@ import { splitEvents, withSplitEvents } from './splits.js';
 import { stockTrades } from './trades.js';
 import { groupOf } from './strategy.js';
 import { scaleLevel } from './levels.js';
+import { BENCHMARK } from '../config.js';
 
 const num = v => parseFloat(String(v ?? '').replace(/[^\d.-]/g, '')) || 0;
 const day = v => String(v || '').slice(0, 10);
@@ -395,7 +396,7 @@ export function journalTrades({ rows, rawRows = rows, entries = [], history = {}
     const all = bySym[symbol], active = groupOf(symbol, map) === 'active', live = prices[symbol] || {};
     const rowSplits = splitEvents(all)[symbol] || [], mineEv = shown.filter(e => e.symbol === symbol);
     const groups = [...new Map(all.filter(r => r.category === 'STOCKS' || /^TRANSFER/.test(r.subCategory)).map(portOf).map(p => accountGroup(p, accounts)).map(g => [g.join('|'), g])).values()];
-    const tradesOf = b => stockTrades(symbol, [...b.mine, ...b.fees], history[symbol] || [], { price: live.price || null, asOf: live.asOf }).trades;
+    const tradesOf = b => stockTrades(symbol, [...b.mine, ...b.fees], history[symbol] || [], { price: live.price || null, asOf: live.asOf, bench: history[BENCHMARK] || [] }).trades;
     const books = groups.map(group => ({ group, mine: all.filter(r => group.includes(portOf(r))), fees: [] }));
     books.forEach(b => { b.found = tradesOf(b); });
     followFees(books);
