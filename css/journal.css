@@ -250,3 +250,7 @@ table.dense.ja td.ja-d, table.dense.ja td.ja-p { white-space: nowrap; width: 1%;
 .mt-trade:hover { background: var(--sunken); }
 .mt-trade small { color: var(--muted); }
 @media (max-width: 640px) { .mt-strip > :nth-child(3) { grid-column: 1 / -1; } }
+.mt-fit { display: flex; flex-direction: column; height: 260px; }
+.mt-fit .pb-read { flex: none; flex-wrap: wrap; }
+.mt-fit .sc-plot .hit { cursor: pointer; }
+.mt-none { flex: 1; }

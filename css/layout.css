@@ -156,6 +156,9 @@
   .one-mine { grid-template: "months dur" minmax(0, 1fr) "habits size" max-content / minmax(0, 1.25fr) minmax(0, 1fr); }
   .one-mine > :nth-child(1) { grid-area: months; } .one-mine > :nth-child(2) { grid-area: dur; } .one-mine > :nth-child(3) { grid-area: habits; } .one-mine > :nth-child(4) { grid-area: size; }
   .one-mine > :nth-child(3) .panel-b, .one-mine > :nth-child(4) .panel-b { flex-basis: auto; }
+  .one-mcharts { grid-template: "curve curve peaks" minmax(0, 1fr) "ranked weeks adds" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .one-mcharts > .mt-curve { grid-area: curve; } .one-mcharts > .mt-peaks { grid-area: peaks; } .one-mcharts > .mt-ranked { grid-area: ranked; } .one-mcharts > .mt-weeks { grid-area: weeks; } .one-mcharts > .mt-adds { grid-area: adds; }
+  .one-mcharts .mt-fit { height: 100cqh; }
   .one-tx { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); }
   .one-tx .moves { grid-template-columns: minmax(0, 1fr); }
   .one-div { grid-template: "years pays" minmax(0, 1fr) "symbols pays" minmax(0, 1fr) / minmax(0, 1.25fr) minmax(0, 1fr); }
