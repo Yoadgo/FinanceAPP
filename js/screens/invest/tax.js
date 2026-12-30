@@ -109,7 +109,7 @@ function monthsPanel(Y, today) {
   show(null);
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'עמלות וריבית לפי חודש'), read),
-    h('div', { class: 'panel-b fit fr-months' }, stackBars({ items, order, color: k => PART[k][1], format: ils0, onPick: show, onHover: show, label: 'עמלות וריבית לפי חודש', from: 'start' }),
+    h('div', { class: 'panel-b fit fr-months' }, stackBars({ items, order, color: k => PART[k][1], format: ils0, onPick: show, onHover: show, label: 'עמלות וריבית לפי חודש', from: 'start', tip: { name: k => (k === 'interest' ? 'ריבית' : PART[k][0]), format: ils0, total: 'ביחד' } }),
       months.some(m => m.missing) ? h('p', { class: 'small muted' }, 'בחלק מהחודשים חסר שער דולר, והעמודה שלהם חלקית.') : null));
 }
 

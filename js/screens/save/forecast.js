@@ -129,7 +129,7 @@ function capacityPanel({ cap, open }) {
   return panel(['יכולת החיסכון ', explain('איך מחושבת יכולת החיסכון', 'ממוצע של חודשים מלאים בלבד. חודש שעוד לא נקלט כולו לא נכנס.', `כל חודש: קניות האשראי שלו, והחשבון עד ה-${BANK_DAY} בחודש שאחריו. העברה לחיסכון או לתיק, עד ה-${SAVE_DAY}, היא לא הוצאה.`)], more,
     h('div', { class: 'panel-b fit fc-cap' },
       periodBars({ items: cap.months.map(m => ({ key: m.month, label: shortMonth(m.month), value: m.left, others: [m.leftRunning] })), colors: ['--s-2'],
-        format: v => (v ? kBar(v).replace('+', '').replace('.0', '') : '0'), valueText: kBar, read: false, label: 'חיסכון לפי חודש' })),
+        format: v => (v ? kBar(v).replace('+', '').replace('.0', '') : '0'), valueText: kBar, read: false, label: 'חיסכון לפי חודש', tip: { names: ['נשאר בחודש', 'בלי חד-פעמיות'], format: signed } })),
     h('div', { class: 'fc-key' }, h('span', null, h('i', { style: { background: 'var(--up)' } }), h('i', { style: { background: 'var(--down)' } }), 'נשאר בחודש'), h('span', null, h('i', { style: { background: 'var(--s-2)' } }), 'בלי חד-פעמיות'),
       open ? h('a', { href: hrefOf('spend', 'pending') }, open === 1 ? 'לא כולל תנועה אחת שעוד לא סווגה' : `לא כולל ${open} תנועות שעוד לא סווגו`) : null));
 }

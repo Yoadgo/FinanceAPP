@@ -115,7 +115,7 @@ function monthsPanel({ list, months, full, set }) {
     h('div', { class: 'panel-h' }, h('h2', null, 'הוצאות לפי חודש'), read),
     h('div', { class: 'panel-b fit' }, stackBars({ items, order, color: k => KIND[k][1], format: short, selected: ui.month,
       line: items.length > 1 ? { value: Math.max(0, V.headline(list.filter(x => full.includes(x.month)), full).regularAvg), label: 'שוטפות בממוצע' } : null,
-      onPick: k => set({ month: k, view: 'month' }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש' })));
+      onPick: k => set({ month: k, view: 'month' }), onHover: k => show(k || ui.month), label: 'הוצאות לפי חודש', tip: { name: k => KIND[k][0], format: ils0, total: 'ביחד' } })));
 }
 
 const spanName = ms => (ms.length === 1 ? monthName(ms[0]) : `${monthShort(ms[0])} עד ${monthShort(ms[ms.length - 1])}`);

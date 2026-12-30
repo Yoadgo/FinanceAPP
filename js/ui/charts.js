@@ -14,6 +14,8 @@
    ================================================================ */
 import { h } from './dom.js';
 import { scrub } from './scrub.js';
+import { showTip, hideTip } from './tip.js';
+import { switched } from './motion.js';
 
 /* עותק קבוע אצלנו, מ-npm (lightweight-charts@5.2.1): קוד ממקור חיצוני לא רץ בתוך האפליקציה */
 const LWC_URL = new URL('../vendor/lightweight-charts-5.2.1.js', import.meta.url).href;
@@ -35,6 +37,32 @@ export function loadCharts() {
 
 export const token = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
+/* המראה המשותף (30.12.2026): רשת מנוקדת לרוחב בלבד, בלי מסגרות לצירים */
+const gridLines = () => ({ vertLines: { visible: false }, horzLines: { color: token('--line'), style: 1 } });
+
+/* כרטיס ריחוף: series = [{ api, color, name, format }] */
+function hoverTip(chart, el, series) {
+  let mouse = false;
+  el.onpointermove = e => { mouse = e.pointerType === 'mouse'; };
+  el.onpointerleave = hideTip;
+  chart.subscribeCrosshairMove(p => {
+    const t = p && p.time !== undefined ? isoTime(p.time) : null;
+    const rows = !mouse || !t || !p.point ? [] : series.flatMap(s => { const d = p.seriesData.get(s.api); return d && d.value !== undefined ? [{ color: s.color, label: s.name, text: s.format(d.value) }] : []; });
+    if (!rows.length) { hideTip(); return; }
+    const r = el.getBoundingClientRect();
+    showTip(r.left + p.point.x, r.top + p.point.y, `${+t.slice(8)}.${+t.slice(5, 7)}.${t.slice(0, 4)}`, rows);
+  });
+}
+
+/* הקו נחשף מתחילתו, רק אחרי החלפת טווח */
+export function reveal(el) {
+  el.classList.remove('reveal');
+  if (!switched()) return;
+  void el.offsetWidth;
+  el.classList.add('reveal');
+  el.addEventListener('animationend', () => el.classList.remove('reveal'), { once: true });
+}
+
 /* גרף סדרות זמן.
    series: [{ name, color: '--s-1', data: [{ time: 'YYYY-MM-DD', value }], kind: 'area'|'line', dashed,
               title (השם נכתב בקצה הקו, במקום מקרא),
@@ -53,11 +81,11 @@ export async function timeChart(el, { series, format = v => v.toFixed(0), height
   const chart = L.createChart(el, {
     autoSize: true,
     layout: { background: { type: 'solid', color: 'transparent' }, textColor: muted, fontFamily: token('--mono') || 'monospace', fontSize: 11 },
-    grid: { vertLines: { color: grid }, horzLines: { color: grid } },
-    rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.04 } },
-    leftPriceScale: { visible: series.some(s => s.scale === 'left'), borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.04 } },
-    timeScale: { borderColor: grid, timeVisible: false, rightOffset: 2 },
-    crosshair: { mode: 0, vertLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') }, horzLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') } },
+    grid: gridLines(),
+    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.04 } },
+    leftPriceScale: { visible: series.some(s => s.scale === 'left'), borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.04 } },
+    timeScale: { borderVisible: false, timeVisible: false, rightOffset: 2 },
+    crosshair: { mode: 0, vertLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') }, horzLine: { visible: false, labelVisible: false } },
     /* בלי priceFormatter גלובלי: הוא דורס את הפורמט של כל ציר, וקו השוואה באחוזים
        על הציר השמאלי היה מקבל "$-11". כל סדרה נושאת priceFormat משלה. */
     localization: { locale: 'he-IL' },
@@ -65,21 +93,29 @@ export async function timeChart(el, { series, format = v => v.toFixed(0), height
     handleScroll: onScrub ? false : { mouseWheel: wheel },
   });
   let main = null;
+  const shown = [];
+  /* הקו הראשי (התיק, היתרה) עבה יותר ועם נקודה בסופו. כשכל הקווים שווים (תרחישים) אין ראשי */
+  const solid = s => !s.soft && !s.dashed, lead = series.find(s => solid(s) && s.kind === 'area') || series.find(s => solid(s) && s.color === '--s-1');
   series.forEach(s => {
     const full = s.color.startsWith('--') ? token(s.color) : s.color, color = s.soft ? hexA(full, .85) : full;
-    const opts = { color, lineColor: color, lineWidth: s.soft ? 1 : 2, priceLineVisible: false, lastValueVisible: !s.soft, crosshairMarkerVisible: !s.soft, title: s.title || '', lineStyle: s.dashed ? 2 : 0,
+    const opts = { color, lineColor: color, lineWidth: s.soft ? 1 : s === lead ? 3 : 2, crosshairMarkerRadius: 5, crosshairMarkerBorderWidth: 2, crosshairMarkerBorderColor: token('--card'), priceLineVisible: false, lastValueVisible: !s.soft, crosshairMarkerVisible: !s.soft, title: s.title || '', lineStyle: s.dashed ? 2 : 0,
       priceFormat: { type: 'custom', formatter: s.format || format }, ...(s.scale === 'left' ? { priceScaleId: 'left' } : {}),
       ...(zero ? { autoscaleInfoProvider: original => { const r = original(); return r && r.priceRange ? { ...r, priceRange: { ...r.priceRange, minValue: Math.min(0, r.priceRange.minValue) } } : r; } } : {}) };
     const ser = s.kind === 'area'
-      ? chart.addSeries(L.AreaSeries, { ...opts, topColor: hexA(color, .22), bottomColor: hexA(color, 0) })
+      ? chart.addSeries(L.AreaSeries, { ...opts, topColor: hexA(color, .32), bottomColor: hexA(color, 0) })
       : chart.addSeries(L.LineSeries, opts);
     ser.setData(s.data);
     main = main || ser;
+    if (!s.soft) shown.push({ api: ser, color, name: s.name || s.title || '', format: s.format || format });
+    if (s === lead && s.data.length) chart.addSeries(L.LineSeries, { color, lineVisible: false, pointMarkersVisible: true, pointMarkersRadius: 4, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
+      priceFormat: opts.priceFormat, ...(s.scale === 'left' ? { priceScaleId: 'left' } : {}), ...(zero ? { autoscaleInfoProvider: opts.autoscaleInfoProvider } : {}) }).setData([s.data[s.data.length - 1]]);
     if (s.markers && s.markers.length && L.createSeriesMarkers) L.createSeriesMarkers(ser, snapMarkers(s.markers, s.data));
   });
   if (onHover) chart.subscribeCrosshairMove(p => onHover(p && p.time !== undefined ? isoTime(p.time) : null));
+  hoverTip(chart, el, shown);
   if (onScrub && series.length) scrub(chart, el, main, series[0].data, onScrub);
   chart.timeScale().fitContent();
+  reveal(el);
   return chart;
 }
 
@@ -148,20 +184,21 @@ export async function pnlChart(el, { pnl, hwm, dd, markers = [], overlays = [], 
 export async function barChart(el, { bars, format = v => v.toFixed(0), height = 260 }) {
   const L = await loadCharts();
   el.style.height = `${height}px`;
-  const grid = token('--grid'), muted = token('--muted'), fg = token('--fg-2');
+  const muted = token('--muted'), fg = token('--fg-2');
   const chart = L.createChart(el, {
     autoSize: true,
     layout: { background: { type: 'solid', color: 'transparent' }, textColor: muted, fontFamily: token('--mono') || 'monospace', fontSize: 11 },
-    grid: { vertLines: { visible: false }, horzLines: { color: grid } },
-    rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.08, bottom: 0.08 } },
-    timeScale: { borderColor: grid, timeVisible: false, rightOffset: 1 },
-    crosshair: { mode: 0, vertLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') }, horzLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') } },
+    grid: gridLines(),
+    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.08, bottom: 0.08 } },
+    timeScale: { borderVisible: false, timeVisible: false, rightOffset: 1 },
+    crosshair: { mode: 0, vertLine: { color: fg, width: 1, style: 3, labelBackgroundColor: token('--chrome') }, horzLine: { visible: false, labelVisible: false } },
     localization: { priceFormatter: format, locale: 'he-IL' },
     handleScale: { axisPressedMouseMove: false },
   });
   const up = token('--up'), down = token('--down');
   const ser = chart.addSeries(L.HistogramSeries, { priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'custom', formatter: format }, base: 0 });
   ser.setData(bars.map(b => ({ time: b.time, value: b.value, color: b.value >= 0 ? up : down })));
+  hoverTip(chart, el, [{ api: ser, color: up, name: '', format }]);
   chart.timeScale().fitContent();
   return chart;
 }
@@ -194,15 +231,28 @@ export function donut(parts, { max = 5, label = 'חלוקה' } = {}) {
   svg.setAttribute('aria-label', `${label}: ${top.map(p => `${p.label} ${share(p).toFixed(1)}%`).join(', ')}`);
   let at = 0;
   top.forEach((p, i) => {
-    const c = document.createElementNS(NS, 'circle'), w = share(p), gap = top.length > 1 ? Math.min(0.6, w / 3) : 0;
-    Object.entries({ cx: 21, cy: 21, r: 15.9155, fill: 'none', stroke: color(p, i), 'stroke-width': 7, pathLength: 100,
+    const c = document.createElementNS(NS, 'circle'), w = share(p), gap = top.length > 1 ? Math.min(1, w / 3) : 0;
+    Object.entries({ cx: 21, cy: 21, r: 15.9155, fill: 'none', stroke: color(p, i), 'stroke-width': 5, pathLength: 100,
       'stroke-dasharray': `${w - gap} ${100 - w + gap}`, 'stroke-dashoffset': -at, transform: 'rotate(-90 21 21)' }).forEach(([k, v]) => c.setAttribute(k, v));
     svg.append(c);
     at += w;
   });
-  return h('div', { class: 'donut' }, svg,
-    h('ul', null, top.map((p, i) => h('li', null, h('i', { style: { background: color(p, i) } }), h('span', null, p.label),
-      h('span', { class: 'num', dir: 'ltr' }, `${share(p).toFixed(1)}%`)))));
+  /* במרכז: הפרוסה שמתחת לעכבר, ואם אין — הגדולה */
+  const big = h('b', { class: 'num', dir: 'ltr' }), small = h('small'), box = h('div', { class: 'dn-box' }, svg, h('div', { class: 'dn-mid', 'aria-hidden': 'true' }, big, small));
+  const arcs = [...svg.children], rows = [];
+  const pick = i => {
+    const p = top[i === null ? 0 : i];
+    if (!p) return;
+    big.textContent = `${share(p).toFixed(1)}%`; small.textContent = p.label;
+    box.classList.toggle('hov', i !== null);
+    arcs.forEach((x, j) => x.classList.toggle('on', j === i)); rows.forEach((x, j) => x.classList.toggle('on', j === i));
+  };
+  const over = i => ({ onpointerenter: () => pick(i), onpointerleave: () => pick(null) });
+  arcs.forEach((x, i) => { x.addEventListener('pointerenter', () => pick(i)); x.addEventListener('pointerleave', () => pick(null)); });
+  top.forEach((p, i) => rows.push(h('li', over(i), h('i', { style: { background: color(p, i) } }), h('span', null, p.label),
+    h('span', { class: 'num', dir: 'ltr' }, `${share(p).toFixed(1)}%`))));
+  pick(null);
+  return h('div', { class: 'donut' }, box, h('ul', null, rows));
 }
 
 /* סמן חייב לשבת על זמן שקיים בסדרה — נצמד לנקודה האחרונה שלפניו (או הראשונה). */

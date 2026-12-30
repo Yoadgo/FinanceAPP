@@ -132,7 +132,7 @@ function monthsPanel(G, months) {
   };
   hover(null);
   return h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, title)),
-    h('div', { class: 'panel-b fit' }, periodBars({ items, colors: ['--s-2'], format: axisMoney, onHover: hover, label: title }), read));
+    h('div', { class: 'panel-b fit' }, periodBars({ items, colors: ['--s-2'], format: axisMoney, onHover: hover, label: title, tip: { names: [G.label, bench()], format: money } }), read));
 }
 
 /* ── 4. מאיפה בא הפער, וכל הניירות בלחיצה ── */

@@ -99,7 +99,8 @@ function chartPanel(flows, isDone, set) {
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'נכנס מול יצא'), read),
     h('div', { class: 'panel-b fit' }, stackBars({ items, order: ['running', 'special'], color: k => PART[k][1], format: short, selected: ui.month,
-      onPick: k => set({ month: k, type: null }), onHover: k => show(k || ui.month), label: 'נכנס מול יצא לפי חודש' })),
+      onPick: k => set({ month: k, type: null }), onHover: k => show(k || ui.month),
+      tip: { name: k => PART[k][0], format: ils0, total: 'יצא', mark: 'נכנס' }, label: 'נכנס מול יצא לפי חודש' })),
     h('p', { class: 'small muted sb-note' }, `העמודה היא מה שיצא, הקו הוא מה שנכנס, ומתחת: כמה נשאר.`));
 }
 

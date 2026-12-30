@@ -36,6 +36,45 @@ a.hm-line:active, .subtabs a:active, .switch a:active, button.fl-line:active, bu
 .rl-col { position: absolute; inset: 0 0 auto; }
 .rl-col > span { display: block; height: 1.2em; }
 
+/* ── גרפים (30.12.2026): כרטיס ריחוף, ריחוף ותנועה. העמודות נשארות מרובעות ובצבע אחיד ── */
+.ftip { position: fixed; z-index: 90; pointer-events: none; min-width: 140px; display: grid; gap: 3px; padding: 9px 12px; border-radius: 12px; font-size: 12.5px;
+  background: color-mix(in srgb, var(--chrome) 94%, transparent); color: var(--chrome-fg); box-shadow: var(--shadow-float); opacity: 0; visibility: hidden; transform: translateY(4px); transition: opacity .12s, transform .12s, visibility .12s; }
+.ftip.on { opacity: 1; visibility: visible; transform: none; }
+.ftip b { font-weight: 500; font-size: 11.5px; color: var(--chrome-muted); }
+.ftip span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.ftip i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.ftip em { font-style: normal; font-family: var(--mono); font-weight: 600; margin-inline-start: auto; padding-inline-start: 14px; unicode-bidi: isolate; }
+.pb .grid, .sc-plot line.grid { stroke-dasharray: 2 4; }
+.sb-grid i { border-top-style: dotted; border-top-color: var(--line); }
+.sc-tip { border-radius: 10px; padding: 7px 12px; box-shadow: var(--shadow-float); }
+.gap-row { border-radius: var(--r-chip); transition: background-color .15s; }
+@media (hover: hover) {
+  .gap-row:hover { background: var(--sunken); box-shadow: 0 0 0 4px var(--sunken); }
+  .pb [data-bar] { transition: opacity .15s; }
+  .pb:not(.picked) svg:hover .slot:not(:hover) [data-bar] { opacity: .4; }
+  .pb .slot:hover .hit { fill: transparent; }
+  .sb:not(.picked) .sb-cols:has(.sb-col:hover) .sb-col:not(:hover) .sb-stack { opacity: .4; }
+  .sb-stack { transition: opacity .15s; }
+}
+.reveal { animation: reveal .5s cubic-bezier(.3, .7, .2, 1) both; }
+@keyframes reveal { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
+.pb.grow [data-bar] { animation: grow .45s cubic-bezier(.3, .7, .2, 1) both; }
+@keyframes grow { from { transform: scaleY(0); } }
+.sb.grow .sb-stack { transform-origin: bottom; animation: grow-stack .45s cubic-bezier(.3, .7, .2, 1) both; }
+@keyframes grow-stack { from { transform: translateX(-50%) scaleY(0); } }
+
+/* ── עוגה ── */
+.dn-box { position: relative; width: 150px; height: 150px; }
+.donut .dn-box svg { width: 150px; height: 150px; max-width: none; overflow: visible; }
+.donut circle { transition: stroke-width .15s, opacity .15s; }
+.donut .hov circle:not(.on) { opacity: .35; }
+.donut circle.on { stroke-width: 6.5; }
+.dn-mid { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; pointer-events: none; line-height: 1.25; }
+.dn-mid b { font-size: 21px; font-weight: 600; }
+.dn-mid small { max-width: 104px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--muted); }
+.donut li { border-radius: var(--r-chip); padding-inline: 4px; }
+.donut li.on { background: var(--sunken); }
+
 /* ── מגירה ── */
 .sheet-grab { display: none; }
 .drawer { overflow: hidden; }

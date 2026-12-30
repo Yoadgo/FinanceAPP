@@ -148,7 +148,8 @@ function chartPanel({ V, lines, picker, set, money, pick }) {
   const redraw = () => {
     const old = box.querySelector('.pb-scroll');
     if (old) at = old.scrollLeft;
-    mount(box, periodBars({ items, colors: shown.map(l => l.color), format, selected: st.picked, onPick: pick, onHover: hover, label: title, scrollTo: at }));
+    mount(box, periodBars({ items, colors: shown.map(l => l.color), format, selected: st.picked, onPick: pick, onHover: hover, label: title, scrollTo: at,
+      tip: { names: ['התיק', ...shown.map(l => l.sym)], format: asPct ? v => pct(v) : v => money(v, { sign: true, digits: 0 }) } }));
   };
   redraw(); legend();
   return { redraw, el: h('section', { class: 'panel' },
