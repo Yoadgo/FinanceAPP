@@ -4,7 +4,7 @@
 
    שני מקורות:
    · הגיליון (GOOGLEFINANCE) — תמיד. עיכוב של עד ~20 דקות מגוגל, ובשעות
-     המסחר האפליקציה מרעננת אותו כל 5 דקות.
+     המסחר האפליקציה מרעננת אותו כל 2 דקות.
    · Finnhub — זמן אמת, חינמי לשימוש אישי. דורש מפתח שיועד מדביק כאן.
      המפתח נבדק מול Finnhub לפני שמירה, ונשמר ב-settings/pricefeed
      (רק חברי משק הבית קוראים). לא בקוד — הריפו ציבורי.
@@ -88,7 +88,7 @@ function draw(el, snap) {
       snap.refreshError ? note(`הרענון האחרון נכשל: ${snap.refreshError}`, { kind: 'info' }) : null,
       h('dl', { class: 'kv' },
         h('dt', null, 'נמשך לאחרונה'), h('dd', null, num(sheetAt ? `${day(d.asOf)} ${hhmm(sheetAt)}` : '—')),
-        h('dt', null, 'רענון'), h('dd', null, 'בשעות המסחר כל 5 דקות, ואחרי הסגירה עד שמחיר הסגירה מגיע. אחרת פעם ב-6 שעות.'),
+        h('dt', null, 'רענון'), h('dd', null, 'בשעות המסחר כל 2 דקות, ואחרי הסגירה עד שמחיר הסגירה מגיע. אחרת פעם ב-6 שעות.'),
         h('dt', null, 'עיכוב'), h('dd', null, 'גוגל מעכבת מחירים עד כ-20 דקות. שער הדולר מגיע תמיד מכאן.'))));
 
   const rows = Object.entries(d.prices || {}).map(([sym, p]) => ({ id: sym, sym, ...p })).sort((a, b) => (a.src === b.src ? a.sym.localeCompare(b.sym) : a.src === 'live' ? -1 : 1));

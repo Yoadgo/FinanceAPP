@@ -21,7 +21,7 @@ import { todayIso } from './format.js';
 import { usSession } from '../engines/marketHours.js';
 import { closeTarget, expectedTradeDate, closesFrom, mergeCloses, mergeHistoryDocs, planFill, symbolsToBackfill, addHistoryToYears } from '../engines/closes.js';
 
-/* כמה זמן תמונת המחירים נחשבת עדכנית. בשעות המסחר live.js מבקש 5
+/* כמה זמן תמונת המחירים נחשבת עדכנית. בשעות המסחר live.js מבקש 2
    דקות; מחוצה להן 6 שעות (אין מה לרענן). */
 const FRESH_MIN_DEFAULT = 360;
 

@@ -48,8 +48,8 @@ eq(oldestStamp([liveStamp, null, sheetStamp]).at, sheetStamp.at < liveStamp.at ?
 
 section('כל כמה זמן מושכים את הגיליון');
 const post = new Date('2026-12-02T21:10:00Z');                                   // 16:10 בניו יורק
-eq(sheetMaxAge('open', null), 5, 'בשעות המסחר');
-eq(sheetMaxAge('post', { date: '2026-12-02', minutes: 940 }, post), 5, 'אחרי הסגירה והמחיר עוד מ-15:40');
+eq(sheetMaxAge('open', null), 1.8, 'בשעות המסחר: כל 2 דקות (בדיקה פעם בדקה)');
+eq(sheetMaxAge('post', { date: '2026-12-02', minutes: 940 }, post), 1.8, 'אחרי הסגירה והמחיר עוד מ-15:40');
 eq(sheetMaxAge('post', { date: '2026-12-02', minutes: 960 }, post), 360, 'מחיר הסגירה הגיע');
-eq(sheetMaxAge('post', { date: '2026-12-01', minutes: 960 }, post), 5, 'סגירה של אתמול לא נחשבת');
+eq(sheetMaxAge('post', { date: '2026-12-01', minutes: 960 }, post), 1.8, 'סגירה של אתמול לא נחשבת');
 eq(sheetMaxAge('closed', null), 360, 'שוק סגור');
