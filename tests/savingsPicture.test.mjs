@@ -164,6 +164,19 @@ section('חיסכון — מה שהתממש יורד מהצפי');
   const plan = (amount, rows = data.rows) => P.forecastMonth({ flows, eff, rows, today, planned: { items: { q: { month: '2026-12', label: 'מדפסת', amount }, q2: { month: '2026-12', label: 'עוד אחת', amount } } } }).items.filter(x => x.planned).map(x => `${x.v}:${!!x.met}`).join();
   eq(plan(777), '777:false,777:false', 'עוד לא ירדה: בצפי');
   eq(plan(777, [...data.rows, rowOf(c('2026-12-20', '2027-01', 'חנות', 775, 'צרכנות'))]), '0:true,777:false', 'ירדה באותו סכום: לא נספרת שוב, ורכישה אחת סוגרת הוצאה אחת');
+  /* הכנסה והעברה לחיסכון שהוסיפו, לפני הקליטה ואחריה */
+  const ex = (kind, amount, list = [], n = 1) => {
+    const X = flowsOf({ ...data, bank: [...bank, ...list] });
+    const f = P.forecastMonth({ flows: X.flows, eff: X.eff, rows: data.rows, today, extra: { items: Object.fromEntries(Array.from({ length: n }, (_, i) => [`e${i}`, { month: '2026-12', kind, label: 'אילוץ', amount }])) } });
+    return { is: f.items.filter(x => x.extra).map(x => `${x.v}:${x.met}`).join(), t: P.totals(f.items) };
+  };
+  const bonusIn = b('2026-12-22', 'זיכוי פרס', 3010, 'הכנסה', 'אחר');
+  eq(`${ex('in', 3000).is}|${ex('in', 3000, [bonusIn]).is}|${ex('in', 3000, [bonusIn], 2).is}`, '3000:false|0:true|0:true,3000:false', 'הכנסה שהוסיפו ונכנסה לא נספרת שוב, ותנועה אחת סוגרת אחת');
+  eq(ex('in', 3010, [bonusIn]).t.before, ex('in', 3010).t.before, 'הצפי לא זז כשהיא נכנסת');
+  eq(ex('in', 2900, [bonusIn]).is, '2900:false', 'סכום אחר: נשארת');
+  const pay = b('2026-12-24', bank.find(r => r.category === 'משכורת').desc, 10000, 'הכנסה', 'משכורת');
+  eq(`${ex('in', 10000, [pay]).is}|${ex('in', 3000, [pay, { ...bonusIn, desc: pay.desc, category: 'משכורת' }]).is}`, '10000:false|0:true', 'המשכורת הרגילה לא סוגרת הכנסה שהוסיפו; בונוס מאותו מעסיק כן');
+  eq(`${ex('save', 500).is}|${ex('save', 700).is}|${ex('in', 500).is}`, '0:true|700:false|500:false', 'גם העברה לחיסכון, ורק באותו כיוון');
 }
 
 section('חיסכון — בדיקה לאחור ובלי נתונים');

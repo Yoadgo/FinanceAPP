@@ -239,8 +239,8 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
   const standing = bankFixed.filter(g => !seenSig.has(g.key));
   if (standing.length) add({ id: 'standing', group: 'known', dir: 'out', label: 'הוראות קבע וחיובים קבועים', sub: listOf(standing.map(g => clean(g.row.desc))), v: sum(standing, g => g.amount) });
 
-  const saveFixed = recurring(history, f => f.movedRows.filter(isSaving).map(row => ({ row, v: -row.amount })), row => sig(row.desc)).filter(g => stable(g, 0.1) && !seenSig.has(g.key));
-  saveFixed.forEach(g => add({ id: `save-${g.key}`, group: 'known', dir: 'save', label: g.row.category === 'השקעות' ? 'העברה לתיק' : 'העברה לחיסכון', sub: `${clean(g.row.desc)}, חוזרת כל חודש`, v: g.amount }));
+  const saveFixed = recurring(history, f => f.movedRows.filter(isSaving).map(row => ({ row, v: -row.amount })), row => sig(row.desc)).filter(g => stable(g, 0.1));
+  saveFixed.filter(g => !seenSig.has(g.key)).forEach(g => add({ id: `save-${g.key}`, group: 'known', dir: 'save', label: g.row.category === 'השקעות' ? 'העברה לתיק' : 'העברה לחיסכון', sub: `${clean(g.row.desc)}, חוזרת כל חודש`, v: g.amount }));
 
   const due = installmentsDue(rows, month);
   if (due.length) add({ id: 'installments', group: 'known', dir: 'out', label: 'תשלומים פתוחים', sub: `${due.length === 1 ? 'רכישה אחת' : `${due.length} רכישות`}, לפי פירוט האשראי`, v: sum(due, r => r.charge) });
@@ -262,7 +262,24 @@ export function forecastMonth({ flows, eff, rows, pots = [], loans = [], station
     add({ id, group: 'known', dir: 'out', label: v.label || 'הוצאה מתוכננת', planned: true, met: !!paid, v: paid ? 0 : amount,
       sub: paid ? `כבר ירדה ב-${dm(paid.date)} (${paid.name}), ולכן לא נספרת שוב` : 'הוצאה מתוכננת' });
   });
-  Object.entries((extra && extra.items) || {}).filter(([, v]) => v && v.month === month && v.kind !== 'no').forEach(([id, v]) => add({ id, group: 'known', dir: v.kind === 'save' ? 'save' : 'in', label: v.label || (v.kind === 'save' ? 'העברה לחיסכון' : 'הכנסה'), sub: 'אילוץ שהוספתם', v: Number(v.amount) || 0, extra: true }));
+  /* הכנסה או העברה לחיסכון שהוסיפו וכבר נקלטה: אותו כלל, אותו סכום עד 1%, וכל
+     תנועה סוגרת אילוץ אחד. השורה שהיא הסכום הקבוע (משכורת, מתנה חודשית,
+     הוראה לחיסכון) כבר נספרת בזכות עצמה, ולכן לא סוגרת אילוץ. */
+  const spare = (list, fixed) => {
+    const left = [...list];
+    fixed.forEach(g => {
+      const mine = left.filter(p => sig(p.row.desc) === g.key).sort((a, b) => Math.abs(a.v - g.amount) - Math.abs(b.v - g.amount));
+      if (mine.length) left.splice(left.indexOf(mine[0]), 1);
+    });
+    return left;
+  };
+  const came = { in: spare(now.incomeRows, incomeFixed.filter(arrived)), save: spare(savedRows.map(row => ({ row, v: -row.amount })).filter(x => x.v > 0), saveFixed) };
+  Object.entries((extra && extra.items) || {}).filter(([, v]) => v && v.month === month && v.kind !== 'no').forEach(([id, v]) => {
+    const dir = v.kind === 'save' ? 'save' : 'in', amount = Number(v.amount) || 0;
+    const i = came[dir].findIndex(p => Math.abs(p.v - amount) <= amount * 0.01), hit = amount > 0 && i >= 0 ? came[dir].splice(i, 1)[0] : null;
+    add({ id, group: 'known', dir, label: v.label || (dir === 'save' ? 'העברה לחיסכון' : 'הכנסה'), extra: true, met: !!hit, v: hit ? 0 : amount,
+      sub: hit ? `כבר ${dir === 'save' ? 'עברה' : 'נכנסה'} ב-${dm(hit.row.date)} (${clean(hit.row.desc)}), ולכן לא נספרת שוב` : 'אילוץ שהוספתם' });
+  });
   stations.filter(s => s.month === month && s.left >= 1).forEach(s => add({ id: `house-${s.id}`, group: 'known', dir: 'out', label: `תשלום לבית: ${s.label}`, sub: 'לפי תחנות הדירה', v: s.left }));
   const planLoan = loans.filter(l => !l.viaSalary).flatMap(l => (l.rows || []).filter(r => r.src === 'plan' && monthOfDay(r.date) === month));
   if (planLoan.length) add({ id: 'loan-plan', group: 'known', dir: 'out', label: 'החזרי הלוואה מהחשבון', sub: 'לפי לוח הסילוקין', v: sum(planLoan, r => r.pay) });
