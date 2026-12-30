@@ -7,10 +7,10 @@
    בחודש שייך לחודש הקודם (יועד, 26.12.2026; קודם: מועד החיוב).
 
      הכנסה צפויה  = הכנסות שכבר נכנסו + הכנסות קבועות מהחודש הקודם
-                    שעוד לא הגיעו (בלי מתנות והחזרי ביטוח, ONCE_IN,
-                    חוץ ממתנה שמגיעה כל חודש, monthlyGifts)
+                    שעוד לא הגיעו (בלי מתנות והחזרי ביטוח, ONCE_IN)
      צריכה צפויה  = צריכה שכבר יצאה + חיובים קבועים מהחודש הקודם שעוד
                     לא ירדו
+     ⚠️ הצפי כאן אינו מוצג באף מסך (30.12.2026): רק savingsPicture.forecastMonth.
      חיסכון צפוי  = הכנסה צפויה − צריכה צפויה
      נשאר להוציא  = חיסכון צפוי − יעד   (שלילי = היעד בסכנה)
 
@@ -62,8 +62,7 @@ export function monthSavings({ month, bank = [], credit = [], goal = 0, creditBu
 
   /* קבועות מהחודש הקודם שעוד לא הופיעו החודש — לפי "חתימת" התיאור */
   const seen = new Set(bank.filter(inMonth).map(r => sig(r.desc)));
-  const gifts = monthlyGifts(bank, [prevMonth(prevMonth(prev)), prevMonth(prev), prev]);
-  const pendingFixed = bank.filter(r => inPrev(r) && r.freq === 'קבוע' && (!ONCE_IN.includes(r.category) || gifts.has(sig(r.desc))) && !seen.has(sig(r.desc)));
+  const pendingFixed = bank.filter(r => inPrev(r) && r.freq === 'קבוע' && !ONCE_IN.includes(r.category) && !seen.has(sig(r.desc)));
   const expIncome = pendingFixed.filter(r => bk(r) === 'הכנסה').reduce((s, r) => s + r.amount, 0);
   const expSpend = pendingFixed.filter(r => bk(r) === 'צריכה').reduce((s, r) => s - r.amount, 0);
 
