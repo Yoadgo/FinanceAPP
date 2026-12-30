@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { section, ok, eq } from './lib.mjs';
-import { unzip, inboxState } from '../js/engines/inbox.js';
+import { unzip, inboxState, agentFile, goneKeys } from '../js/engines/inbox.js';
 import { freshness } from '../js/engines/freshness.js';
 
 section('תיבת הקליטה של IBKR');
@@ -23,6 +23,11 @@ eq(until(same), '2026-12-28', 'דוח ששווה למסד בלי שורות חד
 eq(until({ ...same, add: 1 }), '2026-11-01', 'שורה שמחכה לאישור: עוד לא מעודכן');
 eq(until({ ...same, status: 'mismatch' }), '2026-11-01', 'דוח שלא מתיישב לא מעדכן');
 
+eq(JSON.stringify(agentFile([{ json: '{"id":"a"}' }])), JSON.stringify({ v: 1, proposals: [{ id: 'a' }] }), 'מסמכי ההצעות → אותו מבנה כמו הקובץ');
+eq(agentFile([{ json: '{"id":"a"}' }, null]), null, 'מסמך חסר: לא טוענים חלקית');
+eq(JSON.stringify(goneKeys({ a: { id: 'a', auto: true }, b: { id: 'b', auto: true }, c: { id: 'c' }, d: { id: 'd', auto: true, no: true } }, ['a'])), '["b"]', 'יורדת רק הצעה של הסוכן שכבר לא אצלו, ולא מה שנטען ביד או נדחה');
+
 const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
 const block = rules.slice(rules.indexOf('match /households/main/inbox/{id}'), rules.indexOf('match /households/main/{coll}/{id}'));
-ok(/household\(\)\.get\('robots', \[\]\)/.test(block) && /id == 'ibkr'/.test(block) && !/allow read/.test(block), 'הרובוט כותב רק את ibkr, ולא קורא');
+ok(/household\(\)\.get\('robots', \[\]\)/.test(block) && /id == 'ibkr'/.test(block) && !/allow read/.test(block), 'הרובוט כותב את ibkr, ולא קורא');
+ok(/id == 'journal' &&/.test(block) && /\^journal-/.test(block), 'ואת הצעות היומן');
