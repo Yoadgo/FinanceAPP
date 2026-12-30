@@ -14,8 +14,9 @@ import { BENCHMARK } from '../../config.js';
 import { myTrading, rangeFrom, ownerOf, RANGES } from '../../engines/myTrading.js';
 import { loadJournal } from './journalData.js';
 import { focusTrade } from './journal.js';
+import { charts } from './myTradingCharts.js';
 
-const st = { range: 'year', owner: 'all' };
+const st = { range: 'year', owner: 'all', view: 'sum' };
 const money = v => usd(v, { sign: true, digits: 0 });
 const axisMoney = v => (Math.abs(v) >= 1000 ? `${usd(v / 1000, { digits: Number.isInteger(v / 1000) ? 0 : 1 })}K` : usd(v, { digits: 0 }));
 const MONTHS = ['ינו', 'פבר', 'מרץ', 'אפר', 'מאי', 'יונ', 'יול', 'אוג', 'ספט', 'אוק', 'נוב', 'דצמ'];
@@ -40,13 +41,17 @@ function draw(el, D) {
   if (st.owner !== 'all' && !owners.includes(st.owner)) st.owner = 'all';
   const last = D.list.reduce((m, t) => (!t.pending && t.end > m ? t.end : m), '');
   const from = rangeFrom(st.range, last), A = myTrading(D.list, { from, owner: st.owner });
-  const tools = h('div', { class: 'range-in' }, seg('טווח', RANGES, st.range, v => set('range', v)),
+  const tools = h('div', { class: 'range-in' }, seg('תצוגה', [['sum', 'תמונה'], ['charts', 'גרפים']], st.view, v => set('view', v)), seg('טווח', RANGES, st.range, v => set('range', v)),
     owners.length > 1 ? seg('תיקים', [['all', 'הכול'], ...owners.map(o => [o, o])], st.owner, v => set('owner', v)) : null);
   if (!A.closed.length) {
     mount(el, head(tools), emptyState({ title: 'אין טריידים סגורים שנפתחו בטווח הזה', text: 'המסך נבנה מהטריידים הסגורים של המסחר האקטיבי.' }));
     return;
   }
   const open = (title, list) => openList(title, list);
+  if (st.view === 'charts') {
+    mount(el, head(tools), charts(A, { openList: open, open: t => { focusTrade(t.key, 'closed'); location.hash = hrefOf('invest', 'journal/closed'); } }));
+    return;
+  }
   mount(el, head(tools), strip(A, from, last),
     h('div', { class: 'one one-mine' }, monthsPanel(A, open), groupPanel('לפי משך ההחזקה', 'כמה זמן עבר מהקנייה הראשונה עד המכירה האחרונה, בימי מסחר (שני עד שישי).', A.durations, open),
       habitsPanel(A, open), groupPanel('לפי גודל', 'הסכום הגבוה ביותר שהיה מושקע בטרייד.', A.sizes, open, A.unsized ? `${A.unsized} טריידים בלי גודל ידוע (העברה בין תיקים) לא נספרים כאן.` : '')));

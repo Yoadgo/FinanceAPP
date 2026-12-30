@@ -1,6 +1,6 @@
 /* המסחר שלי. כל המספרים מומצאים (הריפו ציבורי) וחושבו ביד. */
 import { section, ok, eq } from './lib.mjs';
-import { myTrading, rangeFrom, ownerOf } from '../js/engines/myTrading.js';
+import { myTrading, rangeFrom, ownerOf, addKind } from '../js/engines/myTrading.js';
 
 const t = (symbol, start, end, pnl, o) => ({ key: `${symbol}|${start}`, symbol, start, end, pnl, bench: 10, open: false, pending: false, active: true, accounts: ['איביאי-א'], size: { max: 8000 }, peak: 0, ...o });
 
@@ -50,4 +50,29 @@ section('המסחר שלי: משך, גודל והרגלים');
   eq(gave.of, 1, 'הגיעו ל-10%: 1000 מתוך 8000');
   eq(gave.pnl, -200, 'ונסגרו בלי רווח');
   ok(A.months.map(m => m.id).join() === '2026-03', 'לפי חודש הכניסה');
+}
+
+section('המסחר שלי: הגרפים');
+{
+  const buy = (date, price, qty = 10) => ({ date, side: 'buy', price, qty }), sell = (date, price, qty) => ({ date, side: 'sell', price, qty });
+  const x = o => t('AA', '2026-03-02', '2026-03-10', 0, o);
+  eq(addKind(x({ actions: [buy('2026-03-02', 100), buy('2026-03-02', 90)] })), 'none', 'קנייה נוספת ביום הכניסה אינה הגדלה');
+  eq(addKind(x({ actions: [buy('2026-03-02', 100), buy('2026-03-03', 110)] })), 'gain', 'הגדלה מעל הממוצע');
+  eq(addKind(x({ actions: [buy('2026-03-02', 100), buy('2026-03-03', 110), buy('2026-03-04', 101)] })), 'loss', '101 מתחת לממוצע 105');
+  eq(addKind(x({ actions: [buy('2026-03-02', 100), sell('2026-03-03', 120, 5), buy('2026-03-04', 105)] })), 'gain', 'מכירה לא משנה את הממוצע');
+  const rows = [
+    t('AA', '2026-03-02', '2026-03-02', -100),
+    t('BB', '2026-03-03', '2026-03-12', 500, { peak: 900 }),
+    t('CC', '2026-03-17', '2026-03-18', 200, { bench: 5 }),
+    t('DD', '2026-03-18', '2026-03-24', 0, { open: true }),
+  ];
+  const A = myTrading(rows);
+  eq(A.curve.map(c => c.pnl).join(), '-100,400,600', 'מצטבר לפי יום יציאה');
+  eq(A.curve[2].bench, 25, 'מדד מצטבר');
+  eq(A.ranked.map(r => r.symbol).join(), 'BB,CC,AA', 'מהטוב לגרוע');
+  eq(A.best.sum, 700, 'רק רווחים נספרים בטובים');
+  eq(A.best.rest, -100, 'כל השאר');
+  eq(A.peaks.length, 1, 'הגיעו ל-10%: 900 מתוך 8000');
+  eq(A.weeks.map(w => `${w.day}/${w.longer}`).join(' '), '1/1 0/0 0/2', 'שבועות, כולל שבוע ריק ופתוח');
+  eq(A.adds.map(a => a.n).join(), '2,0,0', 'רק טריידים של יותר מיום');
 }

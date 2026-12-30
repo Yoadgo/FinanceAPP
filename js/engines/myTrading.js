@@ -38,6 +38,41 @@ export function totalsOf(list) {
 }
 const row = (id, label, list) => ({ id, label, list, ...totalsOf(list) });
 
+/* איך גדל הטרייד אחרי יום הכניסה: קנייה נוספת מתחת למחיר הממוצע של מה שמוחזק = בהפסד */
+export function addKind(t) {
+  let held = 0, cost = 0, kind = 'none';
+  (t.actions || []).forEach(a => {
+    if (a.side === 'buy') {
+      if (a.date > t.start && held > 0) { if (a.price < cost / held) kind = 'loss'; else if (kind === 'none') kind = 'gain'; }
+      held += a.qty; cost += a.qty * a.price;
+    } else if (held > 0) { const left = Math.max(0, held - a.qty); cost *= left / held; held = left; }
+  });
+  return kind;
+}
+export const ADDS = [['none', 'בלי הגדלה'], ['gain', 'הוספתי רק ברווח'], ['loss', 'הוספתי גם בהפסד']];
+export const TOP = 5;
+
+/* יום שני של אותו שבוע */
+const monday = date => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+function weeksOf(list) {
+  if (!list.length) return [];
+  const by = {};
+  list.forEach(t => { const w = monday(t.start), g = (by[w] = by[w] || { week: w, day: 0, longer: 0 }); g[t.end === t.start && !t.open ? 'day' : 'longer'] += 1; });
+  const all = Object.keys(by).sort(), out = [];
+  for (let w = all[0]; w <= all[all.length - 1];) {
+    out.push(by[w] || { week: w, day: 0, longer: 0 });
+    const d = new Date(`${w}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7); w = d.toISOString().slice(0, 10);
+  }
+  return out;
+}
+/* רווח מצטבר לפי יום היציאה. המדד רק כשהוא ידוע לכל הטריידים */
+function curveOf(list) {
+  const known = list.every(t => t.bench !== null && t.bench !== undefined), by = {};
+  list.forEach(t => { const g = (by[t.end] = by[t.end] || { pnl: 0, bench: 0 }); g.pnl += t.pnl; g.bench += known ? t.bench : 0; });
+  let pnl = 0, bench = 0;
+  return Object.keys(by).sort().map(date => { pnl += by[date].pnl; bench += by[date].bench; return { date, pnl, bench: known ? bench : null }; });
+}
+
 /* from — מיום כניסה · owner — ownerOf של קבוצת התיקים, או 'all' */
 export function myTrading(rows, { from = '', owner = 'all' } = {}) {
   const all = rows.filter(t => t.active && !t.pending && (owner === 'all' || ownerOf(t.accounts) === owner));
@@ -64,5 +99,13 @@ export function myTrading(rows, { from = '', owner = 'all' } = {}) {
   closed.forEach(t => (by[t.start.slice(0, 7)] = by[t.start.slice(0, 7)] || []).push(t));
   const months = Object.keys(by).sort().map(m => row(m, m, by[m]));
 
-  return { closed, total: totalsOf(closed), months, durations, sizes, unsized: closed.length - sized.length, habits, open: all.filter(t => t.open).length };
+  const ranked = [...closed].sort((a, b) => b.pnl - a.pnl), top = ranked.slice(0, TOP).filter(t => t.pnl > 0);
+  const best = { list: top, sum: sum(top, t => t.pnl), rest: sum(closed, t => t.pnl) - sum(top, t => t.pnl) };
+  /* הגיעו לרווח של protectAt: השיא מול מה שנשאר */
+  const peaks = [...reached].sort((a, b) => b.peak - a.peak);
+  const longer = closed.filter(t => t.end > t.start);
+  const adds = ADDS.map(([id, label]) => row(id, label, longer.filter(t => addKind(t) === id)));
+
+  return { closed, total: totalsOf(closed), months, durations, sizes, unsized: closed.length - sized.length, habits, open: all.filter(t => t.open).length,
+    curve: curveOf(closed), ranked, best, peaks, adds, weeks: weeksOf(all.filter(t => t.start >= from)) };
 }
