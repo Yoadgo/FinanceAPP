@@ -23,6 +23,8 @@
                לחוד. date נשאר היום שבו נכתב.
      forNext: true                   נכתב לקנייה הבאה, כשהטרייד הקודם עוד פתוח או
                נסגר באותו יום. לא נכנס לטרייד הזה, ומחכה לחיבור.
+     entryHow (בחירה), entryNote (משפט) — פעולת הכניסה עצמה: איך נכנסתי בפועל,
+               בנפרד מהרמות ומהסטופ (יועד, 30.12)
      ובחירה: signal, planProfit (משפט) · exitReason, byPlan (yes · partial · no), lesson.
    }
 
@@ -152,10 +154,10 @@ export function normalizeEvent(input) {
   bad(!e.accounts.length && !e.claim, 'חסר תיק');                        // רק עסקה שנראתה יכולה להיות בלי תיק
 
   if (input.forNext === true) e.forNext = true;
-  ['signal', 'planProfit', 'exitReason', 'lesson'].forEach(k => { if (text(input[k])) e[k] = text(input[k]); });
+  ['signal', 'planProfit', 'exitReason', 'lesson', 'entryHow', 'entryNote'].forEach(k => { if (text(input[k])) e[k] = text(input[k]); });
   if (text(input.byPlan)) { e.byPlan = text(input.byPlan); bad(!BY_PLAN[e.byPlan], 'לפי התוכנית: כן, חלקית או לא'); }
 
-  bad(!e.levels.length && !e.why && !e.images.length && !e.stop && !e.claim && !['signal', 'exitReason', 'lesson', 'planProfit', 'byPlan'].some(k => k in e), 'האירוע ריק');
+  bad(!e.levels.length && !e.why && !e.images.length && !e.stop && !e.claim && !['signal', 'exitReason', 'lesson', 'planProfit', 'byPlan', 'entryHow', 'entryNote'].some(k => k in e), 'האירוע ריק');
   return { event: e, problems };
 }
 

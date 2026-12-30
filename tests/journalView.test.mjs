@@ -1,7 +1,7 @@
 /* יומן המסחר — מה שהמסך מציג ומה שהטופס שומר. כל המספרים מומצאים (הריפו ציבורי). */
 import { section, ok, eq } from './lib.mjs';
 import { journalTrades } from '../js/engines/journalTrades.js';
-import { journalView, pick, journalTotals, formEvents, formAll, removal, linkEvents, moveEvent, readProposals, proposalId, attachProposals, acceptEvents, pictureKey, withPicture, actionRows } from '../js/engines/journalView.js';
+import { journalView, pick, journalTotals, formEvents, formAll, removal, linkEvents, moveEvent, readProposals, proposalId, attachProposals, acceptEvents, pictureKey, withPicture, actionRows, entryFacts } from '../js/engines/journalView.js';
 import { Classifier } from '../js/engines/classifier.js';
 import { readdirSync } from 'node:fs';
 
@@ -300,4 +300,17 @@ section('קווים כמו ב-TradingView: קו משופע ואזור');
   eq(show(reconcile([], [L({ price: 105 })], [Z])), '', 'רמה שהוסרה בטופס לא חוזרת');
   const bad = readProposals({ v: 1, proposals: [[null, null], { a: 1 }].map((x, i) => ({ id: `bad${i}`, event: { v: 2, kind: 'buy', symbol: 'ZS', accounts: [Y], date: '2026-12-14', source: 'photo', levels: [L({ price: 1, line: x })] } })) });
   eq(bad.map(x => x.problems.length).join(), '1,1', 'קו משובש פוסל רק את ההצעה שלו');
+}
+
+section('מסך היומן: פעולת הכניסה, בנפרד מהרמות ומהסטופ');
+{
+  const B = book([buy('2026-12-14', 10, 101), buy('2026-12-14', 10, 103)]), t = () => B.view().list[0];
+  eq(entryFacts(t()).level, null, 'בלי רמות אין מול מה להשוות');
+  B.save(t(), 'in', F({ how: 'בבדיקה חוזרת', howNote: 'אחרי שהנר נסגר', stop: '95', stopDate: '2026-12-14', levels: [{ type: 'resistance', price: '100' }, { type: 'average', price: '102' }, { type: 'resistance', role: 'target', price: '103' }] }));
+  eq(`${t().doc.how}|${t().doc.howNote}|${t().doc.why}|${t().stop.stop.price}`, 'בבדיקה חוזרת|אחרי שהנר נסגר||95', 'נשמר בשדות משלו, לא בתוך "למה" ולא כרמה');
+  const E = entryFacts(t());
+  eq(`${E.price}|${E.qty}|${E.level.price}|${E.level.gap.toFixed(3)}`, '102|20|100|0.020', 'מחיר ממוצע של יום הכניסה, מול הרמה הקרובה; ממוצע נע ויעד לא נחשבים');
+  B.save(t(), 'in', F({ why: 'פריצה', how: t().doc.how, howNote: t().doc.howNote, levels: t().doc.levels.map(l => ({ ...l, price: String(l.price) })) }));
+  eq(`${t().doc.how}|${t().doc.howNote}|${t().doc.why}`, 'בבדיקה חוזרת|אחרי שהנר נסגר|פריצה', 'תיקון לא מוחק את פעולת הכניסה');
+  eq(entryFacts({ ...t(), doc: { levels: [{ type: 'support', price: 101, to: 104 }] } }).level.gap, 0, 'בתוך אזור');
 }

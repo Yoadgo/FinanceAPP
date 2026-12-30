@@ -17,6 +17,7 @@ import { barsOf, saveEvents, voidEvents, tvLink, picture, loadJournal } from './
 import { symLogo } from './journalParts.js';
 import { suggestRow, levelNote, suggestBox, allButton, approve, reject } from './journalSuggest.js';
 
+const HOW = ['בזמן הפריצה', 'בבדיקה חוזרת', 'על התמיכה', 'אחרי שהמחיר ברח', 'פקודה שחיכתה'];
 const SIGNALS = ['פריצה', 'ממוצע 150', 'אחר', 'בלי סימן ברור'], PLANS = ['להעלות סטופ אחרי 10%', 'לממש חלק ב-10%', 'להחזיק עד הסטופ'], EXITS = ['הסטופ נתפס', 'מימוש רווח', 'הסיבה לכניסה כבר לא נכונה', 'החלטה ברגע'];
 export const ACCOUNTS = ['איביאי-יועד', 'איביאי-דר', 'IBKR-יועד'], px = v => num(usd(v, { digits: 2 })), str = v => (v === null || v === undefined ? '' : String(Number(Number(v).toFixed(4))));
 
@@ -30,7 +31,7 @@ export function openForm(t, D, onSaved, startMode = null) {
   const known = t => {
     const doc = t && t.doc, old = doc && doc.exit;
     return {
-      signal: doc ? doc.signal : '', why: doc ? doc.why : '', plan: doc ? doc.plan : '', noStop: !!(doc && doc.entry && doc.entry.stop && doc.entry.stop.state === 'none'),
+      signal: doc ? doc.signal : '', how: doc ? doc.how : '', howNote: doc ? doc.howNote : '', why: doc ? doc.why : '', plan: doc ? doc.plan : '', noStop: !!(doc && doc.entry && doc.entry.stop && doc.entry.stop.state === 'none'),
       reason: old ? old.exitReason || '' : '', byPlan: old ? old.byPlan || '' : '', lesson: old ? old.lesson || '' : '', outDate: old ? old.date : last,
       pics: { in: [...((doc && doc.entry && doc.entry.images) || [])], out: [...((old && old.images) || [])] },
       days: Object.fromEntries((simple && t.actions.length ? [...new Set([...t.days, ...t.events.filter(e => e.kind === 'buy').map(e => e.date)])].sort() : simple ? [t.start] : []).map(d => [d, (t.events.find(e => e.kind === 'buy' && e.date === d) || {}).why || ''])),
@@ -38,7 +39,7 @@ export function openForm(t, D, onSaved, startMode = null) {
   };
   const K = known(t), f = {
     symbol: '', account: ACCOUNTS[0], date: today, noteDate: last, qty: str(claim.qty), px: str(claim.price), ...K,
-    levels: doc && doc.entry && (doc.entry.levels || []).length ? doc.entry.levels.map(copyLevel) : t && t.suggest.some(s => s.shown.levels.length) ? [] : [{ type: 'support', price: '', role: 'stop' }],
+    levels: doc && doc.entry && (doc.entry.levels || []).length ? doc.entry.levels.map(copyLevel) : t && t.suggest.some(s => s.shown.levels.length) ? [] : [{ type: 'support', price: '', role: '' }],
     stop: '', stopDate: t && !t.stops.length && (!t.pending || t.qty) ? t.start : last, stopWhy: '', next: false, note: '',
     /* לכל לשונית התמונות שלה: של הכניסה ושל היציאה נשמרות באירוע שלהן */
     pics: { ...K.pics, stop: [], note: [] },
@@ -93,7 +94,7 @@ export function openForm(t, D, onSaved, startMode = null) {
     next.suggest.forEach(s => { const p = t.suggest.find(x => x.id === s.id); if (p) s.draft = p.draft; });
     D = N; t = next;
     const now = known(t), had = (old.entry && old.entry.levels) || [];
-    ['why', 'signal', 'plan', 'noStop', 'reason', 'byPlan', 'lesson', 'outDate'].forEach(k => { if (f[k] === was[k]) f[k] = now[k]; });
+    ['why', 'signal', 'how', 'howNote', 'plan', 'noStop', 'reason', 'byPlan', 'lesson', 'outDate'].forEach(k => { if (f[k] === was[k]) f[k] = now[k]; });
     Object.keys(now.days).forEach(d => { if ((f.days[d] || '') === (was.days[d] || '')) f.days[d] = now.days[d]; });
     ['in', 'out'].forEach(k => f.pics[k].push(...now.pics[k].filter(i => !was.pics[k].includes(i))));
     f.levels = reconcile(f.levels, had, (t.doc.entry && t.doc.entry.levels) || []).map(copyLevel);
@@ -161,7 +162,8 @@ export function openForm(t, D, onSaved, startMode = null) {
       t && !simple ? h('div', { class: 'seg jr-modes' }, [['in', 'כניסה'], ['stop', 'שינוי סטופ'], t.pending ? null : ['out', 'יציאה'], ['note', 'הערה']].filter(Boolean).map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(mode === k), onclick: () => { mode = k; paint(); } }, l))) : null,
       !t || t.pending || simple || !bars.length ? null : chart,
       mode === 'why' ? Object.keys(f.days).map(d => field(`למה קניתי ב-${day(d)}`, null, area(f.days, d, `למה קניתי ב-${day(d)}`, 'במשפט אחד'))) : null,
-      mode === 'in' ? [field('למה נכנסתי', null, chips('signal', SIGNALS), area(f, 'why', 'למה נכנסתי', 'מה ראית בגרף? משפט אחד מספיק')), levelsField(), stopField(),
+      mode === 'in' ? [field('למה נכנסתי', null, chips('signal', SIGNALS), area(f, 'why', 'למה נכנסתי', 'מה ראית בגרף? משפט אחד מספיק')), levelsField(),
+        field('פעולת הכניסה', 'איך נכנסתי בפועל', chips('how', HOW), area(f, 'howNote', 'איך נכנסתי בפועל', 'למשל: קניתי מעל הקו, אחרי שהנר נסגר')), stopField(),
         field('מה אעשה כשארוויח', null, chips('plan', PLANS), area(f, 'plan', 'מה אעשה כשארוויח', 'או במילים שלך')), picField()] : null,
       mode === 'stop' ? [stopField(), field('למה', null, area(f, 'stopWhy', 'למה שינית את הסטופ', 'למשל: תמיכה חדשה')), picField()] : null,
       mode === 'out' ? [field('למה יצאתי', null, chips('reason', EXITS)), field('לפי התוכנית?', null, chips('byPlan', Object.entries(BY_PLAN))), field('מה למדתי', null, area(f, 'lesson', 'מה למדתי', 'משפט אחד')), field('מתי יצאתי', null, h('div', null, date('outDate', 'מתי יצאתי', t.start, last))), picField()] : null,

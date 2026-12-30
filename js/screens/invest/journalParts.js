@@ -4,11 +4,11 @@
    ================================================================ */
 import { h, num } from '../../ui/dom.js';
 import { toast } from '../../ui/toast.js';
-import { usd, qty as fq, day, todayIso } from '../../core/format.js';
+import { usd, pct, qty as fq, day, todayIso } from '../../core/format.js';
 import { logoUrl } from '../../core/companies.js';
 import { LEVEL_TYPES, LEVEL_ROLES, BY_PLAN, SOURCES } from '../../engines/journalTrades.js';
 import { shapeName } from '../../engines/levels.js';
-import { MISSING, formEvents } from '../../engines/journalView.js';
+import { MISSING, formEvents, entryFacts } from '../../engines/journalView.js';
 import { picture, removeEvents, saveEvents, voidEvents, valuesOf } from './journalData.js';
 
 const px = v => num(usd(v, { digits: 2 }));
@@ -85,7 +85,16 @@ export function docBlocks(t, onChange, entries) {
   const note = (mode, value, fields, add, label) => inlineNote({ t, mode, value: value || '', fields, entries, onChange, add, label });
   const { doc } = t, none = x => h('p', { class: 'none' }, x), sec = (title, ...kids) => h('div', { class: 'jr-sec' }, h('h3', null, title), kids);
   const src = e => (e.source !== 'manual' ? SOURCES[e.source] : null), fixed = e => (e.original ? 'תוקן' : null), side = (...x) => h('small', null, x.filter(Boolean).join(', '));
+  /* פעולת הכניסה לחוד: מה שקרה בפועל, מול הרמה שעליה בניתי */
+  const entry = () => {
+    const F = entryFacts(t), l = F && F.level, gap = l && pct(Math.abs(l.gap) * 100, { sign: false });
+    return sec('פעולת הכניסה',
+      F ? h('div', { class: 'ln' }, px(F.price), side(F.qty ? `${fq(F.qty)} מניות` : null, `ב-${day(t.start)}`)) : null,
+      l ? h('p', { class: 'small muted' }, l.gap === 0 ? 'על ' : [num(gap), l.gap > 0 ? ' מעל ' : ' מתחת ל'], `${l.gap === 0 ? '' : 'ה'}${LEVEL_TYPES[l.type]} `, px(l.price)) : null,
+      doc.how ? h('span', { class: 'ln' }, h('span', { class: 'chip accent' }, doc.how)) : null, doc.howNote ? h('p', null, doc.howNote) : doc.how ? null : none('עוד לא נכתב איך נכנסתי.'));
+  };
   return h('div', { class: 'jr-docs' },
+    t.active && !t.pending ? entry() : null,
     sec(t.active ? 'למה נכנסתי' : 'למה קניתי',
       t.active ? [doc.signal ? h('span', { class: 'ln' }, h('span', { class: 'chip accent' }, doc.signal)) : null, doc.why ? h('p', null, doc.why) : doc.signal ? null : none('עוד לא נכתב.')]
         : (() => { const w = t.events.filter(e => e.kind === 'buy' && e.why); return w.length ? w.map(e => h('p', null, `${day(e.date)}: ${e.why}`)) : none('עוד לא נכתב.'); })()),
