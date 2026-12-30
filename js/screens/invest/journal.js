@@ -17,13 +17,15 @@ import { tradeChart } from '../../ui/tradeChart.js';
 import { pick, journalTotals, linkEvents, moveEvent, actionRows } from '../../engines/journalView.js';
 import { tradeOutlook } from '../../engines/tradeOutlook.js';
 import { outlookStrip } from './journalOutlook.js';
-import { loadJournal, barsOf, saveEvents, whenCandles } from './journalData.js';
+import { loadJournal, barsOf, saveEvents, whenCandles, setSkip } from './journalData.js';
 import { openForm } from './journalForm.js';
 import { symLogo, missingText, rangeText, about, shortDay, docBlocks, removeBtn, claimText } from './journalParts.js';
 import { actionsTable } from './journalActions.js';
 import { inboxRows, inboxTools, countText } from './journalInbox.js';
 import { suggestPanel } from './journalSuggest.js';
 import { openRules } from './journalRules.js';
+import { showSheet } from '../../ui/gestures.js';
+import { GROUPS } from '../../engines/strategy.js';
 import { followPrices, stopFollow, asOfNote, asOfText } from '../liveView.js';
 
 const usd0 = (v, sign) => usd(v, { digits: 0, sign }), px = v => num(usd(v, { digits: 2 })), short = shortDay;
@@ -65,7 +67,7 @@ function totals(D) {
     kpi('רווח בטריידים הפתוחים', ['כל הטריידים של המסחר האקטיבי שעדיין מוחזקים, בכל התיקים, אחרי עמלות.', 'ליבה, טווח ארוך וקריפטו לא כאן, כי הם לא מסחר.'], num(S.open ? usd0(S.pnl, true) : '—', dirClass(S.pnl)),
       [S.open === 1 ? 'טרייד אחד' : `${S.open} טריידים`, S.open ? `, מחירים ${asOfText(D.list.filter(x => x.open && !x.pending).map(x => x.symbol), D.market.history)}` : '', S.unpriced.length ? `. בלי מחיר: ${S.unpriced.join(', ')}` : '']),
     kpi('בלי סטופ רשום', ['טריידים פתוחים שאין להם סטופ ביומן. ייתכן שיש סטופ אצל הברוקר, ורק לא נרשם כאן.'], num(String(S.noStop.length)), S.noStop.length ? S.noStop.join(', ') : 'לכל הפתוחים יש סטופ'),
-    kpi('חסר תיעוד', ['מסחר אקטיבי צריך ארבעה דברים: סיבה, רמה, סטופ ותמונה.', 'ליבה, טווח ארוך וקריפטו צריכים רק סיבה לקנייה.', 'מה שנקנה לפני 11.12.2026 לא נספר כחסר.'], num(String(S.missing), S.missing ? 'attn' : ''), 'מאז 11.12'));
+    kpi('חסר תיעוד', ['מסחר אקטיבי צריך ארבעה דברים: סיבה, רמה, סטופ ותמונה.', 'טווח ארוך וקריפטו צריכים רק סיבה לקנייה.', 'ליבה, ומה שסימנת "ללא תיעוד", לא נספרים.', 'מה שנקנה לפני 11.12.2026 לא נספר כחסר.'], num(String(S.missing), S.missing ? 'attn' : ''), 'מאז 11.12'));
 }
 
 /* ── מה מחכה ללחיצה: טרייד שנפתח אחרי תכנון, רישום שלא התחבר, הצעות הסוכן ── */
@@ -81,9 +83,32 @@ function inbox(X) {
   return rows.length ? h('section', { class: 'jr-inbox', 'aria-label': 'מחכה לאישור שלך' }, rows) : null;
 }
 
+/* ── ללא תיעוד ── */
+function skipButton(t, reload) {
+  const save = async (what, done) => { try { await setSkip(t, what); } catch (e) { toast(`השמירה נכשלה: ${e.message || e}`); return; } toast(done); await reload(); };
+  if (t.skip) return h('button', { type: 'button', class: 'btn sm', onclick: () => save('back', `${t.symbol} חזר לתיעוד`) }, 'להחזיר לתיעוד');
+  return h('button', { type: 'button', class: 'btn sm', onclick: () => openSkip(t, save) }, 'ללא תיעוד');
+}
+
+/* הבחירה: מה לא לתעד. נפתח מהצד, כמו "הכללים" */
+function openSkip(t, save) {
+  const root = document.getElementById('drawer-root'), title = `ללא תיעוד: ${t.symbol}`;
+  const leave = () => { hide(); document.removeEventListener('keydown', onKey); window.removeEventListener('hashchange', leave); };
+  const onKey = e => { if (e.key === 'Escape') leave(); };
+  const choice = (label, text, what, done) => h('button', { type: 'button', class: 'jr-skip', onclick: () => { leave(); save(what, done); } }, h('b', null, label), h('small', null, text));
+  const shut = h('button', { type: 'button', class: 'btn sm', onclick: leave }, 'סגירה');
+  const body = h('div', { class: 'body' },
+    choice('רק הטרייד הזה', 'לא יבקשו עליו תיעוד. הוא ממשיך להיספר ברווח וב"המסחר שלי".', 'trade', 'הטרייד סומן ללא תיעוד'),
+    choice(`כל ${t.symbol}, גם בעתיד`, 'אף טרייד בנייר הזה לא יבקש תיעוד. הרווח ממשיך להיספר כרגיל.', 'ticker', `${t.symbol} סומן ללא תיעוד`),
+    t.group === GROUPS[0].label ? null : choice(`${t.symbol} הוא חלק מהליבה, לא טרייד`, 'הנייר עובר לחלק "ליבה" גם במסך האסטרטגיה, ויוצא מהמסחר האקטיבי ומ"המסחר שלי", כולל העבר. אפשר להחזיר במסך האסטרטגיה.', 'core', `${t.symbol} עבר לליבה`));
+  const hide = showSheet(root, h('div', { class: 'drawer-backdrop', onclick: leave }), h('aside', { class: 'drawer from-end', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, h('header', null, h('h2', null, title), shut), body), leave);
+  document.addEventListener('keydown', onKey); window.addEventListener('hashchange', leave);
+  shut.focus({ preventScroll: true });
+}
+
 /* ── הטבלה ── */
 function docButton(t, edit) {
-  const [main, sub, cls] = t.missing.length ? ['להשלים', missingText(t), ' miss'] : t.legacy && !t.events.length ? ['לא חובה', 'מלפני היומן', ''] : !t.active && !t.events.length ? ['לא חובה', 'מלפני היומן', ''] : ['✓ מתועד', '', ''];
+  const [main, sub, cls] = t.skip ? ['—', 'ללא תיעוד', ''] : t.missing.length ? ['להשלים', missingText(t), ' miss'] : t.legacy && !t.events.length ? ['לא חובה', 'מלפני היומן', ''] : !t.active && !t.events.length ? ['לא חובה', 'מלפני היומן', ''] : ['✓ מתועד', '', ''];
   const n = t.suggest.length;
   return h('button', { type: 'button', class: `jr-doc${n ? ' sug' : cls}`, onclick: e => { e.stopPropagation(); edit(t); } }, h('b', null, n ? 'לאישור' : main), n ? h('small', null, countText(n)) : sub ? h('small', null, sub) : null);
 }
@@ -121,7 +146,8 @@ function tradePage({ D, t, edit, reload, redraw }) {
         mini(t.sameDay ? 'סך הקניות ביום הכניסה' : 'גודל', rangeText(t.size, v => usd0(v)), '', !t.size ? 'המניות עברו בין תיקים, וסדר הקניות באותו יום לא ידוע. לכן אי אפשר לדעת כמה כסף היה בפנים.' : t.size.sure ? (t.sameDay ? 'כל מה שנקנה באותו יום, גם אם היו כמה כניסות ויציאות. לכן הוא יכול להיות גבוה ממה שהיה בפנים בבת אחת.' : 'הסכום הגבוה ביותר שהיה מושקע בטרייד בסוף יום.') : 'הברוקר לא רושם שעה. כשקנית פעמיים ומכרת חלק באותו יום, לא ידוע איזה חלק נמכר, ולכן הסכום הוא טווח.'),
         mini('רווח', t.open && !t.price ? '—' : usd0(t.pnl, true), t.open && !t.price ? '' : dirClass(t.pnl)), mini('הרווח בשיא', t.sameDay ? '—' : usd0(t.peak, true), '', 'הרווח הגבוה ביותר שהיה בטרייד, לפי מחיר הסגירה של כל יום ואחרי עמלות.')),
       h('div', { class: 'tools' }, h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => edit(t) }, t.missing.length ? 'להשלים' : 'עדכון'), t.pending ? removeBtn(t.events, t.accounts, () => reload(), 'מחיקת הרישום') : h('a', { class: 'btn sm', href: stockHref(t.symbol) }, 'לכרטיס הנייר'),
-        t.pending || !t.active ? null : h('button', { type: 'button', class: 'btn sm', title: 'נפתח משמאל. כפוף להמשך פיתוח', onclick: () => openRules(t, D) }, 'הכללים'))),
+        t.pending || !t.active ? null : h('button', { type: 'button', class: 'btn sm', title: 'נפתח משמאל. כפוף להמשך פיתוח', onclick: () => openRules(t, D) }, 'הכללים'),
+        skipButton(t, reload))),
     h('div', { class: 'panel-b' }, suggestPanel(t, D, () => reload()),
       outlookStrip(t, tradeOutlook(t, D.list, bars.map(b => b.date))),
       h('div', { class: 'jr-cols' },

@@ -1,6 +1,6 @@
 /* יומן המסחר — מנוע. כל המספרים מומצאים (הריפו ציבורי) וחושבו ביד. */
 import { section, ok, eq } from './lib.mjs';
-import { journalTrades, normalizeEvent, currentEvents, daysLate, journalSettings, accountGroup } from '../js/engines/journalTrades.js';
+import { journalTrades, normalizeEvent, currentEvents, daysLate, journalSettings, accountGroup, withSkip } from '../js/engines/journalTrades.js';
 import { entriesFor, symbolsIndex, currentThesis } from '../js/engines/journal.js';
 import { shrinkWith, fitSize, MAX_IMAGE_BYTES } from '../js/ui/imageShrink.js';
 import { Classifier } from '../js/engines/classifier.js';
@@ -98,7 +98,7 @@ section('יומן: סטופ שנרשם לפני הקנייה');
   eq(why([buy('2026-12-28', 10, 100)], plan), 'noTrade|', 'קנייה אחרי יותר מ-14 יום אינה אותו תכנון');
   eq(why(list, stop('2026-12-13', 95, { accounts: [D] })), 'waiting|', 'קנייה בתיק אחר אינה הקנייה הזו');
   eq(why(list, ev('2026-12-13', { kind: 'note', why: 'x' })), 'noTrade|', 'הערה בלי רמה או סטופ אינה תכנון');
-  const core = run(list, [ev('2026-12-13', { kind: 'buy', why: 'x', links: [{ account: Y, entry: '2026-12-14' }] })], { ...px(110), map: { ZS: 'core' } }).trades[0];
+  const core = run(list, [ev('2026-12-13', { kind: 'buy', why: 'x', links: [{ account: Y, entry: '2026-12-14' }] })], { ...px(110), map: { ZS: 'long' } }).trades[0];
   eq(core.missing.length, 0, 'וגם הסיבה בהחזקה ארוכה');
   const v = o => normalizeEvent({ kind: 'stop', symbol: 'ZS', accounts: [Y], date: '2026-12-13', stop: { state: 'set', price: 95 }, ...o });
 const L = entry => ({ links: [{ account: Y, entry }] });
@@ -164,7 +164,7 @@ section('יומן: מה חסר');
   eq(fields(m(list, [stop('2026-12-15', 95, { why: 'העליתי' })])), 'why,level,image', 'סיבה להזזת סטופ אינה סיבת כניסה');
   eq(fields(m([buy('2026-12-10', 10, 100)], [])), '', 'טרייד שנפתח לפני 11.12 לא מסומן');
   eq(fields(m([buy('2026-12-11', 10, 100)], [])), 'why,level,stop,image', 'ומ-11.12 כן');
-  const long = m([buy('2026-01-05', 10, 100), buy('2026-12-14', 1, 100), buy('2026-12-16', 1, 100)], [ev('2026-12-14', { kind: 'buy', why: 'קנייה חודשית' })], { map: { ZS: 'core' } });
+  const long = m([buy('2026-01-05', 10, 100), buy('2026-12-14', 1, 100), buy('2026-12-16', 1, 100)], [ev('2026-12-14', { kind: 'buy', why: 'קנייה חודשית' })], { map: { ZS: 'long' } });
   eq(JSON.stringify(long.missing), '[{"field":"why","date":"2026-12-16"}]', 'החזקה ארוכה: רק סיבה, לכל יום קנייה');
 }
 
@@ -233,4 +233,23 @@ section('יומן: הקטנת תמונה');
   eq(`${small.w}|${big.w}`, '2000|1200', 'יורדים שלב רק כשצריך'); ok(big.blob.size <= MAX_IMAGE_BYTES, 'ומתחת למגבלה');
   const fails = f => f.then(() => false, () => true);
   ok(await fails(shrinkWith(4000, 3000, enc(9))), 'גדולה מדי גם בסוף: נדחית'); ok(await fails(shrinkWith(10, 10, async () => ({ type: 'image/png', size: 5 }))), 'דפדפן שהחזיר סוג אחר: נדחית');
+}
+
+section('יומן: ללא תיעוד — ליבה, נייר שסומן, טרייד שסומן');
+{
+  const sym = (s, o) => ({ Symbol: s, Name: `${s} US`, ...o });
+  const rows = [buy('2026-12-14', 2, 100, sym('QQQ')), buy('2026-12-14', 2, 50, sym('IBIT')), buy('2026-12-14', 10, 100), sell('2026-12-16', 10, 110), buy('2026-12-18', 10, 105)];
+  const of = (o = {}) => run(rows, [], { ...px(110), ...o }).trades;
+  const line = list => list.map(t => `${t.symbol}:${t.skip || '-'}:${t.missing.length ? 'חסר' : 'מלא'}`).join();
+  eq(line(of()), 'IBIT:ticker:מלא,QQQ:core:מלא,ZS:-:חסר,ZS:-:חסר', 'ליבה ומה שסומן מראש לא מבקשים תיעוד');
+  const skipDoc = (what, t, saved) => ({ settings: { skip: withSkip(saved, what, t) } });
+  const zs = { symbol: 'ZS', accounts: [Y, K], start: '2026-12-14', end: '2026-12-16', open: false };
+  eq(line(of(skipDoc('trade', zs))).split(',').slice(2).join(), 'ZS:trade:מלא,ZS:-:חסר', 'סימון טרייד נוגע רק בו');
+  eq(line(of(skipDoc('ticker', zs))).split(',').slice(2).join(), 'ZS:ticker:מלא,ZS:ticker:מלא', 'סימון נייר נוגע בכל הטריידים');
+  const back = skipDoc('back', { ...zs, symbol: 'IBIT', skip: 'ticker' });
+  eq(line(of(back)).split(',')[0], 'IBIT:-:חסר', 'אפשר להחזיר לתיעוד גם ברירת מחדל');
+  const one = withSkip(null, 'trade', zs);
+  eq(line(of({ settings: { skip: withSkip(one, 'back', { ...zs, skip: 'trade' }) } })).split(',').slice(2).join(), 'ZS:-:חסר,ZS:-:חסר', 'והחזרה של טרייד אחד');
+  eq(line(of({ map: { ZS: 'core' } })).split(',').slice(2).join(), 'ZS:core:מלא,ZS:core:מלא', 'נייר שהועבר לליבה');
+  eq(of({ map: { ZS: 'core' } })[2].active, false, 'ויוצא מהמסחר האקטיבי');
 }

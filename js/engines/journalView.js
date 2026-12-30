@@ -8,7 +8,7 @@
      היום, והאירוע נשמר במחיר של היום שלו (פיצולים, מלכודת 34).
    אירוע שנשמר לא נערך: שינוי הוא אירוע fix עם הנוסח המלא, כולל links ו-claim.
    ================================================================ */
-import { currentEvents, normalizeEvent, missingFields, addDays, factor, accountGroup } from './journalTrades.js';
+import { currentEvents, normalizeEvent, missingFields, addDays, factor, accountGroup, skipOf, journalSettings } from './journalTrades.js';
 import { groupOf, GROUPS } from './strategy.js';
 import { addLevel, covers, scaleLevel } from './levels.js';
 
@@ -45,7 +45,7 @@ export function journalView(J, { rows, prices = {}, from, map = null }) {
       legacy: x.active && t.start < from, qty: t.open ? (last ? last.held : 0) : Math.max(0, ...t.actions.map(a => a.held)), avgBuy: t.avgBuy, avgSell: t.avgSell,
       price: t.open ? q && q.price : t.avgSell, asOf: t.open ? q && q.asOf : t.end, size: x.size, ret: x.ret, pnl: t.pnl, bench: t.bench, peak: t.peak, actions: t.actions,
       events: x.events, stops: x.stops, stop: x.stops[x.stops.length - 1] || null, risk: x.risk, r: x.r, splits: x.splits, doc: docOf(x.events, addDays(t)),
-      missing: [...new Set(x.missing.map(m => m.field))], days: x.missing.map(m => m.date),
+      skip: x.skip || null, missing: [...new Set(x.missing.map(m => m.field))], days: x.missing.map(m => m.date),
       claims: claimsOf(x.events, true),
     };
   });
@@ -72,10 +72,11 @@ export function journalView(J, { rows, prices = {}, from, map = null }) {
   Object.entries(plans).forEach(([k, ls]) => {
     const group = accountGroup(ls[0].account, J.accounts), events = ls.map(l => l.event).sort((a, b) => a.date.localeCompare(b.date)), { symbol } = events[0], active = groupOf(symbol, map) === 'active';
     const buys = events.filter(e => e.claim), qty = buys.reduce((s, e) => s + e.claim.qty, 0) || null, priced = buys.length && buys.every(e => e.claim.price), stops = events.filter(e => e.stop), fields = missingFields(events);
+    const skipped = skipOf(symbol, { start: events[0].date, open: true, accounts: group }, J.skip || journalSettings(null).skip, map);
     list.push({
-      key: `p|${k}`, pending: true, symbol, active, group: active ? '' : labelOf(groupOf(symbol, map)), accounts: group, portfolios: group.filter(a => events.some(e => e.accounts.includes(a))), start: events[0].date, end: '', open: true, sameDay: false, legacy: false,
+      skip: skipped, key: `p|${k}`, pending: true, symbol, active, group: active ? '' : labelOf(groupOf(symbol, map)), accounts: group, portfolios: group.filter(a => events.some(e => e.accounts.includes(a))), start: events[0].date, end: '', open: true, sameDay: false, legacy: false,
       qty, avgBuy: priced ? buys.reduce((s, e) => s + e.claim.qty * e.claim.price, 0) / qty : null, avgSell: null, price: null, asOf: null, size: null, ret: null, pnl: null, peak: null, actions: [],
-      events, stops, stop: stops[stops.length - 1] || null, risk: null, r: null, splits: J.splitsFor(symbol), doc: docOf(events), missing: active ? fields : fields.filter(f => f === 'why'), days: [], claims: claimsOf(events),
+      events, stops, stop: stops[stops.length - 1] || null, risk: null, r: null, splits: J.splitsFor(symbol), doc: docOf(events), missing: skipped ? [] : active ? fields : fields.filter(f => f === 'why'), days: [], claims: claimsOf(events),
     });
   });
   list.sort((a, b) => b.pending - a.pending || b.start.localeCompare(a.start) || a.symbol.localeCompare(b.symbol));

@@ -60,10 +60,39 @@ export const MAX_WHY = 4000;
 export const DEFAULTS = {
   accounts: [{ portfolios: ['איביאי-יועד', 'IBKR-יועד'] }, { portfolios: ['איביאי-דר'] }, { portfolios: ['אלטשולר'] }],
   from: '2026-12-11',
+  tickers: { IBIT: true },                  // יועד, 30.12: לא רלוונטי ליומן. אפשר להחזיר באפליקציה
 };
 export function journalSettings(doc) {
   const accounts = doc && Array.isArray(doc.accounts) && doc.accounts.length ? doc.accounts : DEFAULTS.accounts;
-  return { accounts: accounts.map(a => a.portfolios || []), from: (doc && doc.from) || DEFAULTS.from };
+  const skip = (doc && doc.skip) || {};
+  return { accounts: accounts.map(a => a.portfolios || []), from: (doc && doc.from) || DEFAULTS.from,
+    skip: { tickers: { ...DEFAULTS.tickers, ...skip.tickers }, trades: skip.trades || {} } };
+}
+
+/* ── ללא תיעוד ── (יועד, 30.12: "אופציה של לא לתחקר... שהיא לא באמת טרייד")
+   skip.tickers: { SYM: true | false }, skip.trades: { id: { symbol, account, date } }.
+   ליבה היא לא טרייד ולכן לא מתועדת, אלא אם הוחזרה לתיעוד (false).
+   trade = { start, end, open, accounts }. מחזיר: trade · ticker · core · null */
+export const skipKey = symbol => String(symbol).replace(/\./g, '_');
+export function tickerSkip(symbol, skip, map) {
+  const own = skip.tickers[skipKey(symbol)];
+  return own === true ? 'ticker' : own !== false && groupOf(symbol, map) === 'core' ? 'core' : null;
+}
+export function skipOf(symbol, trade, skip, map) {
+  const marked = Object.values(skip.trades).some(s => s && s.symbol === symbol && trade.accounts.includes(s.account) && s.date >= trade.start && (trade.open || s.date <= trade.end));
+  return marked ? 'trade' : tickerSkip(symbol, skip, map);
+}
+/* הסימון החדש, על מה ששמור. what: trade · ticker · back (להחזיר לתיעוד) */
+export function withSkip(saved, what, t) {
+  const tickers = { ...((saved && saved.tickers) || {}) }, trades = { ...((saved && saved.trades) || {}) };
+  const account = t.accounts[0];
+  if (what === 'trade') trades[`${skipKey(t.symbol)}_${account}_${t.start}`] = { symbol: t.symbol, account, date: t.start };
+  else if (what === 'ticker') tickers[skipKey(t.symbol)] = true;
+  else {
+    Object.entries(trades).forEach(([k, s]) => { if (s && s.symbol === t.symbol && t.accounts.includes(s.account) && s.date >= t.start && (t.open || s.date <= t.end)) delete trades[k]; });
+    if (t.skip !== 'trade') tickers[skipKey(t.symbol)] = false;
+  }
+  return { tickers, trades };
 }
 /* הקבוצה של תיק. תיק שלא הוגדר הוא קבוצה בפני עצמו, ולא נעלם. */
 export const accountGroup = (portfolio, accounts) => accounts.find(g => g.includes(portfolio)) || [portfolio];
@@ -382,7 +411,7 @@ function claimStatuses(events, rows, rawRows, coveredTo) {
      claims — [{ event, status, portfolio, waitingFor }], במחיר ובכמות כפי שנרשמו
      accounts — קבוצות התיקים · splitsFor(symbol) — הפיצולים של נייר */
 export function journalTrades({ rows, rawRows = rows, entries = [], history = {}, prices = {}, splits = [], settings = null, map = null, coveredTo = null, symbols = null }) {
-  const { accounts, from } = journalSettings(settings), events = currentEvents(entries).filter(e => !symbols || symbols.includes(e.symbol));
+  const { accounts, from, skip } = journalSettings(settings), events = currentEvents(entries).filter(e => !symbols || symbols.includes(e.symbol));
   /* שעה, כשיש (IBKR), קובעת את הסדר בתוך היום; המנוע לוקח את סדר השורות.
      פיצול נשאר ראשון ביום שלו, גם כשהברוקר רשם אותו בערב (applyMarketSplits).
      withSplitEvents לפני המיון: יחס הפיצול נקרא מהשורה הראשונה, ובסדר אחר הוא יוצא מתיק אחר, מעוגל אחרת. */
@@ -410,10 +439,11 @@ export function journalTrades({ rows, rawRows = rows, entries = [], history = {}
       found.forEach((t, i) => {
         const ev = mineEv.filter(e => e.accounts.some(a => { const d = belongs(e, a); return d && holds(a, d) && d >= t.start && (t.open || d <= t.end); }));
         const stops = ev.filter(e => e.stop), risk = active ? firstRisk(t, stops) : null;
+        const skipped = skipOf(symbol, { ...t, accounts: group }, skip, map);
         trades.push({
           symbol, accounts: group, active, holds, trade: t, events: ev, stops, risk, r: risk && risk.amount ? t.pnl / risk.amount : null,
           ...ranges(t, i, ends, doubt), splits: marketSplits(symbol),
-          missing: missingOf(t, ev, active, from, holds),
+          skip: skipped, missing: skipped ? [] : missingOf(t, ev, active, from, holds),
         });
       });
     });
@@ -429,5 +459,5 @@ export function journalTrades({ rows, rawRows = rows, entries = [], history = {}
   });
 
   trades.forEach(t => { delete t.holds; });
-  return { trades, loose, claims: claimStatuses(events, rows, rawRows, coveredTo), accounts, splitsFor: marketSplits };
+  return { trades, loose, claims: claimStatuses(events, rows, rawRows, coveredTo), accounts, skip, splitsFor: marketSplits };
 }
