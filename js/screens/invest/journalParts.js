@@ -5,14 +5,14 @@
 import { h, num } from '../../ui/dom.js';
 import { toast } from '../../ui/toast.js';
 import { usd, pct, qty as fq, day, todayIso } from '../../core/format.js';
-import { logoUrl } from '../../core/companies.js';
+import { symLogo } from '../../ui/symLogo.js';
 import { LEVEL_TYPES, LEVEL_ROLES, BY_PLAN, SOURCES } from '../../engines/journalTrades.js';
 import { shapeName } from '../../engines/levels.js';
 import { MISSING, formEvents, entryFacts } from '../../engines/journalView.js';
 import { picture, removeEvents, saveEvents, voidEvents, valuesOf } from './journalData.js';
 
 const px = v => num(usd(v, { digits: 2 }));
-export const symLogo = sym => { const url = logoUrl(sym); return h('span', { class: 'st-logo', 'aria-hidden': 'true' }, url ? h('img', { src: url, alt: '' }) : sym.slice(0, 4)); };
+export { symLogo };
 /* יום קצר; שנה רק כשהיא לא השנה הנוכחית */
 export const shortDay = d => `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}${d.slice(0, 4) === todayIso().slice(0, 4) ? '' : `.${d.slice(2, 4)}`}`;
 export const missingText = t => (t.missing.length === 4 ? 'הכול' : t.missing.map(k => MISSING[k]).join(', '));

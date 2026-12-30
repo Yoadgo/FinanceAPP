@@ -138,3 +138,11 @@
   .st-facts { grid-template-columns: 1fr 1fr; }
   .st-two { grid-template-columns: 1fr; }
 }
+
+/* קישורים לעמוד הטרייד ביומן, וסמלים קטנים ברשימות */
+.st-doc-b { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-logo.sm { width: 20px; height: 20px; border-radius: var(--r-chip); font-size: 8.5px; }
+.gap-row a.sym, a.sym-l { display: flex; align-items: center; gap: 8px; }
+.st-logo.xs { width: 15px; height: 15px; border-radius: 4px; }
+.part small.part-sub { display: flex; align-items: center; gap: 3px; }
+.part-sub > span:last-child { margin-inline-start: 3px; }

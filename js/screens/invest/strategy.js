@@ -23,6 +23,8 @@ import { strategy, GROUPS } from '../../engines/strategy.js';
 import { rangeStart, topEdges } from '../../engines/performanceView.js';
 import { periodBars } from '../../ui/periodBars.js';
 import { edgeBars } from '../../ui/edgeBars.js';
+import { symLogo } from '../../ui/symLogo.js';
+import { logoUrl } from '../../core/companies.js';
 import { BENCHMARK } from '../../config.js';
 import { compareSymbols } from '../../engines/compare.js';
 
@@ -106,12 +108,14 @@ function partsPanel(A, onPick) {
   const max = Math.max(1, ...A.groups.flatMap(g => [Math.abs(g.pnl), Math.abs(g.bench)]));
   const bar = (v, cls) => h('i', { class: cls, style: { width: `${(Math.abs(v) / max) * 50}%`, [v > 0 ? 'left' : 'right']: '50%' } });
   const cell = (label, v, cls) => h('span', { class: 'part-n' }, h('small', null, label), num(v === null ? '—' : money(v), cls));
+  /* הסמלים של החלק, מהנייר שהזיז הכי הרבה */
+  const logos = g => [...g.symbols].filter(s => logoUrl(s.symbol)).sort((a, b) => Math.abs(b.pnl) - Math.abs(a.pnl)).slice(0, 5).map(s => symLogo(s.symbol, 'xs'));
   const names = g => (!g.symbols.length ? 'אין ניירות' : g.symbols.length <= 3 ? g.symbols.map(s => s.symbol).join(', ') : `${g.symbols.length} ניירות`);
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'ארבעת החלקים'), h('span', { class: 'chart-note' }, 'לחיצה על חלק מציגה אותו בגרפים')),
     h('div', { class: 'panel-b' },
       h('div', { class: 'parts' }, A.groups.map(g => h('button', { type: 'button', class: 'part', 'aria-pressed': String(g.id === st.open), onclick: () => onPick(g.id) },
-        h('span', { class: 'part-t' }, h('b', null, g.label), h('small', null, names(g), g.weight ? ` · ${pct(g.weight * 100, { sign: false, digits: 0 })} מהתיק` : '')),
+        h('span', { class: 'part-t' }, h('b', null, g.label), h('small', { class: 'part-sub' }, logos(g), h('span', null, names(g), g.weight ? ` · ${pct(g.weight * 100, { sign: false, digits: 0 })} מהתיק` : ''))),
         h('span', { class: 'part-bars', 'aria-hidden': 'true' }, bar(g.pnl, g.pnl > 0 ? 'up' : 'down'), bar(g.bench, 'bench')),
         g.symbols.length ? [cell('רווח', g.pnl), cell(bench(), g.bench, 'muted'), cell('הפער', g.edge, dirClass(Math.round(g.edge)))]
           : [cell('רווח', null), cell(bench(), null), cell('הפער', null)]))),
@@ -143,8 +147,10 @@ function gapPanel(G, redraw) {
   all.addEventListener('toggle', () => { st.all = all.open; fill(); });
   fill();
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, `${G.label}: מאיפה בא הפער`), h('span', { class: 'chart-note' }, `כל נייר מול ${bench()}`)),
-    h('div', { class: 'panel-b' }, edgeBars(topEdges(G.symbols)), all));
+    h('div', { class: 'panel-h' }, h('h2', null, `${G.label}: מאיפה בא הפער`), G.id === 'active'
+        ? h('a', { class: 'btn sm', href: hrefOf('invest', 'mytrading'), title: 'כל הטריידים של המסחר האקטיבי יחד' }, 'איך סחרתי')
+        : h('span', { class: 'chart-note' }, `כל נייר מול ${bench()}`)),
+    h('div', { class: 'panel-b' }, edgeBars(topEdges(G.symbols, { up: 6, down: 7 })), all));
 }
 
 function symbolsTable(G, redraw) {
@@ -165,7 +171,7 @@ function symbolsTable(G, redraw) {
   };
   return table({
     columns: [
-      { key: 's', label: 'נייר', render: s => h('a', { href: stockHref(s.symbol), class: 'sym' }, s.symbol) },
+      { key: 's', label: 'נייר', render: s => h('a', { href: stockHref(s.symbol), class: 'sym sym-l' }, symLogo(s.symbol, 'sm'), s.symbol) },
       { key: 'pnl', label: 'רווח', num: true, render: s => num(money(s.pnl)) },
       { key: 'bench', label: bench(), num: true, render: s => num(money(s.bench), 'muted') },
       { key: 'edge', label: 'הפער', num: true, render: s => num(money(s.edge), dirClass(Math.round(s.edge))) },
