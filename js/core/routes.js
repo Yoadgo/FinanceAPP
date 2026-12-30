@@ -25,6 +25,7 @@ export const WORLDS = [
       { id: 'periods', tab: 'results', label: 'לפי תקופה', stage: 3, load: () => import('../screens/invest/periods.js') },
       { id: 'strategy', tab: 'results', label: 'לפי אסטרטגיה', stage: 3, load: () => import('../screens/invest/strategy.js') },
       { id: 'journal', tab: 'journal', label: 'יומן מסחר', stage: 3, load: () => import('../screens/invest/journal.js') },
+      { id: 'mytrading', tab: 'journal', label: 'המסחר שלי', stage: 3, load: () => import('../screens/invest/myTrading.js') },
       { id: 'dividends', tab: 'income', label: 'דיבידנדים', stage: 3, load: () => import('../screens/invest/dividends.js') },
       { id: 'tax', tab: 'income', label: 'מס ועמלות', stage: 3, load: () => import('../screens/invest/tax.js') },
     ],

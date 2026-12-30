@@ -31,6 +31,9 @@ const FILTERS = [['open', 'פתוחים'], ['closed', 'סגורים'], ['missing
 const RECENT = 8;                                                              // כמה שורות היסטוריה מוצגות לפני ההרחבה
 let filter = 'open', selected = null, full = false, again = null;   // again — ציור חוזר של מה שמוצג עכשיו
 
+/* קישור מ"המסחר שלי": איזה טרייד ייפתח */
+export function focusTrade(key, list) { selected = key; filter = list; full = false; }
+
 export async function render(el) {
   stopFollow(el);
   const head = h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'יומן מסחר')), asked = String(location.hash).split('/')[3];

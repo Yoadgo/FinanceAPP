@@ -43,7 +43,7 @@ export function journalView(J, { rows, prices = {}, from, map = null }) {
       key: `${x.symbol}|${x.accounts[0]}|${t.start}`, pending: false, symbol: x.symbol, active: x.active, group: x.active ? '' : labelOf(groupOf(x.symbol, map)),
       accounts: x.accounts, portfolios: ports.length ? ports : [x.accounts[0]], start: t.start, end: t.end, open: t.open, sameDay: t.start === t.end && !t.open,
       legacy: x.active && t.start < from, qty: t.open ? (last ? last.held : 0) : Math.max(0, ...t.actions.map(a => a.held)), avgBuy: t.avgBuy, avgSell: t.avgSell,
-      price: t.open ? q && q.price : t.avgSell, asOf: t.open ? q && q.asOf : t.end, size: x.size, ret: x.ret, pnl: t.pnl, peak: t.peak, actions: t.actions,
+      price: t.open ? q && q.price : t.avgSell, asOf: t.open ? q && q.asOf : t.end, size: x.size, ret: x.ret, pnl: t.pnl, bench: t.bench, peak: t.peak, actions: t.actions,
       events: x.events, stops: x.stops, stop: x.stops[x.stops.length - 1] || null, risk: x.risk, r: x.r, splits: x.splits, doc: docOf(x.events, addDays(t)),
       missing: [...new Set(x.missing.map(m => m.field))], days: x.missing.map(m => m.date),
       claims: claimsOf(x.events, true),
