@@ -37,6 +37,8 @@ import { BENCHMARK } from '../../config.js';
 import { thesisPanel, clearDraft } from './stockThesis.js';
 import { paymentsTable } from './dividends.js';
 import { loadJournal } from './journalData.js';
+import { focusTrade } from './journal.js';
+import { pick as journalPick } from '../../engines/journalView.js';
 import { openForm } from './journalForm.js';
 import { docBlocks } from './journalParts.js';
 import { actionsTable } from './journalActions.js';
@@ -223,13 +225,28 @@ function sidePanel(X) {
 
 /* מה שנכתב ביומן על הטרייד הזה. הכרטיס סופר את כל התיקים יחד והיומן כל בעלים
    לחוד, ולכן יכולים להיות כאן שני תיעודים. */
-function docView({ sym, T, data, redraw }) {
-  const D = data.journal, mine = D.list.filter(t => t.symbol === sym && !t.pending && t.start <= T.end && t.end >= T.start);
-  const again = async () => { try { data.journal = await loadJournal(); } catch (e) { toast(`הרענון נכשל: ${e.message || e}`); return; } redraw(); };
-  return mine.map(t => h('div', { class: 'st-doc' }, h('div', { class: 'st-doc-h' }, h('b', null, `${t.portfolios.join(', ')}, מ-${day(t.start)}`), h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => openForm(t, D, again) }, t.missing.length ? 'להשלים' : 'עדכון')), suggestPanel(t, D, again), docBlocks(t, again, D.entries), h('h3', { class: 'st-h' }, 'היסטוריה'), actionsTable(t, { entries: D.entries, onChange: again })));
+/* הטרייד של הכרטיס ביומן. הכרטיס סופר את כל התיקים יחד, ולכן יכולים להיות כאן שניים */
+const journalOf = (D, sym, T) => (D && T ? D.list.filter(t => t.symbol === sym && !t.pending && t.start <= T.end && t.end >= T.start) : []);
+
+/* כפתור לעמוד הטרייד, רק כשהטרייד מופיע באחת הרשימות של היומן */
+function toTrade(D, t, label) {
+  const list = D && ['open', 'closed', 'missing'].find(k => journalPick(D.list, k).includes(t));
+  return list ? h('button', { type: 'button', class: 'btn sm', onclick: () => { focusTrade(t.key, list); location.hash = hrefOf('invest', `journal/${list}`); } }, label) : null;
 }
 
-function tradeView({ T, price }) {
+/* מהטרייד שבכרטיס לעמוד הטרייד שלו ביומן */
+function journalLinks(D, sym, T) {
+  const list = journalOf(D, sym, T), links = list.map(t => toTrade(D, t, list.length > 1 ? `עמוד הטרייד: ${t.portfolios.join(', ')}` : 'לעמוד הטרייד')).filter(Boolean);
+  return links.length ? h('div', { class: 'st-doc-b' }, links) : null;
+}
+
+function docView({ sym, T, data, redraw }) {
+  const D = data.journal, mine = journalOf(D, sym, T);
+  const again = async () => { try { data.journal = await loadJournal(); } catch (e) { toast(`הרענון נכשל: ${e.message || e}`); return; } redraw(); };
+  return mine.map(t => h('div', { class: 'st-doc' }, h('div', { class: 'st-doc-h' }, h('b', null, `${t.portfolios.join(', ')}, מ-${day(t.start)}`), h('span', { class: 'st-doc-b' }, toTrade(D, t, 'לעמוד הטרייד'), h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => openForm(t, D, again) }, t.missing.length ? 'להשלים' : 'עדכון'))), suggestPanel(t, D, again), docBlocks(t, again, D.entries), h('h3', { class: 'st-h' }, 'היסטוריה'), actionsTable(t, { entries: D.entries, onChange: again })));
+}
+
+function tradeView({ sym, T, price, data }) {
   if (!T) return h('p', { class: 'muted' }, 'אין עדיין טרייד בנייר הזה.');
   const buys = T.actions.filter(a => a.side === 'buy').length, sells = T.actions.length - buys, most = Math.max(...T.actions.map(a => a.held), 1);
   const lo = T.low, hi = T.peak, at = v => ((v - lo) / (hi - lo || 1)) * 100, zero = at(0), now = at(T.pnl), c = `var(--${T.pnl > 0 ? 'up' : 'down'})`;
@@ -237,6 +254,7 @@ function tradeView({ T, price }) {
   return [
     h('div', { class: 'st-res' }, num(usd(T.pnl, { sign: true }), `st-big ${dirClass(T.pnl)}`), h('small', null, `טרייד ${T.n}, `, T.open ? ['פתוח מ-', num(day(T.start))] : T.calDays ? [num(day(T.start)), ' עד ', num(day(T.end))] : num(day(T.start)), h('br'),
       num(pc(T.ret), dirClass(T.ret)), ' על ', num(usd(T.size)), ' שהושקעו', T.bench === null ? '' : [`. ${BENCHMARK} באותם ימים `, gain(T.bench)])),
+    journalLinks(data.journal, sym, T),
     h('div', null, h('h3', { class: 'st-h' }, 'לאן הגיע הרווח בדרך', explain('לאן הגיע הרווח בדרך', 'השיא הוא הרווח הגבוה ביותר שהיה על הנייר במהלך הטרייד, והשפל הוא ההפסד העמוק ביותר. העיגול הוא איפה זה נגמר, או איפה זה עומד עכשיו.', 'רווח שהגיע לשיא ולא נשאר עד הסוף הוא רווח שהוחזר לשוק. נמדד לפי מחיר הסגירה של כל יום, אחרי עמלות.')),
       hi - lo < 1 || !T.calDays ? h('small', null, 'נפתח באותו יום, ולכן אין עדיין שיא ושפל בדרך.') : h('div', { class: 'st-trk', dir: 'ltr' },
         h('i', { style: { left: 0, width: `${zero}%`, background: 'var(--down-soft)' } }), h('i', { style: { left: `${zero}%`, right: 0, background: 'var(--up-soft)' } }), h('i', { style: { left: `${Math.min(zero, now)}%`, width: `${Math.abs(now - zero)}%`, background: c } }), h('u', { style: { left: `${zero}%` } }), h('b', { style: { left: `${now}%`, background: c } }),
