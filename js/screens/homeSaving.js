@@ -115,7 +115,7 @@ function detail(m, log) {
 export function monthForecast({ spend, pots = [], eff, flows, loans, stations, today }) {
   const { rows, bankTo, oneOff } = spend, cal = calCards(spend);
   const F = P.forecastMonth({ flows, eff, rows, pots, loans, stations, planned: spend.planned, extra: spend.monthPlan, bankTo, cal, seen: P.creditSeen(spend.imports, P.currentMonth(today)), today });
-  const back = P.backtest({ flows, eff, rows, oneOff, loans, cal, point: F.point, past: P.pastView({ flows, eff, loans, bankTo, rows, today }) });
+  const back = P.backtest({ flows, eff, rows, oneOff, loans, cal, sticky: F.rareCats, point: F.point, past: P.pastView({ flows, eff, loans, bankTo, rows, today }) });
   return { F, back, base: P.totals(F.items, new Set(), back.worst) };
 }
 /* על מה הטווח נשען */

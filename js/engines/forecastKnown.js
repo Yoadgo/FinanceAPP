@@ -46,13 +46,13 @@ export function loansKnown(view, capMonths, start) {
 const closed = (l, month) => (month ? { ...l, end: month, pays: Object.fromEntries(Object.entries(l.pays).filter(([m]) => m <= month)) } : l);
 
 /* כל מה שידוע, מהמסמכים. off = מה שכובה ביד. all = הכול, לרשימה במסך. */
-export function knownOf({ doc, planned, loans, start, house = null }) {
+export function knownOf({ doc, planned, loans, start, house = null, inAverage = {} }) {
   const K = (doc && doc.known) || {}, off = K.off || {};
   const own = Object.entries(K.items || {}).filter(([, v]) => v).map(([id, v]) => ({ ...v, id, amount: num(v.amount) }));
   const home = house && !off.house ? house : { pays: [], steps: [], shut: {} };
   const steps = [...own.filter(x => x.kind === 'step'), ...home.steps].sort((a, b) => a.from.localeCompare(b.from));
   const pays = [...own.filter(x => x.kind === 'pay'), ...home.pays].sort((a, b) => a.month.localeCompare(b.month));
-  const plan = plannedItems(planned).filter(x => x.month > start);
+  const plan = plannedItems(planned).filter(x => x.month > start).map(x => (x.rare ? { ...x, inAvg: r2(inAverage[x.rare] || 0) } : x));
   const L = loans || { items: [], missing: 0 };
   return {
     cash: num(K.cash), steps, pays,
@@ -65,13 +65,16 @@ export function knownOf({ doc, planned, loans, start, house = null }) {
    event = סכום חד-פעמי (+נכנס / −יוצא).
    הוצאה מתוכננת בתרחיש "כמו בפועל": הממוצע שלו כבר כולל חד-פעמיות (special),
    ולכן נספר רק מה שמעליו. אחרת אותו טיול היה יורד פעמיים.
+   תשלום נדיר (rare, למשל לימודים) נמצא בממוצע השוטף, ולכן בשני הבסיסים
+   המדודים נספר רק מה שמעל החלק שלו שם (inAvg = savingsPicture.bigAverage).
    תרחיש בסכום קבוע: הסכום שהוקלד הוא אחרי ההחזר של היום (today). הלוואה
    שהתשלום הראשון שלה עוד לא ירד מקטינה גם אותו. */
 export function knownAt(known, month, { base, special = 0 }) {
   if (!known) return { change: 0, event: 0 };
   const steps = sum(known.steps.filter(s => s.from <= month && (!s.to || month <= s.to)), s => s.amount);
   const loans = sum(known.loans, l => (base === 'fixed' ? l.today : l.inAvg) - (l.pays[month] || 0));
-  const plan = sum(known.planned.filter(p => p.month === month), p => p.amount);
+  const due = known.planned.filter(p => p.month === month), plan = sum(due.filter(p => !p.rare), p => p.amount);
+  const rare = sum(due.filter(p => p.rare), p => (base === 'fixed' ? p.amount : Math.max(0, p.amount - (p.inAvg || 0))));
   const planned = base === 'actual' ? Math.max(0, plan - Math.max(0, special || 0)) : plan;
-  return { change: steps + loans, event: 0 - sum(known.pays.filter(p => p.month === month), p => p.amount) - planned };
+  return { change: steps + loans, event: 0 - sum(known.pays.filter(p => p.month === month), p => p.amount) - planned - rare };
 }
