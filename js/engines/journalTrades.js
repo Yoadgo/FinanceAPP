@@ -13,6 +13,9 @@
                 line: [{ date, price } ×2] · to · from }]   קו משופע או אזור (levels.js)
      stop: { state: set · none, price }   none = בלי סטופ בכוונה. אין שדה = לא ידוע
      why, images: [מזהה תמונה או קישור], source: manual · photo · ibkr
+     removed: [רמה]   קווים שהורדו מהניתוח ביום הזה. הם נשארים בתיעוד.
+     entryPrice, entryQty — המחיר והכמות כפי שיועד (או הסוכן) רשם. רישום
+               בלבד: שום חישוב לא משתמש בהם.
      of      — רק ב-fix: האירוע המקורי שמתוקן (לא תיקון קודם שלו: תיקון
                שבוטל לא נטען מהמסד, והשרשרת נקטעת). fix הוא נוסח מלא חדש ולא רק ההבדל;
                המקור לא משתנה ונשאר גלוי (original).
@@ -104,6 +107,9 @@ export const accountGroup = (portfolio, accounts) => accounts.find(g => g.includ
 const number = v => (v === '' || v === null || v === undefined ? null : typeof v === 'number' ? v : Number(String(v).replace(/,/g, '').trim()));
 const positive = v => Number.isFinite(v) && v > 0;
 const realDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+const cleanLevel = (text) => l => ({ price: number(l.price), type: text(l.type), ...(text(l.role) ? { role: text(l.role) } : {}), ...(text(l.note) ? { note: text(l.note) } : {}),
+  ...(l.line ? { line: (Array.isArray(l.line) ? l.line : []).map(p => ({ date: text(p && p.date), price: number(p && p.price) })).sort((a, b) => a.date.localeCompare(b.date)) } : text(l.to) ? { to: number(l.to) } : {}),
+  ...(l.from && !l.line ? { from: text(l.from) } : {}) });
 const imageOk = s => /^img_[\w-]+$/.test(s) || /^https:\/\/\S+$/.test(s);
 
 export function normalizeEvent(input) {
@@ -112,9 +118,7 @@ export function normalizeEvent(input) {
     v: 2, kind: text(input.kind), symbol: text(input.symbol).toUpperCase(),
     accounts: [...new Set((input.accounts || []).map(text).filter(Boolean))],
     date: text(input.date), dateKind: text(input.dateKind) || 'exact',
-    levels: (input.levels || []).map(l => ({ price: number(l.price), type: text(l.type), ...(text(l.role) ? { role: text(l.role) } : {}), ...(text(l.note) ? { note: text(l.note) } : {}),
-      ...(l.line ? { line: (Array.isArray(l.line) ? l.line : []).map(p => ({ date: text(p && p.date), price: number(p && p.price) })).sort((a, b) => a.date.localeCompare(b.date)) } : text(l.to) ? { to: number(l.to) } : {}),
-      ...(l.from && !l.line ? { from: text(l.from) } : {}) })),
+    levels: (input.levels || []).map(cleanLevel(text)),
     why: text(input.why), images: (input.images || []).map(text).filter(Boolean), source: text(input.source) || 'manual',
   };
   bad(!EVENT_KINDS[e.kind], 'סוג אירוע לא מוכר');
@@ -153,11 +157,20 @@ export function normalizeEvent(input) {
   if (e.kind === 'fix') { e.of = text(input.of); bad(!e.of, 'תיקון בלי האירוע שמתוקן'); }
   bad(!e.accounts.length && !e.claim, 'חסר תיק');                        // רק עסקה שנראתה יכולה להיות בלי תיק
 
+  if ((input.removed || []).length) {
+    e.removed = input.removed.map(cleanLevel(text));
+    bad(e.removed.some(l => !positive(l.price) || !LEVEL_TYPES[l.type]), 'קו שהורד לא תקין');
+  }
+  ['entryPrice', 'entryQty'].forEach(k => {
+    const v = number(input[k]);
+    if (v === null) return;
+    e[k] = v; bad(!positive(v), k === 'entryPrice' ? 'מחיר הכניסה חייב להיות מספר חיובי' : 'כמות הכניסה חייבת להיות מספר חיובי');
+  });
   if (input.forNext === true) e.forNext = true;
   ['signal', 'planProfit', 'exitReason', 'lesson', 'entryHow', 'entryNote'].forEach(k => { if (text(input[k])) e[k] = text(input[k]); });
   if (text(input.byPlan)) { e.byPlan = text(input.byPlan); bad(!BY_PLAN[e.byPlan], 'לפי התוכנית: כן, חלקית או לא'); }
 
-  bad(!e.levels.length && !e.why && !e.images.length && !e.stop && !e.claim && !['signal', 'exitReason', 'lesson', 'planProfit', 'byPlan', 'entryHow', 'entryNote'].some(k => k in e), 'האירוע ריק');
+  bad(!e.levels.length && !e.why && !e.images.length && !e.stop && !e.claim && !['removed', 'entryPrice', 'entryQty', 'signal', 'exitReason', 'lesson', 'planProfit', 'byPlan', 'entryHow', 'entryNote'].some(k => k in e), 'האירוע ריק');
   return { event: e, problems };
 }
 
@@ -209,7 +222,8 @@ export const factor = (events, date) => events.reduce((k, e) => (e.date > date ?
 function inTodayPrices(event, splits) {
   const e = event.original ? { ...event, original: inTodayPrices(event.original, splits) } : event, k = factor(splits, e.date);
   if (k === 1) return e;
-  return { ...e, levels: (e.levels || []).map(l => scaleLevel(l, p => p / k)), ...(e.stop && e.stop.price ? { stop: { ...e.stop, price: e.stop.price / k } } : {}) };
+  const today = l => scaleLevel(l, p => p / k);
+  return { ...e, levels: (e.levels || []).map(today), ...(e.removed ? { removed: e.removed.map(today) } : {}), ...(e.entryPrice ? { entryPrice: e.entryPrice / k } : {}), ...(e.entryQty ? { entryQty: e.entryQty * k } : {}), ...(e.stop && e.stop.price ? { stop: { ...e.stop, price: e.stop.price / k } } : {}) };
 }
 
 /* ── כשסדר הקניות באותו יום לא ידוע ──

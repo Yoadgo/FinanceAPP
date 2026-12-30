@@ -48,14 +48,14 @@ export function lineValues(line, dates, entry, end) {
 const near = (a, b) => Math.abs(a - b) < 0.005, plain = l => !l.line && l.to === undefined;
 const edges = l => [l.price, l.to].sort((a, b) => a - b), points = l => [...l.line].sort((a, b) => a.date.localeCompare(b.date));
 /* אותו סוג ואותה צורה בדיוק */
-const same = (a, b) => a.type === b.type && (plain(a) ? plain(b) && near(a.price, b.price)
+export const sameLine = (a, b) => a.type === b.type && (plain(a) ? plain(b) && near(a.price, b.price)
   : a.line ? !!b.line && points(a).every((p, i) => p.date === points(b)[i].date && near(p.price, points(b)[i].price))
     : b.to !== undefined && !b.line && edges(a).every((p, i) => near(p, edges(b)[i])));
 const oneRole = (a, b) => !a.role || !b.role || a.role === b.role;
 /* הרמה הרשומה ש-l מדבר עליה, או -1: אותה צורה; צורה שבאה במקום מחיר בודד
    (בקו עד 1.5%, הקרוב ביותר, כי המחיר נקרא בעין); או מחיר בודד שהצורה כבר החליפה */
 export function matchLevel(list, l) {
-  const exact = list.findIndex(x => same(x, l));
+  const exact = list.findIndex(x => sameLine(x, l));
   if (exact >= 0) return exact;
   const fits = (x, tol) => x.type === l.type && oneRole(x, l) && Math.abs(x.price - l.price) < tol;
   if (plain(l)) return list.findIndex(x => !plain(x) && fits(x, 0.005));
