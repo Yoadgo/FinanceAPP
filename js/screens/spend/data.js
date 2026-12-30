@@ -95,6 +95,7 @@ export async function setOffset(data, id, entry) {
 }
 
 /* ── הוצאה מתוכננת (הבית) ── entry = { month, label, amount } · null מסיר.
+   תשלום נדיר שאושר: גם rare = הקטגוריה, asked = החודש שבו נשאל.
    אותו דפוס: settings, כתיבה לפי נתיב שדה. מחזיר את הקודם, לביטול. */
 export async function setPlanned(data, id, entry) {
   if (!data.planned) {
@@ -109,14 +110,15 @@ export async function setPlanned(data, id, entry) {
 }
 
 /* ── הבית, "הוסף אילוץ" של הכנסה או העברה לחיסכון ── entry = { month, kind:
-   'in' | 'save', label, amount } · null מסיר. הוצאה נשמרת ב-planned. */
+   'in' | 'save', label, amount } · null מסיר. הוצאה נשמרת ב-planned.
+   kind: 'no' = תשלום נדיר (rare) שלא צפוי החודש; לא נספר. */
 export async function setMonthPlan(data, id, entry) { return setItem(data, 'monthPlan', 'monthPlan', id, entry); }
 
 /* ── הצפי שניתן ── רשומה לכל תאריך נתונים, כדי להשוות לתוצאה. קובץ נוסף
    עם אותו תאריך מעדכן אותה. */
 export async function logForecast(data, id, entry) {
   const was = data.savingsLog && data.savingsLog.items && data.savingsLog.items[id];
-  if (was && ['left', 'lo', 'hi', 'saved'].every(k => was[k] === entry[k])) return null;
+  if (was && ['before', 'left', 'lo', 'hi', 'saved'].every(k => was[k] === entry[k])) return null;
   return setItem(data, 'savingsLog', 'savingsLog', id, entry);
 }
 

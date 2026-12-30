@@ -73,8 +73,9 @@ section('חיסכון — החודש שרץ');
   eq(T.savedDone, 500, 'מזה בפועל');
   eq(get('est-מסעדות ובתי קפה').v, 650, 'אומדן: ממוצע מה שהוצא אחרי ה-23');
   eq(get('est-מזון'), undefined, 'קנייה מוקדמת בחודש לא באומדן של הסוף');
-  eq(`${T.hi - T.left}|${T.left - T.lo}`, '250|250', 'הטווח: החודש הזול והיקר');
-  eq(T.left, T.income - T.done - T.known - T.est - T.saved, 'כל שקל פעם אחת');
+  const G = P.totals(F.items, new Set(), 250);
+  eq(`${G.hi - G.before}|${G.before - G.lo}|${T.lo}`, '250|250|null', 'הטווח סביב היתרה לפני חיסכון; בלי מדידה אין טווח');
+  eq(`${T.before}|${T.left}`, `${T.income - T.done - T.known - T.est}|${T.before - T.saved}`, 'כל שקל פעם אחת, לפני חיסכון ואחריו');
   eq(`${F.study}|${F.principal}`, `${F.study}|260`, 'קרן החודש לפי הלוח');
   const off = P.totals(F.items, new Set(['p1']));
   eq(off.left - T.left, 600, 'החרגה מחזירה את הסכום');
@@ -167,9 +168,38 @@ section('חיסכון — מה שהתממש יורד מהצפי');
 
 section('חיסכון — בדיקה לאחור ובלי נתונים');
 {
-  const B = P.backtest({ eff, rows: data.rows, past, loans });
-  ok(B.list.length >= 2 && B.error !== null, 'יש בדיקה לאחור כשיש 3 חודשים קודמים');
-  ok(B.list.every(x => Number.isFinite(x.forecast)), 'המספרים סופיים');
+  const point = P.forecastMonth({ flows, eff, rows: data.rows, loans, today }).point;
+  eq(JSON.stringify(point), JSON.stringify({ month: '2026-12', today, bank: '2026-12-23', cards: { 1111: '2026-12-10' } }), 'הנקודה: עד מתי ראינו כל מקור');
+  eq(JSON.stringify(P.stationPoint('2026-12', 16, ['a']).cards) + P.stationPoint('2026-12', 4, ['a']).bank, '{"a":"2026-12-13"}2027-01-04', 'תחנות העדכון');
+  const back = (X, rows, at = P.stationPoint('2026-12', 16, ['1111'])) => P.backtest({ flows: X.flows, eff: X.eff, rows, point: at, past: P.pastView({ flows: X.flows, eff: X.eff, rows, today }) });
+  const B = back({ flows, eff }, data.rows);
+  eq(B.list.map(x => x.month).join(), '2026-08,2026-09,2026-10,2026-11', 'חודש נמדד רק כשיש לפניו שני חודשים מלאים');
+  /* ב-16: מסעדה ב-28 עולה ב-100 לחודש. אוגוסט: 600 מול ממוצע 450; נובמבר: 900 מול 600 */
+  eq(B.list.map(x => x.gap).join(), '-150,-200,-250,-300', 'הפער חושב ביד');
+  eq(`${B.worst}|${B.typical}`, '300|225', 'הטווח = הפער הגדול ביותר');
+  eq(B.list[3].eventsOut, 900, 'טיול אחרי הנקודה (האשראי נראה עד ה-13) הוא אירוע, לא טעות');
+  /* אירועים אחרי הנקודה לא מרחיבים את הטווח */
+  const odd = [b('2026-11-05', 'שכר לימוד א', -8000, 'צריכה', 'לימודים'), b('2026-12-06', 'שכר לימוד ב', -5000, 'צריכה', 'לימודים'), b('2026-10-18', 'זיכוי מדוד', 9000, 'הכנסה', 'מתנות'), b('2026-10-19', 'זיכוי ביטוח', 700, 'הכנסה', 'החזר מביטוח')];
+  const X = flowsOf({ ...data, bank: [...bank, ...odd] }), O = back(X, data.rows);
+  eq(O.list.map(x => x.gap).join(), B.list.map(x => x.gap).join(), 'לימודים, מתנה גדולה והחזר ביטוח מחוץ לפער');
+  eq(O.list.slice(2).map(x => `${x.eventsIn}/${x.eventsOut}`).join(), '9700/8000,0/5900', 'והם מדווחים בנפרד');
+  const bonus = flowsOf({ ...data, bank: bank.map(r => (r.date === '2026-12-01' ? { ...r, amount: 22000 } : r.date === '2026-11-01' ? { ...r, amount: 10400 } : r)) });
+  eq(back(bonus, data.rows).list.map(x => x.gap).join(), '-150,-200,150,-300', 'תוספת חריגה למשכורת בחוץ, סטייה רגילה בפנים');
+
+  /* תשלום גדול ונדיר: לאישור ולא ממוצע */
+  const run = (o = {}, at = X) => P.forecastMonth({ flows: at.flows, eff: at.eff, rows: data.rows, today, ...o });
+  const show = f => `${f.items.filter(x => /לימודים/.test(x.label)).map(x => `${x.group}:${x.v}`).join()}|${f.maybe.map(x => `${x.cat}:${x.list.map(y => y.v).join('+')}`).join()}`;
+  eq(show(run()), '|לימודים:8000+5000', 'לא נספר, ומוצג לאישור');
+  const yes = (more = {}) => ({ planned: { items: { q: { month: '2026-12', label: 'לימודים', amount: 6000, rare: 'לימודים', asked: '2026-12', ...more } } } });
+  eq(show(run(yes())), 'known:6000|', 'אושר: נספר פעם אחת, בלי לשאול שוב');
+  eq(show(run(yes({ month: '2027-01' }))), '|', 'אושר לחודש הבא: לא נספר החודש, ולא נשאל שוב');
+  const no = run({ extra: { items: { z: { month: '2026-12', kind: 'no', rare: 'לימודים', label: 'לימודים', amount: 0 } } } });
+  eq(`${show(no)}|${P.totals(no.items).before === P.totals(run().items).before}`, '||true', 'נדחה: לא מוצג ולא משנה סכום');
+  const paid = flowsOf({ ...data, bank: [...bank, ...odd, b('2026-12-20', 'שכר לימוד ג', -5500, 'צריכה', 'לימודים')] });
+  eq(`${show(run({}, paid))}#${show(run(yes(), paid))}`, '|#known:0|', 'כבר ירד, גם בסכום אחר: רק בפועל');
+  const often = flowsOf({ ...data, bank: [...bank, ...odd, b('2026-10-05', 'שכר לימוד ד', -5000, 'צריכה', 'לימודים')] });
+  eq(`${show(run({}, often))}#${show(run(yes(), often))}`, 'est:3000|#known:6000|', 'במחצית החודשים זה כבר שוטף; ומה שאושר לא נספר גם באומדן');
+  eq(run({}, flowsOf({ ...data, bank: [...bank, b('2026-12-06', 'שיעור', -300, 'צריכה', 'לימודים')] })).maybe.length, 0, 'סכום קטן נשאר בממוצע');
   const F = P.forecastMonth({ flows: [], eff: [], rows: [], today });
   eq(`${F.items.length}|${F.months}|${F.asOf}`, '0|0|', 'בלי נתונים אין אומדן ואין תאריך');
   eq(P.pastView({ flows: [], eff: [], today }).total, 0, 'ובעבר אין כלום');

@@ -7,6 +7,9 @@
    הכנסה והעברה לחיסכון ב-settings/monthPlan. ההחרגה בתיבת הסימון היא
    "מה אם" בלבד ולא נשמרת. הצפי נרשם ב-settings/savingsLog פעם אחת לכל
    תאריך נתונים, כדי להשוות אותו לתוצאה אחרי שהחודש נסגר.
+   המספר הראשי = לפני העברה לחיסכון (before), והטווח = הפער הגדול שנמדד
+   באותה נקודה בחודשים שנסגרו. "לאישור": תשלום גדול ונדיר, לא נספר עד
+   שמאשרים (planned עם rare) או דוחים (monthPlan, kind: 'no').
    ================================================================ */
 import { h, mount, num } from '../ui/dom.js';
 import { explain } from '../ui/explain.js';
@@ -28,6 +31,8 @@ const nameOf = m => MONTHS[Number(m.slice(5, 7)) - 1];
 const dm = iso => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
 const kIls = v => (Math.abs(v) >= 1000 ? `${v < 0 ? '−' : ''}₪${(Math.abs(v) / 1000).toFixed(1)}K` : ils0(v));
 const newId = () => `p${Date.now().toString(36)}`;
+/* רשומות מלפני 30.12.2026 נשמרו אחרי העברה לחיסכון */
+const beforeOf = x => (x.before === undefined ? x.left + (x.saved || 0) : x.before);
 const tone = v => (v < 0 ? 'down' : 'up');
 
 /* מה שנשאר בין ציורים: לא נשמר במסד */
@@ -64,7 +69,7 @@ export function pastPanel({ D, eff, flows, loans }) {
     }));
 
     const full = list.filter(m => !m.partial);
-    head.replaceChildren(h('h2', null, 'כמה חסכתם'), V.months.length > SHOWN
+    mount(head, h('h2', null, 'כמה חסכתם'), V.months.length > SHOWN
       ? h('button', { type: 'button', class: 'btn sm ghost', 'aria-pressed': String(ui.all), onclick: () => { ui.all = !ui.all; draw(); } }, ui.all ? 'להציג חצי שנה' : 'להציג הכול') : null);
     mount(box,
       h('div', { class: 'hm-hero' },
@@ -101,21 +106,25 @@ function detail(m, log) {
     h('div', { class: 'hm-end' }, h('span', null, m.net < 0 ? 'הגיע מכסף שהיה קודם בחשבון (או ממינוס)' : 'נשאר בחשבון, ולא הועבר לחיסכון'), h('span', { class: 'num' }, ils0(Math.abs(m.net)))),
     m.fromBefore ? h('p', { class: 'small muted' }, m.fromBefore === 'all' ? 'כלומר ההעברה לחיסכון לא באה מההכנסות של החודש, אלא מכסף שכבר היה.' : 'כלומר רק חלק מההעברה לחיסכון בא מההכנסות של החודש.') : null,
     /* הפער מול הצפי הראשון שנשמר: הצפי האחרון כבר כמעט שווה לתוצאה */
-    saved.length && !m.partial ? h('p', { class: 'small muted' }, 'הצפי ליתרה: ', saved.slice(0, 3).flatMap((x, i) => [i ? ' · ' : '', `ב-${dm(x.asOf)} `, num(signed(x.left))]),
-      '. בפועל: ', num(signed(m.left + m.card)), '. פער מהצפי הראשון: ', num(ils0(Math.abs(m.left + m.card - saved[0].left)))) : null);
+    saved.length && !m.partial ? h('p', { class: 'small muted' }, 'הצפי למה שיישאר לפני חיסכון: ', saved.slice(0, 3).flatMap((x, i) => [i ? ' · ' : '', `ב-${dm(x.asOf)} `, num(signed(beforeOf(x)))]),
+      '. בפועל: ', num(signed(m.before)), '. פער מהצפי הראשון: ', num(ils0(Math.abs(m.before - beforeOf(saved[0]))))) : null);
 }
 
 /* ── החודש הקרוב ── */
 /* הצפי של החודש שרץ, אחד לכל המסכים (גם "עו"ש ותזרים") */
 export function monthForecast({ spend, pots = [], eff, flows, loans, stations, today }) {
-  const F = P.forecastMonth({ flows, eff, rows: spend.rows, pots, loans, stations, planned: spend.planned, extra: spend.monthPlan, bankTo: spend.bankTo, cal: calCards(spend), seen: P.creditSeen(spend.imports, P.currentMonth(today)), today });
-  return { F, base: P.totals(F.items) };
+  const { rows, bankTo, oneOff } = spend, cal = calCards(spend);
+  const F = P.forecastMonth({ flows, eff, rows, pots, loans, stations, planned: spend.planned, extra: spend.monthPlan, bankTo, cal, seen: P.creditSeen(spend.imports, P.currentMonth(today)), today });
+  const back = P.backtest({ flows, eff, rows, oneOff, loans, cal, point: F.point, past: P.pastView({ flows, eff, loans, bankTo, rows, today }) });
+  return { F, back, base: P.totals(F.items, new Set(), back.worst) };
 }
+/* על מה הטווח נשען */
+export const rangeNote = back => `לחודש רגיל, לפי הטעות הגדולה ב-${back.list.length} חודשים`;
 function forecastOf({ D, eff, flows, loans, stations }) {
-  const { spend, today } = D, { F, base } = monthForecast({ spend, pots: D.pots, eff, flows, loans, stations, today });
+  const { spend, today } = D, { F, base, back } = monthForecast({ spend, pots: D.pots, eff, flows, loans, stations, today });
   /* רק כשיש כבר אשראי של החודש: צפי מקובץ אחד בלבד הוא חצי צפי */
-  if (F.months && F.creditTo) logForecast(spend, `${F.month}_${F.asOf}`, { month: F.month, asOf: F.asOf, left: base.left, lo: base.lo, hi: base.hi, saved: base.saved }).catch(() => {});
-  return { F, base };
+  if (F.months && F.creditTo) logForecast(spend, `${F.month}_${F.asOf}`, { month: F.month, asOf: F.asOf, before: base.before, left: base.left, lo: base.lo, hi: base.hi, saved: base.saved }).catch(() => {});
+  return { F, base, back };
 }
 
 /* ── בבית: שתי תמציות. הפירוט ב"חיסכון" ── */
@@ -137,19 +146,20 @@ export function pastSummary({ D, eff, flows, loans }) {
 }
 
 export function nextSummary(S) {
-  const { F, base: c } = forecastOf(S);
+  const { F, base: c, back } = forecastOf(S);
   const line = (label, v) => h('div', { class: 'hm-line' }, h('span', null, label), h('b', { class: 'num' }, v));
   return card(`החודש הקרוב: ${nameOf(F.month)}`,
     h('div', { class: 'hm-hero' },
-      h('div', { class: 'hm-main' }, h('small', null, 'צפוי להישאר בחשבון'), h('span', { class: `hm-v ${tone(c.left)}` }, num(signed(c.left))),
-        F.months ? h('small', null, 'בין ', num(signed(c.lo)), ' ל-', num(signed(c.hi))) : null)),
-    h('div', null, line('נכנס', ils0(c.income)), line('יוצא', ils0(c.done + c.known + c.est)), line('צפוי לחיסכון', ils0(c.saved))),
-    h('p', { class: 'small muted' }, F.asOf ? `מעודכן ל-${dm(F.asOf)} · ` : '', `העדכון הבא ב-${dm(P.nextUpdate(S.D.today))}`));
+      h('div', { class: 'hm-main' }, h('small', null, 'צפוי להישאר, לפני העברה לחיסכון'), h('span', { class: `hm-v ${tone(c.before)}` }, num(signed(c.before))),
+        c.lo !== null ? h('small', { title: rangeNote(back) }, 'בין ', num(signed(c.lo)), ' ל-', num(signed(c.hi))) : null)),
+    h('div', null, line('נכנס', ils0(c.income)), line('יוצא', ils0(c.done + c.known + c.est)), line('מזה לחיסכון', ils0(c.saved))),
+    h('p', { class: 'small muted' }, F.asOf ? `מעודכן ל-${dm(F.asOf)} · ` : '', `העדכון הבא ב-${dm(P.nextUpdate(S.D.today))}`,
+      F.maybe.length ? [' · ', h('a', { href: hrefOf('save', 'saving') }, F.maybe.length === 1 ? 'תשלום גדול אחד מחכה להחלטה' : `${F.maybe.length} תשלומים גדולים מחכים להחלטה`)] : null));
 }
 
 export function nextPanel(S) {
   const { D, eff, flows, loans, redraw } = S, { spend, today } = D;
-  const { F, base } = forecastOf(S), month = F.month;
+  const { F, base, back } = forecastOf(S), month = F.month;
 
   const box = h('div', { class: 'panel-b hm-next' });
   const canIn = h('input', { id: 'hm-buy', class: 'btn sm num', type: 'number', min: '0', step: '100', placeholder: 'כמה? ₪', value: ui.buy, 'aria-label': 'סכום ההוצאה' });
@@ -159,26 +169,27 @@ export function nextPanel(S) {
   const judge = () => {
     const v = Number(canIn.value); ui.buy = canIn.value;
     if (!(v > 0)) { verdict.className = 'small muted'; mount(verdict, 'כתבו סכום, ותראו מה נשאר אחריו.'); return; }
-    const c = P.totals(F.items, ui.off), left = c.left - v, lo = c.lo - v;
-    verdict.className = `small ${left < 0 ? 'down' : lo < 0 ? '' : 'up'}`;
-    mount(verdict, h('b', null, !F.months ? 'אין עדיין אומדן להוצאות המשתנות' : lo >= 0 ? 'כן. גם בקצה הגבוה של האומדן, ההוצאות לא יעברו את ההכנסות' : left >= 0 ? 'אפשרי, אבל בקצה הגבוה של האומדן ההוצאות יעברו את ההכנסות' : 'לא מתוך ההכנסות של החודש'),
-      '. צפוי להישאר בחשבון ', num(signed(left)), ', והחיסכון לא משתנה. ',
+    const c = P.totals(F.items, ui.off, back.worst), left = c.left - v, lo = c.lo === null ? null : c.lo - c.saved - v;
+    verdict.className = `small ${left < 0 ? 'down' : lo === null || lo < 0 ? '' : 'up'}`;
+    mount(verdict, h('b', null, !F.months ? 'אין עדיין אומדן להוצאות המשתנות' : left < 0 ? 'לא מתוך ההכנסות של החודש' : lo === null ? 'אפשרי לפי הצפי, ועוד אין מספיק חודשים לטווח' : lo >= 0 ? 'כן. גם אם הצפי יטעה כמו בחודש הכי פחות מדויק, ההוצאות לא יעברו את ההכנסות' : 'אפשרי לפי הצפי, אבל אם הוא יטעה כמו בחודש הכי פחות מדויק, ההוצאות יעברו את ההכנסות'),
+      '. אחרי החיסכון צפוי להישאר בחשבון ', num(signed(left)), ', והחיסכון לא משתנה. ',
       h('button', { type: 'button', class: 'btn sm ghost', onclick: () => run(async () => { await setPlanned(spend, newId(), { month, label: 'ההוצאה שבדקתם', amount: v }); ui.buy = ''; ui.open.add('known'); redraw(); }, 'השמירה נכשלה') }, 'להוסיף לצפי'));
   };
 
   const drawTop = () => {
-    const c = P.totals(F.items, ui.off), diff = c.left - base.left;
+    const c = P.totals(F.items, ui.off, back.worst), diff = c.before - base.before;
     const whole = Math.max(1, c.income, c.done + c.known + c.est + c.saved);
     const segs = [['k1', c.done, 'יצא בפועל'], ['k2', c.known, 'ידוע מראש'], ['k3', c.est, 'אומדן'], ['kS', c.saved, 'לחיסכון'], ['k4', c.left, 'נשאר בחשבון']];
     mount(top,
       h('div', { class: 'hm-hero' },
-        h('div', null, h('small', null, `צפוי לעבור לחיסכון ב${nameOf(month)}`), h('span', { class: `hm-v ${tone(c.saved)}` }, num(ils0(c.saved))),
+        h('div', null, h('small', null, `צפוי להישאר מ${nameOf(month)}, לפני העברה לחיסכון`), h('span', { class: `hm-v ${tone(c.before)}` }, num(signed(c.before))),
+          c.lo !== null ? h('small', null, 'בין ', num(signed(c.lo)), ' ל-', num(signed(c.hi)), `, ${rangeNote(back)}`) : h('small', null, 'עוד אין מספיק חודשים שלמים לטווח')),
+        h('div', { class: 'hm-sec' }, h('small', null, 'מזה לחיסכון'), num(ils0(c.saved)),
           h('small', null, 'עבר בפועל: ', num(ils0(c.savedDone))),
-          F.study || F.principal ? h('small', null, 'ועוד השתלמות וקרן הלוואות ', num(ils0(F.study + F.principal)), ', ביחד ', num(ils0(c.saved + F.study + F.principal))) : null),
-        h('div', null, h('small', null, 'יתרה צפויה בחשבון, אחרי הוצאות וחיסכון'), h('span', { class: `hm-v ${tone(c.left)}` }, num(signed(c.left))),
-          F.months ? h('small', null, c.lo >= 100 ? ['מרווח להעברה נוספת: עד ', num(ils0(c.lo))] : 'אין כרגע מרווח להעברה נוספת') : null),
-        h('div', { class: 'hm-sec' }, h('small', null, 'טווח היתרה'), F.months ? h('span', null, 'בין ', num(signed(c.lo)), ' ל-', num(signed(c.hi))) : h('span', { class: 'small muted' }, 'אין עדיין חודש שלם לאומדן'))),
-      ui.off.size ? h('div', { class: 'hm-changed' }, h('span', null, `עם השינויים: יישאר ${diff >= 0 ? 'עוד' : 'פחות'} ${ils0(Math.abs(diff))}. בלעדיהם: לחיסכון ${ils0(base.saved)}, ובחשבון ${signed(base.left)}.`),
+          F.study || F.principal ? h('small', null, 'ועוד השתלמות וקרן הלוואות ', num(ils0(F.study + F.principal))) : null),
+        h('div', { class: 'hm-sec' }, h('small', null, 'ויישאר בחשבון'), num(signed(c.left)),
+          c.lo !== null ? h('small', null, c.lo - c.saved >= 100 ? ['מרווח בטוח להעברה נוספת: עד ', num(ils0(c.lo - c.saved))] : 'אין כרגע מרווח בטוח להעברה נוספת') : null)),
+      ui.off.size ? h('div', { class: 'hm-changed' }, h('span', null, `עם השינויים: יישאר ${diff >= 0 ? 'עוד' : 'פחות'} ${ils0(Math.abs(diff))}. לפני חיסכון. בלעדיהם: ${signed(base.before)}.`),
         h('button', { type: 'button', class: 'btn sm ghost', onclick: () => { ui.off.clear(); drawAll(); } }, 'איפוס')) : null,
       h('div', null,
         h('div', { class: 'hm-barhead small muted' }, h('span', null, `לאן הולכות ההכנסות של ${nameOf(month)}`), h('span', null, 'נכנס ', num(ils0(c.income)))),
@@ -221,6 +232,24 @@ export function nextPanel(S) {
     return d;
   });
 
+  /* תשלום גדול ונדיר: מאשרים סכום וחודש, או "לא החודש". שניהם ניתנים לביטול */
+  const ask = ({ cat, list }) => {
+    const last = list[list.length - 1], v = h('input', { class: 'btn sm num', type: 'number', min: '0', step: '50', value: String(Math.round(last.v)), 'aria-label': `סכום ל${cat}` });
+    const m = h('select', { class: 'btn sm', 'aria-label': `חודש ל${cat}` }, [month, nextMonth(month), nextMonth(nextMonth(month))].map(x => h('option', { value: x }, nameOf(x))));
+    const done = async (set, entry, text) => { const id = newId(); await set(spend, id, entry); redraw(); toast(text, { onUndo: async () => { await set(spend, id, null); redraw(); } }); };
+    const f = h('form', { class: 'hm-add' }, h('b', null, `${cat}?`), v, m, h('button', { type: 'submit', class: 'btn sm' }, 'להוסיף לצפי'),
+      act('לא החודש', () => done(setMonthPlan, { month, kind: 'no', rare: cat, label: cat, amount: 0 }, `${cat}: לא החודש`), 'השמירה נכשלה'));
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const amount = Number(v.value);
+      if (!(amount > 0)) { v.focus(); return; }
+      ui.open.add('known');
+      run(() => done(setPlanned, { month: m.value, label: cat, amount, rare: cat, asked: month }, `נוסף לצפי של ${nameOf(m.value)}: ${cat}`), 'השמירה נכשלה');
+    });
+    return h('div', null, f, h('small', { class: 'muted' }, 'שולם מהחשבון: ', list.slice(-3).flatMap((x, i) => [i ? ', ' : '', num(ils0(x.v)), ` ב-${dm(x.date)}`]), `. לא חוזר כל חודש, ולכן לא נספר עד שתוסיפו.`));
+  };
+  const asks = F.maybe.length ? h('div', { class: 'hm-ask' }, h('b', null, 'תשלומים גדולים שמחכים להחלטה שלכם'), F.maybe.map(ask)) : null;
+
   const groups = h('div', { class: 'hm-groups' });
   const drawAll = () => { drawTop(); mount(groups, drawGroups()); judge(); };
 
@@ -243,31 +272,31 @@ export function nextPanel(S) {
   });
 
   const logged = Object.values((spend.savingsLog && spend.savingsLog.items) || {}).filter(x => x && x.month === month && x.asOf !== F.asOf).sort((a, b) => a.asOf.localeCompare(b.asOf)).slice(-3);
-  const trend = F.asOf ? h('p', { class: 'small muted' }, 'הצפי ליתרה לאורך החודש: ',
-    [...logged, { asOf: F.asOf, left: base.left }].flatMap((x, i) => [i ? ' · ' : '', `ב-${dm(x.asOf)} `, num(signed(x.left))]), '. בסגירת החודש יוצג הפער מול התוצאה בפועל.') : null;
+  const trend = F.asOf ? h('p', { class: 'small muted' }, 'הצפי לאורך החודש, לפני חיסכון: ',
+    [...logged, { asOf: F.asOf, before: base.before }].flatMap((x, i) => [i ? ' · ' : '', `ב-${dm(x.asOf)} `, num(signed(beforeOf(x)))]), '. בסגירת החודש יוצג הפער מול התוצאה בפועל.') : null;
 
   const canForm = h('form', { class: 'hm-can' }, h('label', { for: 'hm-buy' }, h('b', null, 'אפשר להרשות הוצאה החודש?')), canIn);
   canForm.addEventListener('submit', e => e.preventDefault());
   canIn.addEventListener('input', judge);
 
-  mount(box, top, groups, add, trend);
+  mount(box, top, asks, groups, add, trend);
   drawAll();
 
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-h' }, h('h2', null, `החודש הקרוב: ${nameOf(month)}`, help(D, { eff, flows, loans }, F)),
+    h('div', { class: 'panel-h' }, h('h2', null, `החודש הקרוב: ${nameOf(month)}`, help(F, back)),
       h('span', { class: 'chart-note' }, F.asOf ? `מעודכן ל-${dm(F.asOf)} · ` : '', `העדכון הבא ב-${dm(P.nextUpdate(today))}`)),
     box, h('div', { class: 'hm-canbox' }, canForm, verdict));
 }
 
-/* "?" — איך מחושב, ובדיקה לאחור של אותה שיטה. */
-function help({ spend, today }, { eff, flows, loans }, F) {
-  const m = F.month, B = P.backtest({ eff, rows: spend.rows, oneOff: spend.oneOff, loans, cal: calCards(spend), past: P.pastView({ flows, eff, loans, bankTo: spend.bankTo, rows: spend.rows, today }) });
+/* "?" — איך מחושב, ומה הראתה הבדיקה לאחור. */
+function help(F, back) {
+  const m = F.month;
   return explain('איך מחושב',
     `${nameOf(m)} = קניות האשראי של ${nameOf(m)}, והחשבון מ-${BANK_DAY + 1} ב${nameOf(m)} עד ${BANK_DAY} ב${nameOf(nextMonth(m))} (העברה לחיסכון עד ה-${SAVE_DAY}).`,
+    'הצפי הוא של חודש רגיל. הוצאה או הכנסה שלא חוזרת כל חודש נכנסת רק אם הוספתם אותה, או אחרי שקרתה.',
     'בפועל: מה שנקלט מהקבצים. ידוע מראש: משכורות, תשלומים, מנויים, הוראות קבע, העברה קבועה לחיסכון והוצאות שהוספתם.',
-    `אומדן: ההוצאות המשתנות. מה שהוצא בכל אחד מ-${F.months || 6} החודשים המלאים האחרונים אחרי אותה נקודה בחודש; הממוצע הוא הצפי, והחודש הנמוך והגבוה הם הטווח.`,
-    'כשנקלט קובץ, האומדן קטן בהתאם: לכל כרטיס נשאר רק מה שאחרי הקובץ האחרון שלו, ואחרי שהחיוב נסגר לא נשאר כלום. הוצאה מתוכננת שכבר ירדה באותו סכום לא נספרת שוב.',
-    'מרווח להעברה נוספת: הקצה הנמוך של טווח היתרה.',
-    B.error === null ? '' : `בדיקה לאחור: חישוב מחדש של הצפי ב-23 ב-${B.list.length} חודשים שנסגרו (החל מ${nameOf(B.list[0].month)}) טעה בממוצע ב-${ils0(B.error)} ביתרה (בלי תשלומים לבית).`);
+    `אומדן: ההוצאות המשתנות. הממוצע של מה שהוצא ב-${F.months || 6} החודשים המלאים האחרונים אחרי אותה נקודה בחודש. כשנקלט קובץ, האומדן קטן בהתאם.`,
+    `תשלום גדול מהחשבון (מ-${ils0(P.RARE_MIN)}) שהיה בפחות ממחצית החודשים לא נכנס לממוצע, ומחכה להחלטה שלכם.`,
+    back.worst === null ? '' : `הטווח: חישבנו מחדש את הצפי באותה נקודה ב-${back.list.length} חודשים שנסגרו, והשווינו להוצאות ולהכנסות הרגילות שהיו. הטעות הייתה ${ils0(back.typical)} בממוצע ועד ${ils0(back.worst)}. אלה מעט חודשים, ולכן הטווח הוא הערכה.`,
+    'מרווח בטוח להעברה: הקצה הנמוך של הטווח, פחות מה שכבר מיועד לחיסכון.');
 }
-

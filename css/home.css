@@ -97,6 +97,8 @@ a.hm-line:hover { color: var(--accent); }
 .hm-add input, .hm-add select, .hm-can input { min-width: 0; text-align: start; }
 .hm-add input[type="text"] { width: 140px; }
 .hm-add input[type="number"], .hm-can input { width: 100px; }
+.hm-ask { display: grid; gap: 6px; background: var(--attn-soft); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.hm-ask small { font-size: 12px; }
 .hm-canbox { border-top: 1px solid var(--grid); padding: 8px var(--s4) 10px; display: grid; gap: 4px; }
 .hm-barhead + .hm-flow + .hm-key i { vertical-align: -1px; }
 
