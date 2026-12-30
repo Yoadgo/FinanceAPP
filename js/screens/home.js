@@ -30,6 +30,7 @@ import { loansView } from '../engines/loans.js';
 import { houseView } from '../engines/house.js';
 import { freshness } from '../engines/freshness.js';
 import { loadAutoReport, verdictOf, autoItems } from './ingest/autoReport.js';
+import * as folder from '../ingest/folder.js';
 import { withoutPrice } from '../engines/priceCoverage.js';
 import { investSeries } from '../engines/series.js';
 import { priceFrom, valuePositions, summarizeHoldings } from '../engines/holdingsSummary.js';
@@ -62,7 +63,15 @@ export async function render(el) {
   /* הדוח האוטומטי של IBKR. כמו היומן: כישלון לא עוצר את הבית */
   const auto = await loadAutoReport().catch(() => null);
   const verdict = auto ? await verdictOf(auto).catch(() => null) : null;
-  draw(el, { spend, inv, market, pots, imports, journal, auto, verdict, today: todayIso() });
+  /* קבצים שמחכים בתיקיית הקליטה, רק כשכבר יש אליה גישה */
+  const files = await waitingFiles(imports).catch(() => 0);
+  draw(el, { spend, inv, market, pots, imports, journal, auto, verdict, files, today: todayIso() });
+}
+
+async function waitingFiles(imports) {
+  const linked = await folder.current();
+  if (!linked || linked.state !== 'granted') return 0;
+  return (await folder.pending(linked.handle, new Set(imports.filter(i => i.status === 'ok').map(i => i.hash)))).length;
 }
 
 function head(rule = null) {
@@ -192,10 +201,11 @@ function loansPanel({ spend, today }) {
 }
 
 /* ── מה מחכה לך: כל שורה עם הפעולה שלה ── */
-function waitingPanel({ spend, inv, market, pots, imports, journal, auto, verdict, today }, refunds) {
+function waitingPanel({ spend, inv, market, pots, imports, journal, auto, verdict, files, today }, refunds) {
   const items = [], add = (main, sub, action, ...to) => items.push(h('div', { class: 'hm-wait' }, h('span', null, h('b', null, main), h('small', null, sub)), h('a', { class: 'btn sm', href: hrefOf(...to) }, action)));
   const n = (k, one, many) => (k === 1 ? one : `${k.toLocaleString('he-IL')} ${many}`);
   autoItems(auto, verdict).forEach(a => add(a.main, a.sub, a.action, 'ingest', 'upload'));
+  if (files) add(n(files, 'קובץ אחד בתיקייה', 'קבצים בתיקייה'), 'ירדו ועוד לא נקלטו', 'לאישור', 'ingest', 'upload');
   if (!inv.docs.length) add('תנועות ההשקעה', 'עוד לא נקלטו', 'לקליטה', 'ingest', 'upload');
   else if (!hasHistory(market)) add('היסטוריית המחירים', 'חסרה, והגרפים לא מלאים', 'למשוך', 'ingest', 'migrate');
   if (!spend.expenses.length && !spend.bank.length) add('אשראי ועו"ש', 'עוד לא נקלט קובץ', 'לקליטה', 'ingest', 'upload');
