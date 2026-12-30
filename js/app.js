@@ -41,6 +41,17 @@ async function boot() {
   });
 }
 
+/* אפליקציה מותקנת נשארת פתוחה ברקע ימים, ובלי כפתור רענון: אחרי 6 שעות ברקע
+   טוענים מחדש, כדי לקבל נתונים וגרסה עדכניים. לא באמצע טופס או הקלדה. */
+const STALE_MS = 6 * 3600e3;
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (!hiddenAt || Date.now() - hiddenAt < STALE_MS || !matchMedia('(display-mode: standalone)').matches) return;
+  const busy = document.querySelector('.drawer') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName) || location.hash.startsWith('#/ingest');
+  if (!busy) location.reload();
+});
+
 /* ── השלד ── */
 let viewEl = null, subEl = null, appEl = null, navEls = [];
 
