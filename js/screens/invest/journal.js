@@ -24,6 +24,7 @@ import { actionsTable } from './journalActions.js';
 import { inboxRows, inboxTools, countText } from './journalInbox.js';
 import { suggestPanel } from './journalSuggest.js';
 import { openRules } from './journalRules.js';
+import { followPrices, stopFollow, asOfNote, asOfText } from '../liveView.js';
 
 const usd0 = (v, sign) => usd(v, { digits: 0, sign }), px = v => num(usd(v, { digits: 2 })), short = shortDay;
 const FILTERS = [['open', 'פתוחים'], ['closed', 'סגורים'], ['missing', 'חסר תיעוד']];
@@ -31,6 +32,7 @@ const RECENT = 8;                                                              /
 let filter = 'open', selected = null, full = false, again = null;   // again — ציור חוזר של מה שמוצג עכשיו
 
 export async function render(el) {
+  stopFollow(el);
   const head = h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'יומן מסחר')), asked = String(location.hash).split('/')[3];
   if (FILTERS.some(f => f[0] === asked)) filter = asked;
   mount(el, head, loading('kpis'), loading('table'));
@@ -50,6 +52,7 @@ function draw(el, D) {
   mount(el, h('div', { class: 'world-head' }, h('h1', { class: 'dup' }, 'יומן מסחר'), h('div', { class: 'jr-tools' }, inboxTools(X), h('button', { type: 'button', class: 'btn primary', onclick: () => edit(null) }, '+ טרייד חדש'))),
     totals(D), inbox(X), h('div', { class: 'one one-jr' }, tablePanel(X), t ? tradePage(X) : null));
   const next = el.querySelector('.one-jr .panel-b'); if (next) next.scrollTop = y;
+  followPrices(el, D.list.filter(x => x.open && !x.pending).map(x => x.symbol), () => draw(el, D.reprice()));
 }
 
 /* ── שלושת המספרים ── */
@@ -57,7 +60,7 @@ function totals(D) {
   const S = journalTotals(D.list), kpi = (label, info, value, ctx) => h('div', { class: 'kpi' }, h('div', { class: 'label' }, label, ' ', explain(label, ...info)), h('div', { class: 'value' }, value), h('div', { class: 'ctx' }, ctx));
   return h('div', { class: 'strip' },
     kpi('רווח בטריידים הפתוחים', ['כל הטריידים של המסחר האקטיבי שעדיין מוחזקים, בכל התיקים, אחרי עמלות.', 'ליבה, טווח ארוך וקריפטו לא כאן, כי הם לא מסחר.'], num(S.open ? usd0(S.pnl, true) : '—', dirClass(S.pnl)),
-      [S.open === 1 ? 'טרייד אחד' : `${S.open} טריידים`, S.asOf ? `, מחירים מ-${day(S.asOf)}` : '', S.unpriced.length ? `. בלי מחיר: ${S.unpriced.join(', ')}` : '']),
+      [S.open === 1 ? 'טרייד אחד' : `${S.open} טריידים`, S.open ? `, מחירים ${asOfText(D.list.filter(x => x.open && !x.pending).map(x => x.symbol), D.market.history)}` : '', S.unpriced.length ? `. בלי מחיר: ${S.unpriced.join(', ')}` : '']),
     kpi('בלי סטופ רשום', ['טריידים פתוחים שאין להם סטופ ביומן. ייתכן שיש סטופ אצל הברוקר, ורק לא נרשם כאן.'], num(String(S.noStop.length)), S.noStop.length ? S.noStop.join(', ') : 'לכל הפתוחים יש סטופ'),
     kpi('חסר תיעוד', ['מסחר אקטיבי צריך ארבעה דברים: סיבה, רמה, סטופ ותמונה.', 'ליבה, טווח ארוך וקריפטו צריכים רק סיבה לקנייה.', 'מה שנקנה לפני 11.12.2026 לא נספר כחסר.'], num(String(S.missing), S.missing ? 'attn' : ''), 'מאז 11.12'));
 }
@@ -91,7 +94,7 @@ function tablePanel({ D, t, shown, edit, redraw, el }) {
       h('td', null, two(x.avgBuy ? px(x.avgBuy) : dash, short(x.start))),
       h('td', { class: 'hide-m' }, x.qty ? num(fq(x.qty, 2)) : dash),
       h('td', null, x.pending ? dash : (about(x.size, v => usd0(v)) || dash)),
-      h('td', { class: 'hide-m now' }, x.pending ? h('small', null, x.qty ? 'מחכה לקובץ' : 'מחכה לקנייה') : x.price ? two(px(x.price), short(x.asOf)) : dash),
+      h('td', { class: 'hide-m now' }, x.pending ? h('small', null, x.qty ? 'מחכה לקובץ' : 'מחכה לקנייה') : x.price ? two(px(x.price), x.open ? asOfNote([x.symbol], D.market.history) : short(x.asOf)) : dash),
       h('td', { class: 'hide-m' }, x.stop ? (x.stop.stop.price ? two(px(x.stop.stop.price), x.open && x.price ? ['במרחק ', num(pct(Math.abs(x.stop.stop.price / x.price - 1) * 100, { sign: false }))] : null) : h('small', null, 'בלי סטופ')) : dash),
       h('td', null, x.pnl === null || (x.open && !x.price) ? dash : two(num(usd0(x.pnl, true), dirClass(x.pnl)), x.ret ? about(x.ret, v => pct(v * 100)) : null)),
       h('td', null, docButton(x, edit)));
@@ -111,7 +114,7 @@ function tradePage({ D, t, edit, reload, redraw }) {
   const n = actionRows(t).length;
   return h('section', { class: 'panel jr-side jr-page', 'aria-label': `הטרייד ב-${t.symbol}` },
     h('div', { class: 'panel-h' }, h('div', { class: 'jr-who' }, symLogo(t.symbol), h('span', null, h('b', { class: 'num' }, t.symbol), h('small', null, `${t.portfolios.join(', ')}, ${when}`))),
-      t.pending ? null : h('div', { class: 'jr-minis' }, mini('כניסה, בממוצע', usd(t.avgBuy, { digits: 2 })), mini(t.open ? 'מחיר עכשיו' : 'יציאה, בממוצע', usd(t.price, { digits: 2 })),
+      t.pending ? null : h('div', { class: 'jr-minis' }, mini('כניסה, בממוצע', usd(t.avgBuy, { digits: 2 })), h('div', null, h('small', null, t.open ? 'מחיר עכשיו' : 'יציאה, בממוצע'), num(usd(t.price, { digits: 2 })), t.open && t.price ? h('small', null, asOfNote([t.symbol], D.market.history)) : null),
         mini(t.sameDay ? 'סך הקניות ביום הכניסה' : 'גודל', rangeText(t.size, v => usd0(v)), '', !t.size ? 'המניות עברו בין תיקים, וסדר הקניות באותו יום לא ידוע. לכן אי אפשר לדעת כמה כסף היה בפנים.' : t.size.sure ? (t.sameDay ? 'כל מה שנקנה באותו יום, גם אם היו כמה כניסות ויציאות. לכן הוא יכול להיות גבוה ממה שהיה בפנים בבת אחת.' : 'הסכום הגבוה ביותר שהיה מושקע בטרייד בסוף יום.') : 'הברוקר לא רושם שעה. כשקנית פעמיים ומכרת חלק באותו יום, לא ידוע איזה חלק נמכר, ולכן הסכום הוא טווח.'),
         mini('רווח', t.open && !t.price ? '—' : usd0(t.pnl, true), t.open && !t.price ? '' : dirClass(t.pnl)), mini('הרווח בשיא', t.sameDay ? '—' : usd0(t.peak, true), '', 'הרווח הגבוה ביותר שהיה בטרייד, לפי מחיר הסגירה של כל יום ואחרי עמלות.')),
       h('div', { class: 'tools' }, h('button', { type: 'button', class: `btn sm${t.missing.length ? ' primary' : ''}`, onclick: () => edit(t) }, t.missing.length ? 'להשלים' : 'עדכון'), t.pending ? removeBtn(t.events, t.accounts, () => reload(), 'מחיקת הרישום') : h('a', { class: 'btn sm', href: stockHref(t.symbol) }, 'לכרטיס הנייר'),

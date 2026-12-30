@@ -47,13 +47,19 @@ export const dropProposals = (ids, no = true) => (ids.length ? patchBox(Object.f
 export async function loadJournal() {
   const [inv, market, docs, settings, plan, box] = await Promise.all([
     loadInvest(), loadMarket(), store.list('journal', { includeVoided: true }), store.get('settings', 'journal'), store.get('settings', 'strategy').catch(() => null), store.get('settings', BOX).catch(() => null), live.ready().catch(() => null)]);
+  return build({ inv, market, docs, settings, plan, box });
+}
+
+/* החישוב לבדו, בלי טעינה: D.reprice() אותם נתונים במחירים של עכשיו */
+function build(input0) {
+  const { inv, market, docs, settings, plan, box } = input0;
   const latest = live.snapshot().data, map = plan ? plan.map : null, prices = {};
   Object.keys({ ...market.history, ...((latest && latest.prices) || {}) }).forEach(s => { const q = priceFrom(latest && latest.prices ? latest.prices[s] : null, market.history[s]); if (q) prices[s] = q; });
   const entries = docs.filter(e => !e.voided), input = { rows: inv.rows, rawRows: inv.rawRows, entries, history: market.history, prices, splits: inv.splits, settings, map };
   const V = journalView(journalTrades(input), { rows: inv.rows, prices, from: journalSettings(settings).from, map });
   const waiting = readProposals(boxFile(box, false), new Set(docs.map(e => e.id))), good = waiting.filter(p => !p.problems.length && p.event.accounts.length);
   const tried = good.length ? journalTrades({ ...input, entries: [...entries, ...good.map(p => ({ ...p.event, id: proposalId(p), createdAt: Date.now() }))], symbols: [...new Set(good.map(p => p.event.symbol))] }).trades : [];
-  const D = { inv, market, prices, entries, ...V, waiting: attachProposals(V.list, waiting, tried) };
+  const D = { inv, market, prices, entries, reprice: () => build(input0), ...V, waiting: attachProposals(V.list, waiting, tried) };
   V.list.forEach(t => {
     const lines = [...t.events, ...t.suggest.map(s => s.shown)].flatMap(e => e.levels || []).filter(isLine);
     if (lines.length) { const dates = barsOf(D, t.symbol).map(b => b.date); lines.forEach(l => LINES.set(l.line, { ...lineValues(l.line, dates, t.start, t.open ? '' : t.end), open: t.open })); }
