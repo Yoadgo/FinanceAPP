@@ -48,3 +48,40 @@ dl.kv { display: grid; align-items: start; justify-content: start; grid-template
   .ig-src { grid-template-columns: minmax(0, 1.3fr) auto auto; }
   .ig-src > .small.muted { display: none; }
 }
+
+/* ── תחזוקה (.hl-) ── */
+.hl-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); }
+.hl-kpi { display: flex; align-items: baseline; gap: var(--s3); flex-wrap: wrap; padding: var(--s2) var(--s4); }
+.hl-kpi b { font-size: 20px; display: flex; align-items: center; gap: var(--s2); }
+.hl-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--line-strong); }
+.hl-dot.green { background: var(--up); } .hl-dot.yellow { background: var(--attn); } .hl-dot.red { background: var(--down); }
+.one-health .panel-b { gap: 0; }
+.hl-src { display: grid; grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s3); align-items: center; padding: 8px var(--s4); border-top: 1px solid var(--grid); color: inherit; text-decoration: none; font-size: 13.5px; }
+.hl-src:first-child { border-top: 0; }
+.hl-src:hover { background: var(--sunken); }
+.hl-boss { border: 1.5px solid var(--accent); border-radius: var(--r-card); padding: var(--s2) var(--s3); margin: 0 0 var(--s3); text-align: center; font-size: 13px; }
+.hl-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3); align-items: start; }
+.hl-flow > div { display: grid; gap: var(--s2); align-content: start; }
+.hl-flow h3 { margin: 0; font-size: 12.5px; color: var(--muted); text-align: center; }
+.hl-agent { border: 1px solid var(--line); border-top: 3px solid var(--line-strong); border-radius: var(--r-mid); padding: 5px var(--s2); display: grid; gap: 1px; font-size: 12.5px; line-height: 1.4; }
+.hl-agent.green { border-top-color: var(--up); } .hl-agent.yellow { border-top-color: var(--attn); } .hl-agent.red { border-top-color: var(--down); }
+.hl-agent p { margin: 1px 0; }
+.hl-name { display: flex; align-items: center; gap: var(--s2); }
+.hl-issue { display: grid; grid-template-columns: minmax(0, .8fr) repeat(4, minmax(0, 1fr)); gap: var(--s3); padding: var(--s2) var(--s4); border-top: 1px solid var(--grid); font-size: 13px; align-items: start; }
+.hl-issue:first-child { border-top: 0; }
+.hl-issue h3 { margin: 0; font-size: 13.5px; display: flex; align-items: center; gap: var(--s2); }
+.hl-issue p { margin: 0; }
+
+@media (max-width: 760px) {
+  .hl-kpis, .hl-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hl-src { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr); }
+  .hl-src > :nth-child(3), .hl-src > :last-child { display: none; }
+  .hl-issue { grid-template-columns: minmax(0, 1fr); gap: 4px; padding-block: var(--s3); }
+}
+@media (min-width: 1100px) and (min-height: 680px) {
+  .one-health { grid-template: "sources agents" minmax(0, 2.6fr) "todo todo" minmax(0, 1fr) / minmax(0, 5fr) minmax(0, 7fr); }
+  .one-health > .hl-sources { grid-area: sources; } .one-health > .hl-agents { grid-area: agents; } .one-health > .hl-todo { grid-area: todo; }
+}
+.one-health .hl-sources .panel-b, .one-health .hl-todo .panel-b { padding: 0; }
+.one-health .hl-agents .panel-b { padding: var(--s3); }
+.one-health .hl-boss { margin-bottom: var(--s2); padding-block: 4px; }

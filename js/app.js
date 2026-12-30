@@ -137,7 +137,7 @@ function drawSubbar(world, sub) {
     const badge = t.id === 'pending' ? (pendingEl = h('span', { class: 'badge', hidden: true })) : null;
     return link(world.subs.find(s => s.tab === t.id).id, { class: t.tool ? 'tool' : null, 'aria-current': t.id === sub.tab ? 'page' : null }, t.label, badge);
   };
-  const views = world.subs.filter(s => s.tab === sub.tab);
+  const views = world.subs.filter(s => s.tab === sub.tab && !s.hidden);
   mount(subEl,
     h('nav', { class: 'subtabs', 'aria-label': world.label }, tabs.map(tabLink)),
     views.length > 1 ? h('nav', { class: 'switch' }, views.map(s => link(s.id, { 'aria-current': s.id === sub.id ? 'page' : null }, s.label))) : null);
