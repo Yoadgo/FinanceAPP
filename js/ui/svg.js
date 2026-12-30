@@ -2,6 +2,7 @@
    SVG — עוזרים קטנים לגרפים שלנו. טקסט נכנס כ-textContent בלבד.
    ================================================================ */
 import { h } from './dom.js';
+import { switched } from './motion.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 export function s(tag, attrs, ...kids) {
@@ -33,6 +34,7 @@ export function plot(draw, cls = '') {
     if (old) old.replaceWith(next); else el.prepend(next);
   };
   new ResizeObserver(paint).observe(el);
+  if (switched()) { el.classList.add('reveal'); setTimeout(() => el.classList.remove('reveal'), 800); }
   /* רמז על עמודה: הטקסט יושב ב-data-tip */
   el.addEventListener('pointermove', e => {
     const t = e.target.closest('[data-tip]');

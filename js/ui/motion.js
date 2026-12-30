@@ -22,6 +22,16 @@ const ENTER = { ms: 240, stagger: 25, max: 4 };
 const HOLD = 100;      // כמה זמן המעבר מחכה למסך החדש לפני שהוא מציג "טוען"
 
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* האם הגרף שמצויר עכשיו הוא תוצאה של החלפת טווח או תקופה? רק אז הוא זז
+   (יועד, 30.12.2026). כניסה למסך ולחיצה על עמודה לא מזיזות. */
+let flipped = -Infinity, moved = -Infinity;
+if (typeof document !== 'undefined') {
+  const flip = e => { if (e.target.closest && e.target.closest('.seg button, .st-tabs button, select')) flipped = performance.now(); };
+  document.addEventListener('click', flip, true); document.addEventListener('change', flip, true);
+  addEventListener('hashchange', () => { moved = performance.now(); });
+}
+export const switched = () => !still() && flipped > moved && performance.now() - flipped < 1500;
 export const phone = () => matchMedia('(max-width: 760px)').matches;
 
 /* ── מספרים ── */

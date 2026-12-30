@@ -134,7 +134,7 @@ function depositsPanel(months, name) {
   show(null);
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'הפקדות לפי חודש משכורת'), read),
-    h('div', { class: 'panel-b fr-months fn-dep' }, stackBars({ items, order, color: k => PART[k][1], format: v => Math.round(v).toLocaleString('en-US'), onPick: show, onHover: show, label: `הפקדות לפי חודש משכורת, ${name}` })));
+    h('div', { class: 'panel-b fr-months fn-dep' }, stackBars({ items, order, color: k => PART[k][1], format: v => Math.round(v).toLocaleString('en-US'), onPick: show, onHover: show, label: `הפקדות לפי חודש משכורת, ${name}`, tip: { name: k => PART[k][0], format: ils0, total: 'ביחד' } })));
 }
 
 export function form(pot, onSaved) {

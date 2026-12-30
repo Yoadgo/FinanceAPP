@@ -77,7 +77,7 @@ function monthsPanel(A, open) {
   };
   hover(null);
   return h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', null, 'לפי חודש הכניסה'), h('span', { class: 'chart-note' }, 'לחיצה על חודש מציגה את הטריידים')),
-    h('div', { class: 'panel-b fit' }, periodBars({ items, colors: ['--s-2'], format: axisMoney, onHover: hover, label: 'רווח לפי חודש הכניסה', onPick: key => { const m = A.months.find(x => x.id === key); if (m) open(`כניסות ב-${MONTHS[+key.slice(5) - 1]} 20${key.slice(2, 4)}`, m.list); } }), read));
+    h('div', { class: 'panel-b fit' }, periodBars({ items, colors: ['--s-2'], format: axisMoney, onHover: hover, label: 'רווח לפי חודש הכניסה', tip: { names: ['הטריידים שלי', BENCHMARK], format: money }, onPick: key => { const m = A.months.find(x => x.id === key); if (m) open(`כניסות ב-${MONTHS[+key.slice(5) - 1]} 20${key.slice(2, 4)}`, m.list); } }), read));
 }
 
 /* שורה של קבוצה: שם, כמה, כמה ברווח, ועמודה של הכסף */

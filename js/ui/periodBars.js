@@ -9,6 +9,8 @@
    · לחיצה על תקופה בוחרת אותה; ריחוף מציג את הערכים שלה (onHover).
    ================================================================ */
 import { h } from './dom.js';
+import { showTip, hideTip } from './tip.js';
+import { switched } from './motion.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, attrs, ...kids) => {
@@ -26,10 +28,12 @@ function step(range, n = 5) {
 }
 
 /* items: [{ key, label, value, others: [value|null] }] · colors: צבע לכל השוואה
-   format(v) לציר · selected = key | null · scrollTo = מיקום הגלילה (null = החדשות) · onPick(key), לא חובה · valueText(v) = הסכום כתוב על העמודה · read: false = אין מתחת שורת קריאה · onHover(key | null) */
-export function periodBars({ items, colors = [], format, selected = null, onPick, onHover = () => {}, label, scrollTo = null, valueText = null, read = true }) {
+   format(v) לציר · selected = key | null · scrollTo = מיקום הגלילה (null = החדשות) · onPick(key), לא חובה · valueText(v) = הסכום כתוב על העמודה · tip = { names: [ראשי, ...השוואות], format(v) } לכרטיס הריחוף · read: false = אין מתחת שורת קריאה · onHover(key | null) */
+export function periodBars({ items, colors = [], format, selected = null, onPick, onHover = () => {}, label, scrollTo = null, valueText = null, read = true, tip = null }) {
   const scroll = h('div', { class: 'pb-scroll' });
-  const root = h('div', { class: `pb ${selected ? 'picked' : ''} ${onPick ? '' : 'still'}`.trim() }, scroll);
+  const root = h('div', { class: ['pb', selected && 'picked', !onPick && 'still', switched() && 'grow'].filter(Boolean).join(' ') }, scroll);
+  /* הצמיחה קורית פעם אחת; ציור מחדש בשינוי גודל לא חוזר עליה */
+  if (root.classList.contains('grow')) setTimeout(() => root.classList.remove('grow'), 800);
   const TOP = valueText ? 22 : 10, BOTTOM = valueText ? 40 : 26;
   const vals = items.flatMap(i => [i.value, ...i.others]).filter(v => v !== null);
   let hi = Math.max(0, ...vals), lo = Math.min(0, ...vals);
@@ -57,7 +61,7 @@ export function periodBars({ items, colors = [], format, selected = null, onPick
     const gap = slot > 24 ? 2 : 0.5;
     const B = Math.min(34, (slot * 0.78 - gap * k) / (1 + k / 3)), thin = B / 3, group = B + k * (gap + thin);
     const every = Math.ceil(52 / slot);
-    const rect = (v, x, w, attrs) => s('rect', { x: x.toFixed(2), width: w.toFixed(2), y: Math.min(y(v), y(0)).toFixed(2), height: Math.max(1, Math.abs(y(v) - y(0))).toFixed(2), ...attrs });
+    const rect = (v, x, w, attrs) => s('rect', { 'data-bar': '', 'transform-origin': `0 ${y(0)}`, x: x.toFixed(2), width: w.toFixed(2), y: Math.min(y(v), y(0)).toFixed(2), height: Math.max(1, Math.abs(y(v) - y(0))).toFixed(2), ...attrs });
     const svg = s('svg', { width: W, height: H, role: 'img', 'aria-label': label },
       ...ticks.map(t => s('line', { x1: 0, x2: W, y1: y(t), y2: y(t), class: Math.abs(t) < st / 2 ? 'zero' : 'grid' })));
     items.forEach((it, i) => {
@@ -73,9 +77,11 @@ export function periodBars({ items, colors = [], format, selected = null, onPick
       }
       if (onPick) g.addEventListener('click', () => onPick(it.key));
       g.addEventListener('pointerenter', () => onHover(it.key));
+      if (tip) g.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') showTip(e.clientX, e.clientY, it.label, [it.value, ...it.others].map((v, j) => ({
+        color: j ? colors[j - 1] : v === null ? '' : v >= 0 ? '--up' : '--down', label: tip.names[j], text: v === null ? '—' : tip.format(v) }))); });
       svg.append(g);
     });
-    svg.addEventListener('pointerleave', () => onHover(null));
+    svg.addEventListener('pointerleave', () => { onHover(null); hideTip(); });
     scroll.replaceChildren(svg);
     scroll.scrollLeft = first && scrollTo !== null ? scrollTo : kept * (scroll.scrollWidth - scroll.clientWidth);
   }

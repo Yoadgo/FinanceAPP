@@ -49,7 +49,7 @@ export function balanceChart(series, lines = [], asOf = null) {
     const soft = lines.flatMap((g, i) => [{ data: g.past }, { data: g.plan, dashed: true }].map(s => ({ ...s, color: colorOf(i), kind: 'line', soft: true })));
     const main = [{ title: 'צפוי', color: '--s-1', kind: 'line', dashed: true, data: series.plan }];
     if (sim) main.push({ title: 'עם הקדמה', color: '--cmp-2', kind: 'line', data: sim });
-    if (series.past.length) main.push({ title: '', color: '--s-1', kind: 'area', data: series.past });
+    if (series.past.length) main.push({ name: 'יתרה', title: '', color: '--s-1', kind: 'area', data: series.past });
     try {
       const made = await timeChart(box, { series: [...soft, ...main].filter(l => l.data.length), format: short, wheel: false, zero: true, onHover: key ? say : null });
       if (mine !== seq) { made.remove(); return; }
@@ -76,7 +76,7 @@ export function yearsPanel(loans, asOf) {
     h('div', { class: 'panel-h' }, h('h2', null, 'קרן מול ריבית, לפי שנה'), legend([{ label: 'קרן', color: '--s-1' }, { label: 'ריבית', color: '--s-3' }])),
     h('div', { class: 'panel-b fit' }, say,
       stackBars({ items: Y.map(y => ({ key: y.year, label: y.year, name: y.year, total: y.principal + y.interest, parts: y })), order: ['principal', 'interest'],
-        color: k => (k === 'principal' ? 'var(--s-1)' : 'var(--s-3)'), format: v => short(Math.round(v / 100) * 100), onPick: show, onHover: show, label: 'קרן וריבית לפי שנה', from: 'start' }),
+        color: k => (k === 'principal' ? 'var(--s-1)' : 'var(--s-3)'), format: v => short(Math.round(v / 100) * 100), onPick: show, onHover: show, label: 'קרן וריבית לפי שנה', from: 'start', tip: { name: k => (k === 'principal' ? 'קרן' : 'ריבית'), format: ils0, total: 'ביחד' } }),
       h('p', { class: 'small muted sb-note' }, 'קרן מקטינה את החוב. ריבית היא העלות. מה שעוד לא שולם מחושב לפי הריבית של היום.')));
 }
 

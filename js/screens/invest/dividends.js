@@ -66,7 +66,7 @@ function yearsPanel(years, set) {
   show(null);
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-h' }, h('h2', null, 'לפי שנה', explain('לפי שנה', 'גובה העמודה הוא הדיבידנד לפני מס. החלק הכחול נכנס לחשבון, והאפור הוא המס שהברוקר ניכה. המספר מעל העמודה הוא מה שנכנס.', 'באלטשולר הדיבידנד נרשם אחרי מס, ולכן המס עליו, סכום קטן, לא מופיע כאן.', 'לחיצה על שנה מציגה בשאר המסך רק אותה. לחיצה נוספת מחזירה את כל השנים.')), read),
-    h('div', { class: 'panel-b fit fr-months' }, stackBars({ items, order: ['net', 'tax'], color: k => COLOR[k], format: u0, selected: st.year, onPick: k => set({ year: st.year === k ? null : k }), onHover: show, label: 'דיבידנד לפי שנה' })));
+    h('div', { class: 'panel-b fit fr-months' }, stackBars({ items, order: ['net', 'tax'], color: k => COLOR[k], format: u0, selected: st.year, onPick: k => set({ year: st.year === k ? null : k }), onHover: show, label: 'דיבידנד לפי שנה', tip: { name: k => NAME[k], format: u0 } })));
 }
 
 function symbolsPanel(list) {
