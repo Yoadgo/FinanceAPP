@@ -60,6 +60,11 @@
 .tc-box { height: 330px; }
 .tc-box.lite { height: 190px; }
 .tc-box svg { touch-action: pan-y; }
+.tc-box { touch-action: pan-y; cursor: grab; user-select: none; }
+.tc-box.grab { cursor: grabbing; }
+.tc-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tc-zooms { display: inline-flex; gap: 4px; margin-inline-start: auto; }
+.tc-zoom { min-width: 30px; height: 28px; border: 1px solid var(--line); background: var(--card); border-radius: var(--r-chip); cursor: pointer; font-size: 16px; color: var(--fg); }
 .sc-plot .tc-n { font-weight: 700; fill: var(--fg); paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
 .sc-plot .tc-l { font: 600 11px var(--sans); }
 .tc-read { font-size: 11.5px; color: var(--muted); white-space: pre-wrap; font-variant-numeric: tabular-nums; }
@@ -222,7 +227,7 @@ table.dense.ja td.ja-d, table.dense.ja td.ja-p { white-space: nowrap; width: 1%;
   .jr-now .jr-docs { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 1100px) and (min-height: 680px) {
-  .jr-page .tc-box { height: max(220px, calc(100dvh - 760px)); }
+  .jr-page .tc-box { height: max(260px, calc(100dvh - 760px)); }
 }
 .jr-out { display: flex; flex-wrap: wrap; gap: 8px 0; border: 1px solid var(--line); border-radius: var(--r-mid); padding: 6px 0; }
 .jr-out > div { flex: 1 1 220px; min-width: 0; padding: 0 14px; line-height: 1.4; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; column-gap: 10px; }
