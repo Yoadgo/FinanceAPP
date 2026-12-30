@@ -10,22 +10,33 @@
    ================================================================ */
 import { currentEvents, normalizeEvent, missingFields, addDays, factor, accountGroup, skipOf, journalSettings } from './journalTrades.js';
 import { groupOf, GROUPS } from './strategy.js';
-import { addLevel, covers, scaleLevel } from './levels.js';
+import { addLevel, covers, scaleLevel, sameLine } from './levels.js';
 
 export const MISSING = { why: 'סיבה', level: 'רמה', stop: 'סטופ', image: 'תמונה' };
 const day = v => String(v || '').slice(0, 10), portOf = r => String(r.Portfolio || '').trim(), symOf = r => String(r.Symbol || '').trim().toUpperCase();
 const labelOf = id => GROUPS.find(g => g.id === id).label;
 
-const near = (a, b) => Math.abs(a - b) < 0.005;
+const near = (a, b) => Math.abs(a - b) < 0.005, str = v => String(Number(Number(v).toFixed(4)));
 const levelKey = l => `${l.type}|${l.role || ''}|${l.price}|${l.to || ''}|${l.line ? JSON.stringify(l.line) : ''}`, shaped = l => !!l.line || l.to !== undefined;
+/* הקווים אחרי כל העדכונים, לפי הסדר: עדכון יכול להוריד קו (removed) ולהוסיף
+   אחר. קו שהורד נשאר באירוע שבו נרשם, ולכן בתיעוד. */
+function linesOf(events) {
+  let list = [];
+  events.forEach(e => {
+    (e.removed || []).forEach(r => { list = list.filter(l => !(sameLine(l, r) || (!shaped(l) && shaped(r) && l.type === r.type && (l.role || '') === (r.role || '') && near(l.price, r.price)))); });
+    list.push(...(e.levels || []));
+  });
+  return list;
+}
 /* התיעוד מאוחד מכל האירועים. entry — אירוע הכניסה, שאותו הטופס משלים. adds — ימי
    הגדלה: מה שנכתב עליהם אינו הכניסה. */
 export function docOf(events, adds = []) {
   const entry = events.find(e => e.kind === 'buy' && !adds.includes(e.date)) || null, sells = events.filter(e => e.kind === 'sell'), seen = new Set(), pics = e => (e.images || []).length > 0;
   const exit = sells.filter(e => e.exitReason || e.byPlan || e.lesson).pop() || sells.filter(pics).pop() || null;
-  const levels = events.flatMap(e => e.levels || []).filter((l, i, all) => { const k = levelKey(l); return !seen.has(k) && seen.add(k) && (shaped(l) || !all.some(x => shaped(x) && x.type === l.type && (x.role || '') === (l.role || '') && near(x.price, l.price))); });
+  const levels = linesOf(events).filter((l, i, all) => { const k = levelKey(l); return !seen.has(k) && seen.add(k) && (shaped(l) || !all.some(x => shaped(x) && x.type === l.type && (x.role || '') === (l.role || '') && near(x.price, l.price))); });
+  const recorded = k => { const e = events.filter(x => x.kind === 'buy' && x[k] && !adds.includes(x.date)).pop(); return e ? e[k] : null; };
   return {
-    entry, exit, levels, why: entry ? entry.why || '' : '', signal: (entry && entry.signal) || '', how: (entry && entry.entryHow) || '', howNote: (entry && entry.entryNote) || '', plan: (entry && entry.planProfit) || '',
+    entry, exit, levels, entryPrice: recorded('entryPrice'), entryQty: recorded('entryQty'), why: entry ? entry.why || '' : '', signal: (entry && entry.signal) || '', how: (entry && entry.entryHow) || '', howNote: (entry && entry.entryNote) || '', plan: (entry && entry.planProfit) || '',
     notes: events.filter(e => (e.why || e.signal || e.planProfit || e.entryHow || e.entryNote || (e.kind === 'note' && pics(e))) && e !== entry && e !== exit && !(e.kind === 'stop' && e.stop)), images: [...new Set(events.flatMap(e => e.images || []))],
   };
 }
@@ -124,7 +135,7 @@ export function actionRows(t) {
   });
   t.events.filter(e => !used.has(e.id) && e.kind !== 'stop').forEach(e => {
     const c = e.claim;
-    rows.push({ date: e.date, kind: e.kind, type: e.kind === 'note' ? 'note' : c ? (c.side === 'buy' ? 'buy' : 'sell') : e.kind === 'buy' ? 'in' : 'out', qty: c ? c.qty : null, price: c ? c.price ?? null : null, claimed: !!c, ...words([e], e) });
+    rows.push({ date: e.date, kind: e.kind, type: e.kind === 'note' ? ((e.levels || []).length || (e.removed || []).length ? 'ta' : 'note') : c ? (c.side === 'buy' ? 'buy' : 'sell') : e.kind === 'buy' ? 'in' : 'out', qty: c ? c.qty : null, price: c ? c.price ?? null : null, claimed: !!c, ...words([e], e) });
   });
   const order = { buy: 0, stop: 1, note: 2, sell: 3 };
   return rows.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]);
@@ -145,13 +156,14 @@ export function entryFacts(t) {
   const price = qty ? buys.reduce((s, a) => s + a.qty * a.price, 0) / qty : t.avgBuy;
   if (!(price > 0)) return null;
   const gapTo = l => { const lo = Math.min(l.price, l.to ?? l.price), hi = Math.max(l.price, l.to ?? l.price); return price > hi ? price / hi - 1 : price < lo ? price / lo - 1 : 0; };
-  const level = t.doc.levels.filter(l => l.type !== 'average' && l.role !== 'target' && l.price > 0).map(l => ({ ...l, gap: gapTo(l) })).filter(l => Math.abs(l.gap) <= 0.1).sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap))[0] || null;
+  const then = docOf(t.events.filter(e => e.date <= t.start)).levels;      // מה שהיה על הגרף בכניסה
+  const level = (then.length ? then : t.doc.levels).filter(l => l.type !== 'average' && l.role !== 'target' && l.price > 0).map(l => ({ ...l, gap: gapTo(l) })).filter(l => Math.abs(l.gap) <= 0.1).sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap))[0] || null;
   return { price, qty: qty || null, level };
 }
 
 const NOTHING = 'לא מולא דבר חדש';
 const text = v => String(v ?? '').trim();
-const FIELDS = ['symbol', 'accounts', 'date', 'dateKind', 'levels', 'stop', 'why', 'images', 'source', 'claim', 'links', 'forNext', 'signal', 'planProfit', 'exitReason', 'byPlan', 'lesson', 'entryHow', 'entryNote'];
+const FIELDS = ['symbol', 'accounts', 'date', 'dateKind', 'levels', 'stop', 'why', 'images', 'source', 'claim', 'links', 'forNext', 'signal', 'planProfit', 'exitReason', 'byPlan', 'lesson', 'entryHow', 'entryNote', 'entryPrice', 'entryQty', 'removed'];
 const wording = e => Object.fromEntries(FIELDS.filter(k => e[k] !== undefined).map(k => [k, e[k]]));
 export const rawOf = (entries, id) => currentEvents(entries).find(e => e.id === id) || null;
 const same = (a, b) => JSON.stringify(normalizeEvent({ ...wording(a), kind: 'note' }).event) === JSON.stringify(normalizeEvent({ ...wording(b), kind: 'note' }).event);
@@ -169,6 +181,25 @@ export function formEvents(t, mode, f, entries) {
     if (!same(raw, { ...raw, ...fields })) add(fixOf(raw, fields));
   };
   const images = f.images || [];
+  /* ניתוח טכני: מה שהשתנה מול הקווים הרשומים נשמר כעדכון מתוארך. קו שהורד או
+     שהמחיר שלו שונה נשאר בתיעוד; שינוי תפקיד או הערה מתקן את הקו במקומו */
+  function analysis() {
+    const date = f.taDate, now = t ? t.doc.levels : [], rows = (f.levels || []).filter(l => text(l.price) || l.line);
+    const num = l => ({ ...l, price: Number(l.price), ...(l.to === undefined ? {} : { to: Number(l.to) }), ...(l.line ? { line: l.line.map(p => ({ ...p, price: Number(p.price) })) } : {}) });
+    const added = rows.filter(l => !now.some(x => sameLine(x, num(l)))), removed = now.filter(x => !rows.some(l => sameLine(x, num(l))));
+    const edits = rows.map(l => [l, now.find(x => sameLine(x, num(l)))]).filter(([l, x]) => x && ((x.role || '') !== (l.role || '') || (x.note || '') !== text(l.note)));
+    if (edits.length) t.events.forEach(e => {
+      const raw = rawOf(entries, e.id);
+      if (!raw) return;
+      const levels = raw.levels.map((r, i) => { const hit = edits.find(([, x]) => sameLine(e.levels[i], x)); return hit ? { ...r, role: hit[0].role || '', note: text(hit[0].note) } : r; });
+      if (levels.some((l, i) => l !== raw.levels[i])) put(e, e.kind, e.date, { levels });
+    });
+    if (!added.length && !removed.length && !text(f.taNote) && !images.length) return;
+    if (t && !t.pending && date && (date < t.start || (!t.open && date > t.end))) problems.push('היום של העדכון צריך להיות בתוך הטרייד');
+    if (removed.some(r => t.events.some(e => e.date > date && (e.levels || []).some(l => sameLine(l, r))))) problems.push('אי אפשר להוריד קו בתאריך שלפני היום שבו נרשם');
+    const back = l => scaleLevel(l, v => priced(v, date));
+    add({ kind: 'note', symbol, accounts: [account], date, why: f.taNote, images, levels: added.map(back), removed: removed.map(back) });
+  }
 
   if (mode === 'row') put(f.row.event, f.row.kind, f.row.date, { why: text(f.why) });                       // הערה על פעולה אחת (actionRows)
   if (mode === 'level') t.events.forEach(e => {                                                            // אותה רמה יכולה להיות בכמה אירועים
@@ -176,16 +207,41 @@ export function formEvents(t, mode, f, entries) {
     if (at.length) put(e, e.kind, e.date, { levels: rawOf(entries, e.id).levels.map((l, i) => (at.includes(i) ? { ...l, note: text(f.note) } : l)) });
   });
   if (mode === 'why') { Object.entries(f.days || {}).forEach(([date, why]) => put(t.events.find(e => e.kind === 'buy' && e.date === date), 'buy', date, { why: text(why) })); }
+  if (mode === 'unpic') put(f.event, f.event.kind, f.event.date, { images: (rawOf(entries, f.event.id).images || []).filter(i => i !== f.image) });
+  if (mode === 'ta') analysis();
+  /* המחיר והכמות כפי שנרשמו. ערך שלא השתנה נשאר כמו שנשמר, בלי עיגול חוזר */
+  const record = (old, date) => {
+    const out = {}, raw = old && rawOf(entries, old.id), shown = t && t.doc;
+    [['entryPrice', v => priced(v, date)], ['entryQty', v => Number((Number(v) / factor(splits, date)).toFixed(6))]].forEach(([k, back]) => {
+      if (f[k] === undefined) return;
+      if (text(f[k]) === '') { if (raw && raw[k]) out[k] = ''; return; }       // שדה שרוקן: הרישום נמחק
+      out[k] = raw && raw[k] && shown && text(f[k]) === str(shown[k]) ? raw[k] : back(f[k]);
+    });
+    return out;
+  };
+  if (mode === 'price') { const old = t.doc.entry, date = old ? old.date : t.start; put(old, 'buy', date, record(old, date)); }
+  /* f.stopOf — אירוע הסטופ של הכניסה שמוצג בשדה (f.stopShown): שינוי מתקן אותו */
+  const known = mode === 'in' && f.stopOf ? rawOf(entries, f.stopOf) : null, moved = !!known && text(f.stop) !== '' && (text(f.stop) !== f.stopShown || f.stopDate !== known.date);
   if (mode === 'in') {
-    const old = t && t.doc.entry, date = old ? old.date : t ? t.start : f.date, claimed = (!t || t.pending) && text(f.qty);
-    const levels = (f.levels || []).filter(l => text(l.price) || l.line).map(l => scaleLevel(l, v => priced(v, date)));
+    const old = t && t.doc.entry, date = old ? old.date : t ? t.start : f.date, claimed = (!t || t.pending) && text(f.qty), raw = old && rawOf(entries, old.id);
+    const own = !!known && !!old && known.id === old.id;                     // הסטופ רשום בתוך פרטי הכניסה
+    const stop = f.noStop ? (known && !own ? undefined : { state: 'none' })
+      : own && moved ? { state: 'set', price: priced(f.stop, date) } : raw && raw.stop && raw.stop.state === 'set' ? raw.stop : undefined;
     put(old, 'buy', date, {
-      why: text(f.why), signal: text(f.signal), planProfit: text(f.plan), entryHow: text(f.how), entryNote: text(f.howNote), levels, images,
-      stop: f.noStop ? { state: 'none' } : old && old.stop && old.stop.state === 'set' ? rawOf(entries, old.id).stop : undefined,
+      why: text(f.why), signal: text(f.signal), planProfit: text(f.plan), entryHow: text(f.how), entryNote: text(f.howNote), stop,
+      ...(f.levels === undefined ? {} : { levels: f.levels.filter(l => text(l.price) || l.line).map(l => scaleLevel(l, v => priced(v, date))) }),
+      ...(f.images === undefined ? {} : { images }), ...record(old, date),
       ...(claimed ? { claim: { side: 'buy', qty: text(f.qty), ...(text(f.px) ? { price: text(f.px) } : {}) } } : {}),
     });
+    if (known && !own) {
+      if (f.noStop) { if (known.stop.state !== 'none') add(fixOf(known, { stop: { state: 'none' } })); }
+      else if (moved) {
+        const early = !t.pending && f.stopDate < t.start;
+        add(fixOf(known, { date: f.stopDate, stop: { state: 'set', price: priced(f.stop, f.stopDate) }, ...(early && !(known.links || []).some(l => l.account === account) ? { links: [...(known.links || []), { account, entry: t.start }] } : {}) }));
+      }
+    }
   }
-  if ((mode === 'in' && !f.noStop) || mode === 'stop') {
+  if ((mode === 'in' && !f.noStop && !known) || mode === 'stop') {
     /* סטופ מלפני הקנייה, שנרשם מתוך הטרייד: המילוי כאן הוא החיבור */
     const extra = mode === 'stop', date = f.stopDate, next = extra && f.next, early = t && !t.pending && !next && date < t.start;
     const stop = text(f.stop) ? { state: 'set', price: priced(f.stop, date) } : undefined;
@@ -198,13 +254,37 @@ export function formEvents(t, mode, f, entries) {
   if (!events.length && !voids.length && !problems.length) problems.push(mode === 'in' && !t ? 'חסר מה לשמור: כמות, סיבה, רמה או סטופ' : NOTHING);
   return { events, voids, problems };
 }
-/* כל הלשוניות שמולאו נשמרות יחד. הסטופ משותף לכניסה ולשינוי סטופ, ונשמר פעם
-   אחת. images(mode) — התמונות של הלשונית. */
-export function formAll(t, modes, f, entries, images) {
-  const stop = modes.includes('stop') && (modes.length === 1 || text(f.stop) || text(f.stopWhy) || images('stop').length);
-  const parts = modes.filter(m => m !== 'stop' || stop).map(m => formEvents(t, m, { ...f, images: images(m), ...(m === 'in' && stop ? { stop: '' } : {}) }, entries));
+/* הטופס: ta (ניתוח טכני) · in (כניסה) · mid (במהלך) · out (יציאה) · why. כל
+   הלשוניות שמולאו נשמרות יחד. images(tab) — התמונות של הלשונית. בטרייד חדש
+   הקווים, ההערה והצילום של הניתוח נכנסים לאירוע הקנייה. */
+export function formTabs(t, tabs, f, entries, images) {
+  const join = (...v) => v.map(text).filter(Boolean).join('\n'), one = (mode, more) => formEvents(t, mode, { ...f, ...more }, entries);
+  const list = t ? tabs : ['in'];
+  const parts = list.map(tab => {
+    if (tab === 'ta') return one('ta', { images: images('ta') });
+    if (tab === 'in') return one('in', t ? { levels: undefined, images: undefined } : { images: images('ta'), why: join(f.why, f.taNote) });
+    if (tab === 'mid') {
+      if (text(f.midStop) || f.next) return one('stop', { stop: f.midStop, stopDate: f.midDate, stopWhy: f.midNote, images: images('mid') });
+      return text(f.midNote) || images('mid').length ? one('note', { note: f.midNote, noteDate: f.midDate, date: f.midDate, images: images('mid') }) : { events: [], voids: [], problems: [NOTHING] };
+    }
+    return one(tab, { images: images(tab) });
+  });
   const events = parts.flatMap(p => p.events), voids = parts.flatMap(p => p.voids), all = [...new Set(parts.flatMap(p => p.problems))];
-  return { events, voids, problems: events.length || voids.length ? all.filter(p => p !== NOTHING) : all };
+  /* שני תיקונים לאותו אירוע (כניסה וניתוח) נשמרים כאחד, אחרת האחרון היה מוחק את הראשון */
+  const out = [];
+  events.forEach(e => {
+    const i = e.kind === 'fix' ? out.findIndex(x => x.kind === 'fix' && x.of === e.of) : -1;
+    if (i < 0) { out.push(e); return; }
+    /* משווים אחרי אותו ניקוי: המסד מחזיר את השדות של רמה וסטופ בסדר אחר */
+    const was = normalizeEvent({ ...wording(rawOf(entries, e.of)), kind: 'note' }).event, mine = Object.fromEntries(FIELDS.filter(k => JSON.stringify(e[k]) !== JSON.stringify(was[k])).map(k => [k, e[k]]));
+    out[i] = normalizeEvent({ ...out[i], ...mine }).event;
+  });
+  return { events: out, voids, problems: out.length || voids.length ? all.filter(p => p !== NOTHING) : all };
+}
+
+/* כל מה שתועד בניתוח הטכני, מהחדש לישן: קווים שנוספו והורדו, הערה וצילום */
+export function analysisLog(t) {
+  return t.events.filter(e => e.kind !== 'stop' && e.kind !== 'sell' && ((e.levels || []).length || (e.removed || []).length || (e.images || []).length || (e.kind === 'note' && e.why && !e.claim))).slice().reverse();
 }
 
 /* חיבור של תכנון לטרייד שנפתח: אירוע fix לכל אירוע, עם links */
@@ -242,12 +322,18 @@ export function readProposals(json, known = new Set()) {
    trades — הפלט של journalTrades כשההצעות נכנסות אליו כאילו נרשמו (id = proposalId):
    אותו כלל שיוך, ואותם מחירים של היום. מוסיף לכל שורה suggest, ומחזיר את מה שאין
    לו טרייד. הצעה שכבר רשומה ביומן (אותו סטופ באותו יום, אותן רמות) לא מוצעת. */
-const str = v => String(Number(Number(v).toFixed(4)));
-const draftOf = e => ({ stop: e.stop && e.stop.state === 'set' ? str(e.stop.price) : null, levels: e.levels.map(l => ({ type: l.type, role: l.role || '', price: str(l.price), note: l.note || '', ...(l.line ? { line: l.line }  : l.to === undefined ? {} : { to: l.to }), ...(l.from ? { from: l.from } : {}) })), images: [...(e.images || [])], why: e.kind === 'stop' ? e.why || '' : null });
+/* השדות של הצעה שאפשר לתקן לפני האישור, מלבד סטופ, רמות ותמונות */
+export const DRAFT_TEXT = ['entryHow', 'entryNote', 'signal', 'why', 'planProfit', 'exitReason', 'byPlan', 'lesson'];
+const draftOf = e => ({
+  stop: e.stop && e.stop.state === 'set' ? str(e.stop.price) : null, images: [...(e.images || [])],
+  levels: e.levels.map(l => ({ type: l.type, role: l.role || '', price: str(l.price), note: l.note || '', ...(l.line ? { line: l.line }  : l.to === undefined ? {} : { to: l.to }), ...(l.from ? { from: l.from } : {}) })),
+  ...Object.fromEntries(DRAFT_TEXT.filter(k => e[k] || (k === 'why' && e.kind === 'stop')).map(k => [k, e[k] || ''])),
+  ...Object.fromEntries(['entryPrice', 'entryQty'].filter(k => e[k]).map(k => [k, str(e[k])])),
+});
 function recorded(e, t) {
   const stop = !e.stop || t.stops.some(s => s.date === e.date && s.stop.state === e.stop.state && (e.stop.state === 'none' || near(s.stop.price, e.stop.price)));
   const levels = e.levels.every(l => covers(t.doc.levels, l));
-  return stop && levels && !['claim', 'why', 'signal', 'planProfit', 'exitReason', 'byPlan', 'lesson', 'entryHow', 'entryNote'].some(k => e[k]) && e.images.every(i => t.doc.images.includes(i));
+  return stop && levels && !['claim', 'why', 'signal', 'planProfit', 'exitReason', 'byPlan', 'lesson', 'entryHow', 'entryNote', 'entryPrice', 'entryQty'].some(k => e[k]) && e.images.every(i => t.doc.images.includes(i));
 }
 export function attachProposals(list, proposals, trades) {
   const byId = new Map(proposals.map(p => [proposalId(p), p])), found = new Set(), byKey = new Map(list.map(t => [t.key, t]));
@@ -281,13 +367,17 @@ const merged = (a, b, splits) => {
   const k = factor(splits, a.date) / factor(splits, b.date), levels = b.levels.map(l => scaleLevel(l, p => Number((p * k).toFixed(6)))).reduce(addLevel, a.levels || []);
   const join = (...v) => [...new Set(v.filter(Boolean))].join('\n');
   const why = join(a.why, b.why, a.signal && b.signal !== a.signal ? b.signal : '');
-  return { levels, why, images: [...new Set([...(a.images || []), ...b.images])], signal: a.signal || b.signal, entryHow: a.entryHow || b.entryHow, entryNote: join(a.entryNote, b.entryNote), planProfit: join(a.planProfit, b.planProfit), stop: a.stop, claim: a.claim };
+  return { levels, why, images: [...new Set([...(a.images || []), ...b.images])], signal: a.signal || b.signal, entryHow: a.entryHow || b.entryHow, entryNote: join(a.entryNote, b.entryNote), planProfit: join(a.planProfit, b.planProfit), stop: a.stop, claim: a.claim, removed: a.removed, entryPrice: b.entryPrice ? Number((b.entryPrice * k).toFixed(6)) : a.entryPrice, entryQty: b.entryQty ? Number((b.entryQty / k).toFixed(6)) : a.entryQty };
 };
 export function acceptEvents(list, t, entries) {
   const out = new Map(), folded = [], problems = [];
   list.forEach(s => {
     const was = draftOf(s.shown), k = factor(t.splits, s.event.date), back = v => (text(v) ? Number((Number(v) * k).toFixed(6)) : '');
-    const { event: e, problems: bad } = normalizeEvent({ ...s.event, images: s.draft.images || s.event.images, why: s.draft.why ?? s.event.why,
+    const d = s.draft, words = Object.fromEntries(DRAFT_TEXT.filter(x => d[x] !== undefined).map(x => [x, d[x]]));
+    const record = {};
+    if (d.entryPrice !== undefined && d.entryPrice !== was.entryPrice) record.entryPrice = back(d.entryPrice);
+    if (d.entryQty !== undefined && d.entryQty !== was.entryQty) record.entryQty = text(d.entryQty) ? Number((Number(d.entryQty) / k).toFixed(6)) : '';
+    const { event: e, problems: bad } = normalizeEvent({ ...s.event, images: d.images || s.event.images, ...words, ...record,
       ...(s.draft.stop !== null && s.draft.stop !== was.stop ? { stop: { state: 'set', price: back(s.draft.stop) } } : {}),
       levels: s.event.levels.map((l, i) => { const d = s.draft.levels[i]; return { ...l, type: d.type, role: d.role, note: d.note ?? l.note, price: d.price === was.levels[i].price ? l.price : back(d.price) }; }).filter(l => l.price !== '') });
     bad.forEach(p => { if (!problems.includes(p)) problems.push(p); });

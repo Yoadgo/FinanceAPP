@@ -1,7 +1,7 @@
 /* יומן המסחר — מה שהמסך מציג ומה שהטופס שומר. כל המספרים מומצאים (הריפו ציבורי). */
 import { section, ok, eq } from './lib.mjs';
 import { journalTrades } from '../js/engines/journalTrades.js';
-import { journalView, pick, journalTotals, formEvents, formAll, removal, linkEvents, moveEvent, readProposals, proposalId, attachProposals, acceptEvents, pictureKey, withPicture, actionRows, entryFacts } from '../js/engines/journalView.js';
+import { journalView, pick, journalTotals, formEvents, formTabs, analysisLog, removal, linkEvents, moveEvent, readProposals, proposalId, attachProposals, acceptEvents, pictureKey, withPicture, actionRows, entryFacts } from '../js/engines/journalView.js';
 import { Classifier } from '../js/engines/classifier.js';
 import { readdirSync } from 'node:fs';
 
@@ -20,6 +20,12 @@ function book(list, o = {}) {
   return { entries, view, put, save: (t, mode, f) => { const r = formEvents(t, mode, f, entries); if (!r.problems.length) put(r.events); return r; } };
 }
 const F = o => ({ levels: [], images: [], ...o });
+
+const offer = (B, rows, proposals, o = {}) => {
+  const P = readProposals({ v: 1, proposals }, new Set(B.entries.map(e => e.id))), V = B.view(rows), good = P.filter(p => !p.problems.length && p.event.accounts.length);
+  const tried = journalTrades({ rows, prices: px, ...o, entries: [...B.entries, ...good.map(p => ({ ...p.event, id: proposalId(p), createdAt: 1 }))] }).trades;
+  return { rest: attachProposals(V.list, P, tried), t: V.list.find(x => !x.pending) };
+};
 
 section('מסך היומן: כניסה, השלמה ותיקון');
 {
@@ -138,8 +144,8 @@ section('מסך היומן: ממצאי הסקירה (25.12)');
   const B = book([buy('2026-12-14', 10, 100)]); B.save(B.view().list[0], 'in', F({ why: 'טעות' }));
   let r = formEvents(B.view().list[0], 'in', F({ stop: '95', stopDate: '2026-12-14' }), B.entries);
   eq(`${r.voids.length}|${r.events.length}|${r.problems.length}`, '1|1|0', 'סיבה שנמחקה מתבטלת, והסטופ נשמר');
-  const all = f => formAll(B.view().list[0], ['in', 'stop', 'note'], F({ why: 'פריצה', stop: '95', stopDate: '2026-12-14', date: '2026-12-20', ...f }), B.entries, () => []);
-  eq(all({}).events.map(e => e.kind).join(), 'fix,stop', 'כניסה ושינוי סטופ יחד; הערה ריקה לא מפריעה');
+  const all = f => formTabs(B.view().list[0], ['in', 'mid'], F({ why: 'פריצה', midStop: '95', midDate: '2026-12-14', ...f }), B.entries, () => []);
+  eq(all({}).events.map(e => e.kind).join(), 'fix,stop', 'כניסה ושינוי סטופ יחד');
   eq(formEvents(B.view().list[0], 'in', F({ why: 'y', stop: '95', stopDate: '2026-12-14', next: true }), B.entries).events.some(e => e.forNext), false, '"לקנייה הבאה" שייך רק לשינוי סטופ');
 
   /* אירוע של שני תיקים */
@@ -163,11 +169,6 @@ section('מסך היומן: הצעות מהצילומים בתוך הטרייד'
   const E = o => ({ v: 2, symbol: 'ZS', accounts: [Y], dateKind: 'seen', source: 'photo', levels: [], ...o }), stop = (id, date, price) => ({ id, event: E({ kind: 'stop', date, stop: { state: 'set', price } }) });
   const lv = (price, type = 'resistance', role = 'entry') => ({ price, type, role });
   /* כמו loadJournal: ההצעות נכנסות למנוע כאילו נרשמו */
-  const offer = (B, rows, proposals, o = {}) => {
-    const P = readProposals({ v: 1, proposals }, new Set(B.entries.map(e => e.id))), V = B.view(rows), good = P.filter(p => !p.problems.length && p.event.accounts.length);
-    const tried = journalTrades({ rows, prices: px, ...o, entries: [...B.entries, ...good.map(p => ({ ...p.event, id: proposalId(p), createdAt: 1 }))] }).trades;
-    return { rest: attachProposals(V.list, P, tried), t: V.list.find(x => !x.pending) };
-  };
   const put = (B, R) => R.events.forEach((e, i) => B.entries.push({ ...e, id: R.ids[i], createdAt: 1000 + B.entries.length }));
   const rows = Classifier.enrichAll([buy('2026-12-14', 10, 100)]), B = book([buy('2026-12-14', 10, 100)]);
   const list = [stop('s1', '2026-12-14', 95), stop('s2', '2026-12-16', 98), { id: 'l1', event: E({ kind: 'buy', date: '2026-12-14', levels: [lv(99), lv(120, 'resistance', 'target')] }) }, { id: 'l2', event: E({ kind: 'buy', date: '2026-12-14', levels: [lv(94, 'support', 'stop')] }) },
@@ -312,5 +313,65 @@ section('מסך היומן: פעולת הכניסה, בנפרד מהרמות ו�
   eq(`${E.price}|${E.qty}|${E.level.price}|${E.level.gap.toFixed(3)}`, '102|20|100|0.020', 'מחיר ממוצע של יום הכניסה, מול הרמה הקרובה; ממוצע נע ויעד לא נחשבים');
   B.save(t(), 'in', F({ why: 'פריצה', how: t().doc.how, howNote: t().doc.howNote, levels: t().doc.levels.map(l => ({ ...l, price: String(l.price) })) }));
   eq(`${t().doc.how}|${t().doc.howNote}|${t().doc.why}`, 'בבדיקה חוזרת|אחרי שהנר נסגר|פריצה', 'תיקון לא מוחק את פעולת הכניסה');
-  eq(entryFacts({ ...t(), doc: { levels: [{ type: 'support', price: 101, to: 104 }] } }).level.gap, 0, 'בתוך אזור');
+  eq(entryFacts({ ...t(), events: [], doc: { levels: [{ type: 'support', price: 101, to: 104 }] } }).level.gap, 0, 'בתוך אזור');
+}
+
+section('טופס 30.12: ניתוח טכני לפי תאריך, קו שהורד נשאר בתיעוד');
+{
+  const B = book([buy('2026-12-14', 10, 100)]), t = () => B.view().list[0];
+  const rows = () => t().doc.levels.map(l => ({ ...l, price: String(l.price) })), save = (tab, f) => { const r = formTabs(t(), [tab], F(f), B.entries, () => []); if (!r.problems.length) B.put(r.events); return r; };
+  save('ta', { levels: [{ type: 'resistance', price: '98', role: 'entry' }, { type: 'support', price: '90', role: 'stop' }, { type: 'support', price: '' }], taDate: '2026-12-14', taNote: 'פריצה' });
+  eq(`${B.entries.length}|${B.entries[0].kind}|${t().doc.levels.map(l => l.price)}`, '1|note|98,90', 'הניתוח הראשון: עדכון אחד עם תאריך, שורה ריקה לא נשמרת');
+  eq(save('ta', { levels: rows(), taDate: '2026-12-20' }).problems.length, 1, 'בלי שינוי לא נכתב כלום');
+  save('ta', { levels: [rows()[0], { type: 'support', price: '93', role: 'stop' }], taDate: '2026-12-20' });
+  eq(`${t().doc.levels.map(l => l.price)}|${B.entries[1].removed.map(l => l.price)}|${B.entries[0].levels.length}`, '98,93|90|2', 'מחיר שהשתנה: הקו הישן הורד ביום העדכון, ונשאר בעדכון המקורי');
+  eq(analysisLog(t()).map(e => e.date).join(), '2026-12-20,2026-12-14', 'התיעוד מהחדש לישן');
+  eq(save('ta', { levels: [rows()[0]], taDate: '2026-12-14' }).problems.length, 1, 'לא מורידים קו לפני שנרשם');
+  const n = B.entries.length; save('ta', { levels: rows().map((l, i) => (i ? l : { ...l, note: 'שיאים יורדים' })), taDate: '2026-12-20' });
+  eq(`${B.entries.length - n}|${B.entries.at(-1).kind}|${t().doc.levels[0].note}|${t().doc.levels.length}`, '1|fix|שיאים יורדים|2', 'הערה על קו מתקנת אותו במקומו, בלי עדכון חדש');
+  eq(entryFacts(t()).level.price, 98, 'מול מה נכנסתי: הקווים של יום הכניסה (100 מול 98), לא מה שנוסף אחר כך');
+}
+
+section('טופס 30.12: סטופ בכניסה, ומחיר שנרשם ביד');
+{
+  const B = book([buy('2026-12-14', 10, 100)]), t = () => B.view().list[0];
+  const save = f => { const s = t().stops.filter(e => e.date <= t().start).at(-1); const r = formTabs(t(), ['in'], F({ stopShown: s && s.stop.price ? String(s.stop.price) : '', stopOf: s && s.id, ...f }), B.entries, () => []); if (!r.problems.length) B.put(r.events); return r; };
+  save({ why: 'x', stop: '95', stopDate: '2026-12-14' });
+  eq(save({ why: 'x', stop: '95', stopDate: '2026-12-14' }).problems.length, 1, 'הסטופ שמוצג בשדה לא נרשם שוב');
+  save({ why: 'x', stop: '96', stopDate: '2026-12-14' });
+  eq(`${t().stops.map(e => e.stop.price)}|${t().risk.amount}`, '96|40', 'שינוי בשדה מתקן את אותו סטופ: 10 × 4');
+  save({ why: 'x', noStop: true });
+  eq(t().stops.map(e => e.stop.state).join(), 'none', '"בלי סטופ" מחליף את הסטופ הרשום, ולא נשארים שניים');
+  const before = `${t().pnl}|${t().avgBuy}|${t().size.max}`;
+  save({ why: 'x', noStop: true, entryPrice: '99.5', entryQty: '10' });
+  eq(`${t().doc.entryPrice}|${t().doc.entryQty}|${t().pnl}|${t().avgBuy}|${t().size.max}`, `99.5|10|${before}`, 'מחיר שנרשם ביד הוא תיעוד בלבד');
+  const r = formTabs(t(), ['in', 'ta'], F({ why: 'y', noStop: true, levels: [{ type: 'support', price: '90' }], taDate: '2026-12-14' }), B.entries, () => []); B.put(r.events);
+  eq(`${t().doc.why}|${t().doc.entryPrice}|${t().doc.levels.length}`, 'y|99.5|1', 'כניסה וניתוח נשמרים יחד, ומה שלא בלשונית נשאר');
+  eq(formEvents(t(), 'price', F({ entryPrice: '0' }), B.entries).problems.length, 1, 'מחיר 0 לא נשמר');
+  const sp = { splits: [{ symbol: 'ZS', date: '2026-12-18', ratio: 2 }] }, S = book([buy('2026-12-14', 10, 100), sell('2026-12-22', 1, 60)], sp), s = () => S.view().list[0];
+  S.save(s(), 'price', F({ entryPrice: '50', entryQty: '20' }));
+  eq(`${S.entries[0].entryPrice}|${S.entries[0].entryQty}|${s().doc.entryPrice}|${s().doc.entryQty}`, '100|10|50|20', 'פיצול: נשמר במחיר ובכמות של אותו יום, מוצג של היום');
+}
+
+section('טופס 30.12: הצעה עם כל השדות, ניתנת לתיקון לפני האישור');
+{
+  const list = [buy('2026-12-14', 10, 100)], B = book(list), rows = Classifier.enrichAll(list);
+  const event = { v: 2, kind: 'buy', symbol: 'ZS', accounts: [Y], date: '2026-12-14', source: 'photo', entryPrice: 101, entryQty: 10, entryHow: 'בזמן הפריצה', entryNote: 'מעל הקו', signal: 'פריצה', planProfit: 'להחזיק' };
+  const { t } = offer(B, rows, [{ id: 'e1', from: 'photo', event }]), s = t.suggest[0];
+  eq(`${s.draft.entryPrice}|${s.draft.entryHow}|${s.draft.signal}`, '101|בזמן הפריצה|פריצה', 'כל שדה מוצע לתיקון');
+  Object.assign(s.draft, { entryPrice: '100.2', entryHow: 'בבדיקה חוזרת', planProfit: '' });
+  const R = acceptEvents([s], t, B.entries), e = R.events[0];
+  eq(`${R.problems.length}|${e.entryPrice}|${e.entryHow}|${e.signal}|${e.planProfit || ''}|${e.entryNote}`, '0|100.2|בבדיקה חוזרת|פריצה||מעל הקו', 'מאושר מה שתוקן, ומה שרוקן לא נשמר');
+}
+
+section('טופס 30.12: שתי לשוניות על אותו אירוע, כשהמסד מחזיר שדות בסדר אחר');
+{
+  const B = book([buy('2026-12-14', 10, 100)]), t = () => B.view().list[0];
+  B.put([{ v: 2, kind: 'buy', symbol: 'ZS', accounts: [Y], date: '2026-12-14', dateKind: 'exact', source: 'manual', images: [], why: 'x', stop: { state: 'set', price: 95 }, levels: [{ price: 90, type: 'support' }] }]);
+  const sorted = v => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v);
+  B.entries.splice(0, 1, sorted(B.entries[0]));
+  const go = tabs => { const r = formTabs(t(), tabs, F({ why: 'x', stopOf: B.entries[0].id, stopShown: '95', stop: '96', stopDate: '2026-12-14', levels: [{ type: 'support', price: '90', note: 'הערה' }], taDate: '2026-12-14' }), B.entries, () => []); return r.events.map(e => `${e.stop && e.stop.price}|${e.levels[0].note || ''}`).join(); };
+  eq(`${go(['in', 'ta'])} ${go(['ta', 'in'])}`, '96|הערה 96|הערה', 'שום לשונית לא מוחקת את השנייה');
+  B.save(t(), 'price', F({ entryPrice: '99', entryQty: '10' })); B.save(t(), 'price', F({ entryPrice: '' }));
+  eq(`${t().doc.entryPrice}|${t().doc.entryQty}`, 'null|10', 'מחיר שרוקן נמחק מהרישום, והכמות נשארת');
 }

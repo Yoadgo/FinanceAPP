@@ -84,27 +84,31 @@ function riskText({ risk, r, open, qty }) {
 export function docBlocks(t, onChange, entries) {
   const note = (mode, value, fields, add, label) => inlineNote({ t, mode, value: value || '', fields, entries, onChange, add, label });
   const { doc } = t, none = x => h('p', { class: 'none' }, x), sec = (title, ...kids) => h('div', { class: 'jr-sec' }, h('h3', null, title), kids);
-  const src = e => (e.source !== 'manual' ? SOURCES[e.source] : null), fixed = e => (e.original ? 'תוקן' : null), side = (...x) => h('small', null, x.filter(Boolean).join(', '));
+  const src = e => (e.source !== 'manual' ? SOURCES[e.source] : null), side = (...x) => h('small', null, x.filter(Boolean).join(', '));
   /* פעולת הכניסה לחוד: מה שקרה בפועל, מול הרמה שעליה בניתי */
   const entry = () => {
     const F = entryFacts(t), l = F && F.level, gap = l && pct(Math.abs(l.gap) * 100, { sign: false });
     return sec('פעולת הכניסה',
       F ? h('div', { class: 'ln' }, px(F.price), side(F.qty ? `${fq(F.qty)} מניות` : null, `ב-${day(t.start)}`)) : null,
+      F && ((doc.entryPrice && Math.abs(doc.entryPrice - F.price) >= 0.005) || (doc.entryQty && F.qty && Math.abs(doc.entryQty - F.qty) > 1e-4)) ? h('p', { class: 'small muted' }, 'אתה רשמת: ', doc.entryQty ? `${fq(doc.entryQty)} מניות ` : '', doc.entryPrice ? ['ב-', px(doc.entryPrice)] : null) : null,
       l ? h('p', { class: 'small muted' }, l.gap === 0 ? 'על ' : [num(gap), l.gap > 0 ? ' מעל ' : ' מתחת ל'], `${l.gap === 0 ? '' : 'ה'}${LEVEL_TYPES[l.type]} `, px(l.price)) : null,
       doc.how ? h('span', { class: 'ln' }, h('span', { class: 'chip accent' }, doc.how)) : null, doc.howNote ? h('p', null, doc.howNote) : doc.how ? null : none('עוד לא נכתב איך נכנסתי.'));
   };
-  return h('div', { class: 'jr-docs' },
-    t.active && !t.pending ? entry() : null,
-    sec(t.active ? 'למה נכנסתי' : 'למה קניתי',
-      t.active ? [doc.signal ? h('span', { class: 'ln' }, h('span', { class: 'chip accent' }, doc.signal)) : null, doc.why ? h('p', null, doc.why) : doc.signal ? null : none('עוד לא נכתב.')]
-        : (() => { const w = t.events.filter(e => e.kind === 'buy' && e.why); return w.length ? w.map(e => h('p', null, `${day(e.date)}: ${e.why}`)) : none('עוד לא נכתב.'); })()),
-    t.active || t.stops.length ? sec(t.open ? 'הסטופ עכשיו' : 'הסטופ האחרון', t.stops.length ? t.stops.slice(-1).map(e => h('div', { class: 'ln' }, e.stop.state === 'none' ? 'בלי סטופ' : px(e.stop.price), side(`מ-${day(e.date)}`, e.dateKind === 'seen' ? null : src(e), fixed(e), t.stops.length === 2 ? 'ועוד אחד בהיסטוריה' : t.stops.length > 2 ? `ועוד ${t.stops.length - 1} בהיסטוריה` : null), e.kind === 'stop' ? removeBtn([e], t.accounts, onChange, '✕', `מחיקת הסטופ מ-${day(e.date)}`) : null, e.kind === 'stop' ? note('row', e.why, why => ({ row: { event: e, kind: 'stop', date: e.date }, why }), '✎', `למה הסטופ מ-${day(e.date)}`) : null)) : none('עוד לא נרשם.'), riskText(t)) : null,
-    t.active || doc.levels.length ? sec('תמיכות והתנגדויות', doc.levels.length ? doc.levels.map(l => h('div', { class: 'ln' }, LEVEL_TYPES[l.type], h('b', { class: 'jr-lt' }, levelText(l)), l.role ? h('small', null, `ל${LEVEL_ROLES[l.role]}`) : null, note('level', l.note, x => ({ level: l, note: x }), '✎', `הערה על הרמה ${usd(l.price, { digits: 2 })}`))) : none('עוד לא נרשמו.')) : null,
-    t.active || doc.images.length ? sec('הצילום שלך', doc.images.length ? h('div', { class: 'jr-shots' }, doc.images.map(i => picture(i))) : none('עוד לא צורף.')) : null,
-    doc.plan ? sec('מה אעשה כשארוויח', h('p', null, doc.plan)) : null,
-    doc.exit ? sec('היציאה', h('div', { class: 'ln' }, doc.exit.exitReason ? h('span', { class: 'chip accent' }, doc.exit.exitReason) : null, doc.exit.byPlan ? h('span', null, `לפי התוכנית: ${BY_PLAN[doc.exit.byPlan]}`) : null), doc.exit.lesson ? h('p', null, doc.exit.lesson) : null, doc.exit.why ? h('p', null, doc.exit.why) : null) : null,
-    t.active && doc.notes.length || !t.active && doc.notes.some(e => e.kind !== 'buy') ? sec('הערות', doc.notes.filter(e => t.active || e.kind !== 'buy').map(e => h('div', { class: 'ln' }, h('p', null, `${day(e.date)}: ${[e.signal, e.why, e.planProfit].filter(Boolean).join('. ') || 'תמונה'}`), e.kind === 'note' ? removeBtn([e], t.accounts, onChange) : null))) : null,
-    t.claims.length ? sec('מה שרשמת ועוד לא בקובץ', t.claims.map(c => h('p', null, claimText(c)))) : null);
+  /* המחיר שנרשם ביד מוצג רק כשהוא שונה ממה שבקובץ */
+  const why = () => sec(t.active ? 'למה נכנסתי' : 'למה קניתי',
+    t.active ? [doc.signal ? h('span', { class: 'ln' }, h('span', { class: 'chip accent' }, doc.signal)) : null, doc.why ? h('p', null, doc.why) : doc.signal ? null : none('עוד לא נכתב.')]
+      : (() => { const w = t.events.filter(e => e.kind === 'buy' && e.why); return w.length ? w.map(e => h('p', null, `${day(e.date)}: ${e.why}`)) : none('עוד לא נכתב.'); })());
+  const stops = () => (t.active || t.stops.length ? sec(t.open ? 'הסטופ עכשיו' : 'הסטופ האחרון', t.stops.length ? t.stops.slice(-1).map(e => h('div', { class: 'ln' }, e.stop.state === 'none' ? 'בלי סטופ' : px(e.stop.price), side(`מ-${day(e.date)}`, e.dateKind === 'seen' ? null : src(e), t.stops.length === 2 ? 'ועוד אחד בהיסטוריה' : t.stops.length > 2 ? `ועוד ${t.stops.length - 1} בהיסטוריה` : null), e.kind === 'stop' ? removeBtn([e], t.accounts, onChange, '✕', `מחיקת הסטופ מ-${day(e.date)}`) : null, e.kind === 'stop' ? note('row', e.why, x => ({ row: { event: e, kind: 'stop', date: e.date }, why: x }), '✎', `למה הסטופ מ-${day(e.date)}`) : null)) : none('עוד לא נרשם.'), riskText(t)) : null);
+  /* ההערה של קו צמודה אליו, בתוך אותה מסגרת */
+  const lines = () => (t.active || doc.levels.length ? sec('תמיכות והתנגדויות', doc.levels.length ? doc.levels.map(l => h('div', { class: 'ln jr-level' }, LEVEL_TYPES[l.type], h('b', { class: 'jr-lt' }, levelText(l)), l.role ? h('small', null, `ל${LEVEL_ROLES[l.role]}`) : null, note('level', l.note, x => ({ level: l, note: x }), '✎', `הערה על הקו ${usd(l.price, { digits: 2 })}`))) : none('עוד לא נרשמו.')) : null);
+  const shots = () => (t.active || doc.images.length ? sec('הצילום שלך', doc.images.length ? h('div', { class: 'jr-shots' }, doc.images.map(i => picture(i))) : none('עוד לא צורף.')) : null);
+  const exit = () => (doc.exit ? sec('היציאה', h('div', { class: 'ln' }, doc.exit.exitReason ? h('span', { class: 'chip accent' }, doc.exit.exitReason) : null, doc.exit.byPlan ? h('span', null, `לפי התוכנית: ${BY_PLAN[doc.exit.byPlan]}`) : null), doc.exit.lesson ? h('p', null, doc.exit.lesson) : null, doc.exit.why ? h('p', null, doc.exit.why) : null) : null);
+  const plan = () => (doc.plan ? sec('מה אעשה כשארוויח', h('p', null, doc.plan)) : null);
+  const notes = () => { const list = doc.notes.filter(e => (t.active || e.kind !== 'buy') && (e.why || e.signal || e.planProfit || !(e.levels || []).length)); return list.length ? sec('הערות', list.map(e => h('div', { class: 'ln' }, h('p', null, `${day(e.date)}: ${[e.signal, e.why, e.planProfit].filter(Boolean).join('. ') || 'תמונה'}`), e.kind === 'note' ? removeBtn([e], t.accounts, onChange) : null))) : null; };
+  const claims = () => (t.claims.length ? sec('מה שרשמת ועוד לא בקובץ', t.claims.map(c => h('p', null, claimText(c)))) : null);
+  /* פתוח: מה שקובע עכשיו למעלה (סטופ וקווים). סגור: איך זה נגמר ומה למדתי */
+  const head = t.open ? [stops(), lines()] : [exit(), stops(), lines()];
+  return h('div', { class: 'jr-docs' }, head, t.active && !t.pending ? entry() : null, why(), plan(), shots(), t.open ? exit() : null, notes(), claims());
 }
 
 export function claimText({ event, status, waitingFor }) {
