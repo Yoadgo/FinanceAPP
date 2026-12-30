@@ -57,11 +57,13 @@ export const WORLDS = [
   {
     id: 'ingest', label: 'קליטה', short: 'קליטה', dot: 'ingest',
     question: 'מה נכנס למערכת, מתי, ומאיזה קובץ',
+    tabs: [{ id: 'upload', label: 'קליטה' }, { id: 'health', label: 'תחזוקה' }],
     subs: [
-      { id: 'upload', label: 'קליטה', stage: 4, load: () => import('../screens/ingest/upload.js') },
-      { id: 'log', hidden: true, label: 'יומן קליטות', stage: 4, load: () => import('../screens/ingest/log.js') },
-      { id: 'migrate', hidden: true, label: 'מיגרציה מהגיליון', stage: 2, load: () => import('../screens/ingest/migrate.js') },
-      { id: 'prices', hidden: true, label: 'מקורות מחיר', stage: 3, load: () => import('../screens/ingest/prices.js') },
+      { id: 'upload', tab: 'upload', label: 'קליטה', stage: 4, load: () => import('../screens/ingest/upload.js') },
+      { id: 'health', tab: 'health', label: 'תחזוקה', stage: 4, load: () => import('../screens/ingest/health.js') },
+      { id: 'log', tab: 'upload', hidden: true, label: 'יומן קליטות', stage: 4, load: () => import('../screens/ingest/log.js') },
+      { id: 'migrate', tab: 'upload', hidden: true, label: 'מיגרציה מהגיליון', stage: 2, load: () => import('../screens/ingest/migrate.js') },
+      { id: 'prices', tab: 'upload', hidden: true, label: 'מקורות מחיר', stage: 3, load: () => import('../screens/ingest/prices.js') },
     ],
   },
 ];
