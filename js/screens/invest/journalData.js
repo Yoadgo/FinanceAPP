@@ -13,7 +13,7 @@ import { withCandles } from '../../engines/candles.js';
 import { agentFile, goneKeys } from '../../engines/inbox.js';
 import { priceFrom } from '../../engines/holdingsSummary.js';
 import { stockBars } from '../../engines/trades.js';
-import { journalTrades, journalSettings } from '../../engines/journalTrades.js';
+import { journalTrades, journalSettings, tickerSkip, withSkip, skipKey } from '../../engines/journalTrades.js';
 import { journalView, removal, readProposals, proposalId, attachProposals, pictureKey, withPicture } from '../../engines/journalView.js';
 
 /* ── ההצעות מהצילומים ── settings/journalProposals: items.<מזהה> = { ...ההצעה } או
@@ -45,8 +45,25 @@ export async function storeProposals(json, { auto = false } = {}) {
 }
 /* כמה הצעות מחכות, בלי לטעון את כל היומן ובלי לכתוב כלום */
 export async function countProposals() {
-  const [box, docs] = await Promise.all([store.get('settings', BOX), store.list('journal', { includeVoided: true })]);
-  return readProposals(boxFile(box, false), new Set(docs.map(e => e.id))).length;
+  const [box, docs, settings, plan] = await Promise.all([store.get('settings', BOX), store.list('journal', { includeVoided: true }), store.get('settings', 'journal'), store.get('settings', 'strategy').catch(() => null)]);
+  return relevant(readProposals(boxFile(box, false), new Set(docs.map(e => e.id))), settings, plan && plan.map).length;
+}
+/* הצעה לנייר שסומן ללא תיעוד לא מחכה לאישור */
+const relevant = (list, settings, map) => { const { skip } = journalSettings(settings); return list.filter(p => !p.event.symbol || !tickerSkip(p.event.symbol, skip, map)); };
+
+/* ── ללא תיעוד ── what: trade · ticker · back · core. "ליבה" הוא אותו שיוך של מסך האסטרטגיה */
+export async function setSkip(t, what) {
+  const doc = await store.get('settings', 'journal');
+  if (what === 'core') {
+    const plan = await store.get('settings', 'strategy');
+    await store.put('settings', 'strategy', { map: { ...((plan && plan.map) || {}), [t.symbol]: 'core' } }, { isNew: !plan });
+    const tickers = { ...(doc && doc.skip && doc.skip.tickers) };
+    if (tickers[skipKey(t.symbol)] !== false) return;
+    delete tickers[skipKey(t.symbol)];
+    return store.patch('settings', 'journal', { skip: { ...doc.skip, tickers } });
+  }
+  const skip = withSkip(doc && doc.skip, what, t);
+  return doc ? store.patch('settings', 'journal', { skip }) : store.put('settings', 'journal', { skip });
 }
 export const dropProposals = (ids, no = true) => (ids.length ? patchBox(Object.fromEntries(ids.map(id => [`items.${keyOf(id)}.no`, no]))) : Promise.resolve());
 
@@ -77,7 +94,7 @@ function build(input0) {
   Object.keys({ ...market.history, ...((latest && latest.prices) || {}) }).forEach(s => { const q = priceFrom(latest && latest.prices ? latest.prices[s] : null, market.history[s]); if (q) prices[s] = q; });
   const entries = docs.filter(e => !e.voided), input = { rows: inv.rows, rawRows: inv.rawRows, entries, history: market.history, prices, splits: inv.splits, settings, map };
   const V = journalView(journalTrades(input), { rows: inv.rows, prices, from: journalSettings(settings).from, map });
-  const waiting = readProposals(boxFile(box, false), new Set(docs.map(e => e.id))), good = waiting.filter(p => !p.problems.length && p.event.accounts.length);
+  const waiting = relevant(readProposals(boxFile(box, false), new Set(docs.map(e => e.id))), settings, map), good = waiting.filter(p => !p.problems.length && p.event.accounts.length);
   const tried = good.length ? journalTrades({ ...input, entries: [...entries, ...good.map(p => ({ ...p.event, id: proposalId(p), createdAt: Date.now() }))], symbols: [...new Set(good.map(p => p.event.symbol))] }).trades : [];
   const D = { inv, market, prices, entries, reprice: () => build(input0), ...V, waiting: attachProposals(V.list, waiting, tried) };
   V.list.forEach(t => {
