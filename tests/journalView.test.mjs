@@ -51,9 +51,9 @@ section('מסך היומן: בלי סטופ, יציאה, וליבה');
   B.save(t, 'out', F({ reason: 'הסטופ נתפס', byPlan: 'partial', outDate: t.end })); B.save(B.view().list[0], 'out', F({ reason: 'הסטופ נתפס', byPlan: 'no', lesson: 'מהר מדי', outDate: t.end }));
   t = B.view().list[0];
   eq(`${t.doc.exit.byPlan}|${t.doc.exit.lesson}|${t.events.length}`, 'no|מהר מדי|2', 'יציאה אחת, מתוקנת');
-  const C = book([buy('2026-12-01', 1, 100), buy('2026-12-14', 1, 100), buy('2026-12-15', 1, 100)], { map: { ZS: 'core' } });
+  const C = book([buy('2026-12-01', 1, 100), buy('2026-12-14', 1, 100), buy('2026-12-15', 1, 100)], { map: { ZS: 'long' } });
   t = C.view().list[0];
-  eq(`${t.group}|${t.days.join()}|${pick(C.view().list, 'open').length}`, 'ליבה|2026-12-14,2026-12-15|0', 'ליבה: סיבה לכל קנייה מאז 11.12, ולא ברשימת הפתוחים');
+  eq(`${t.group}|${t.days.join()}|${pick(C.view().list, 'open').length}`, 'טווח ארוך|2026-12-14,2026-12-15|0', 'טווח ארוך: סיבה לכל קנייה מאז 11.12, ולא ברשימת הפתוחים');
   C.save(t, 'why', { days: { '2026-12-14': 'ירידה', '2026-12-15': '' } });
   eq(C.view().list[0].days.join(), '2026-12-15', 'נשמר רק מה שמולא');
 }

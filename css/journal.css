@@ -254,3 +254,6 @@ table.dense.ja td.ja-d, table.dense.ja td.ja-p { white-space: nowrap; width: 1%;
 .mt-fit .pb-read { flex: none; flex-wrap: wrap; }
 .mt-fit .sc-plot .hit { cursor: pointer; }
 .mt-none { flex: 1; }
+.jr-skip { display: grid; gap: 4px; width: 100%; text-align: start; padding: var(--s3); margin-bottom: var(--s3); background: var(--card); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font: inherit; color: inherit; }
+.jr-skip:hover { border-color: var(--s-1); }
+.jr-skip small { color: var(--muted); line-height: 1.5; }
