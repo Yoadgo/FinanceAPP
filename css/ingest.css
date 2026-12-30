@@ -2,6 +2,9 @@
    INGEST — מסך הקליטה. קידומת .ig-. רק טוקנים.
    ================================================================ */
 .ig-files[hidden] { display: none; }
+.ig-drop { display: grid; gap: var(--s3); align-content: start; min-width: 0; }
+.ig-folder { display: flex; gap: var(--s3); flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.ig-folder[hidden] { display: none; }
 .ig-side { display: grid; gap: var(--s4); align-content: start; }
 .ig-file { border-top: 1px solid var(--grid); }
 .ig-file:first-child { border-top: 0; }
@@ -21,8 +24,9 @@ dl.kv { display: grid; align-items: start; justify-content: start; grid-template
 @media (min-width: 1100px) and (min-height: 680px) {
   .one-ingest { grid-template: "drop side" minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr); }
   .one-ingest.has-files { grid-template: "drop side" auto "files side" minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr); }
-  .one-ingest > .dropzone { grid-area: drop; align-content: center; }
-  .one-ingest.has-files > .dropzone { padding: var(--s4); }
+  .one-ingest > .ig-drop { grid-area: drop; display: flex; flex-direction: column; min-height: 0; }
+  .one-ingest .ig-drop > .dropzone { flex: 1 1 auto; align-content: center; }
+  .one-ingest.has-files .ig-drop > .dropzone { padding: var(--s4); }
   .one-ingest > .ig-files { grid-area: files; }
   .one-ingest > .ig-side { grid-area: side; display: flex; flex-direction: column; gap: var(--s3); }
   .one-ingest .ig-side > .panel { flex: 0 0 auto; }

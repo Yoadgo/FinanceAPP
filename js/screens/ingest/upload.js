@@ -15,6 +15,7 @@ import { errorState, table, chip, note, loading } from '../../ui/components.js';
 import { toast } from '../../ui/toast.js';
 import { ils, day, todayIso } from '../../core/format.js';
 import { readWorkbookFile } from '../../ingest/readFile.js';
+import * as folder from '../../ingest/folder.js';
 import { planImport, importRecord } from '../../engines/ingestPlan.js';
 import { fileTime } from '../../engines/creditOpen.js';
 import { freshness, ageText } from '../../engines/freshness.js';
@@ -56,13 +57,47 @@ export async function render(el) {
   zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('over'); take(e.dataTransfer.files); });
 
   const files = h('section', { class: 'panel ig-files', hidden: true }), side = h('div', { class: 'ig-side' }, loading('card'));
-  const board = h('div', { class: 'one one-ingest' }, zone, files, side);
+  const source = h('div', { class: 'ig-folder', hidden: true });
+  const board = h('div', { class: 'one one-ingest' }, h('div', { class: 'ig-drop' }, zone, source), files, side);
   mount(el, h('div', { class: 'world-head' }, h('h1', null, 'קליטה')), board, h('div', { class: 'ig-more small' },
     h('a', { href: hrefOf('ingest', 'log') }, 'כל הקליטות'),
     h('a', { href: hrefOf('ingest', 'prices') }, 'מקורות מחיר'),
     h('a', { href: hrefOf('ingest', 'migrate') }, 'העברה מהגיליון ומשיכת היסטוריה')));
 
   /* ── קבצים ── */
+  /* ── תיקיית הקליטה: מה שמחכה בה נכנס לרשימה כמו קובץ שנגרר ── */
+  let linked = null, checking = false;
+  async function addFolder() {
+    if (!folder.available() || checking || !el.isConnected) return;
+    checking = true;
+    try {
+      linked = await folder.current();
+      let found = [];
+      if (linked && linked.state === 'granted') {
+        const imports = await store.list('imports', { includeVoided: true });
+        const imported = new Set(imports.filter(i => i.status === 'ok' && !i.voided).map(i => i.hash));
+        found = await folder.pending(linked.handle, imported);
+        for (const f of found) if (!entries.some(x => x.name === f.name && x.from === f.lastModified)) await addFile(f, false, f.lastModified);
+      }
+      drawFolder(found.length);
+    } catch (e) { drawFolder(0, e.message || String(e)); }
+    checking = false;
+  }
+  const act = (text, run, cls = 'btn sm') => h('button', { class: cls, type: 'button', onclick: async () => {
+    try { await run(); } catch (e) { if (e.name !== 'AbortError') toast(`התיקייה לא נפתחה: ${e.message || e}`); return; }
+    await queue(addFolder);
+  } }, text);
+  function drawFolder(count, problem) {
+    source.hidden = false;
+    const again = act('להציג שוב את כל הקבצים', () => folder.forgetSettled(), 'btn sm ghost');
+    mount(source, !linked
+      ? [h('span', { class: 'small muted' }, 'בוחרים פעם אחת את "הורדות/FinanceAPP", והקבצים שבה מופיעים כאן לבד.'), act('חיבור תיקייה', () => folder.choose())]
+      : linked.state !== 'granted'
+        ? [h('span', { class: 'small' }, `התיקייה "${linked.handle.name}" מחכה לאישור גישה.`), act('לאשר גישה', () => folder.allow(linked.handle), 'btn primary sm')]
+        : [h('span', { class: 'small muted' }, problem ? `התיקייה לא נקראה: ${problem}` : `תיקייה: ${linked.handle.name}. ${count ? (count === 1 ? 'קובץ אחד מחכה' : `${count} קבצים מחכים`) : 'אין קבצים חדשים'}.`), h('span', { class: 'ig-acts' }, again, act('החלפה', () => folder.choose(), 'btn sm ghost'), act('בדיקה', () => {}))]);
+  }
+  const queue = job => (work = work.then(job));
+
   /* הדוח שהרובוט הניח בתיבה נכנס לרשימה כמו קובץ שנגרר. */
   let auto = null;
   async function addAuto() {
@@ -75,8 +110,8 @@ export async function render(el) {
     await analyze(e);
   }
 
-  async function addFile(file, open) {
-    const e = { name: file.name, state: 'load', type: '', text: '', open, keep: {}, slot: h('div', { class: 'ig-detail' }) };
+  async function addFile(file, open, from) {
+    const e = { from, name: file.name, state: 'load', type: '', text: '', open, keep: {}, slot: h('div', { class: 'ig-detail' }) };
     entries.push(e); draw();
     try { e.wb = await readWorkbookFile(file); }
     catch (err) { mount(e.slot, errorState({ title: 'הקובץ לא נקרא', error: err })); set(e, { state: 'bad', text: 'הקובץ לא נקרא' }); return; }
@@ -92,6 +127,9 @@ export async function render(el) {
   function set(e, patch) {
     Object.assign(e, { run: null, warn: false }, patch);
     draw();
+    /* מה שנגמר (נקלט, או שאין בו מה להוסיף) לא חוזר מהתיקייה; ביטול מחזיר אותו */
+    if (e.wb && (patch.state === 'done' || patch.state === 'none')) folder.settle(e.wb.hash);
+    if (e.wb && patch.undone) folder.settle(e.wb.hash, false);
     if (patch.state === 'done' && /^(איביאי|IBKR)/.test(e.type)) traded = true;
     if (patch.state === 'done' || patch.undone) changed(e);
   }
@@ -167,7 +205,7 @@ export async function render(el) {
         chip(e.warn ? 'לפתוח פירוט' : label, e.warn ? 'attn' : kind),
         h('span', { class: 'ig-acts' },
           h('button', { class: 'btn sm', type: 'button', 'aria-expanded': String(!!e.open), onclick: () => { e.open = !e.open; draw(); } }, e.open ? 'סגירה' : 'פירוט'),
-          e.state === 'busy' || e.state === 'load' || approving ? null : h('button', { class: 'btn sm ghost', type: 'button', 'aria-label': `הסרת ${e.name} מהרשימה`, onclick: () => { entries.splice(entries.indexOf(e), 1); draw(); } }, 'הסרה'))),
+          e.state === 'busy' || e.state === 'load' || approving ? null : h('button', { class: 'btn sm ghost', type: 'button', 'aria-label': `הסרת ${e.name} מהרשימה`, onclick: () => { if (e.wb) folder.settle(e.wb.hash); entries.splice(entries.indexOf(e), 1); draw(); } }, 'הסרה'))),
       e.open ? e.slot : null);
   }
 
@@ -186,7 +224,10 @@ export async function render(el) {
       mount(side, journalPanel(journal, refresh), sourcesPanel(src, auto), issuesPanel(inv, snap, auto), recentPanel(imports, () => { entries.filter(x => x.state === 'done').forEach(x => entries.splice(entries.indexOf(x), 1)); draw(); entries.forEach(x => { if (['ready', 'check', 'none'].includes(x.state)) work = work.then(() => analyze(x)); }); refresh(); }));
     } catch (e) { if (my === seq) mount(side, errorState({ title: 'מצב הנתונים לא נקרא', error: e, onRetry: refresh })); }
   }
-  work = work.then(addAuto).then(refresh);
+  work = work.then(addAuto).then(addFolder).then(refresh);
+  /* חוזרים לחלון אחרי שקובץ ירד: בודקים שוב */
+  const onFocus = () => (el.isConnected && board.isConnected ? queue(addFolder) : window.removeEventListener('focus', onFocus));
+  window.addEventListener('focus', onFocus);
   await refresh();
 }
 
